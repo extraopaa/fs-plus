@@ -35,7 +35,8 @@ html[data-fsp-top] {
   box-sizing: border-box;
 }
 
-:is(#fsw-topbar, #fsw-dock, .fsw-menu, .fsw-composer-bar, .fsw-toasts) button {
+/* Reset volontairement sans spécificité (:where) : les styles de chaque bouton peuvent le remplacer. */
+:where(#fsw-topbar, #fsw-dock, .fsw-menu, .fsw-composer-bar, .fsw-toasts) button {
   appearance: none;
   -webkit-appearance: none;
   margin: 0;
@@ -54,8 +55,7 @@ html[data-fsp-top] {
   outline-offset: -2px;
 }
 
-#fsw-dock input,
-.fsw-composer-bar input {
+:where(#fsw-dock, .fsw-composer-bar) input {
   appearance: none;
   -webkit-appearance: none;
   margin: 0;
@@ -64,7 +64,7 @@ html[data-fsp-top] {
   color: inherit;
 }
 
-:is(#fsw-topbar, #fsw-dock, .fsw-menu, .fsw-composer-bar, .fsw-toasts) svg {
+:where(#fsw-topbar, #fsw-dock, .fsw-menu, .fsw-composer-bar, .fsw-toasts) svg {
   display: block;
   flex: none;
 }
@@ -81,6 +81,15 @@ html[data-fsp-top] main {
   transition: padding-right .16s ease;
 }
 
+/* Nouvelle conversation : la zone de saisie glisse au milieu, sous le message d'accueil. */
+html[data-fsp-top] .app-composer-bar {
+  transition: transform .2s cubic-bezier(.2, .7, .2, 1);
+}
+
+html[data-fsp-top][data-fsp-home] .app-composer-bar {
+  will-change: transform;
+}
+
 html[data-fsp-top] .app-shell {
   padding-top: 0 !important;
   flex: 1 1 0 !important;
@@ -92,6 +101,13 @@ html[data-fsp-top] .app-shell {
 
 html[data-fsp-top] .app-shell > * {
   min-height: 0;
+}
+
+/* Les onglets du panneau restent tous visibles (pas de débordement sous la croix). */
+.fsw-dock-tabs {
+  gap: 1px;
+  mask-image: linear-gradient(90deg, #000 calc(100% - 14px), transparent);
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 14px), transparent);
 }
 
 /* Panneau ouvert : le contenu se rétrécit, le fond de l'application reste derrière le panneau. */
@@ -147,23 +163,27 @@ html[data-lg-on] #fsw-topbar {
   height: 15px;
 }
 
+/* Sélecteur Chat / Work façon OpenAI : piste arrondie, pastille blanche surélevée. */
 .fsw-switch {
-  display: flex;
+  display: inline-flex;
+  align-items: center;
   flex: none;
   gap: 2px;
-  padding: 2px;
-  border-radius: 9px;
-  background: color-mix(in srgb, var(--foreground, #fff) 8%, transparent);
+  padding: 3px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--foreground, #fff) 7%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--foreground, #fff) 5%, transparent);
 }
 
 .fsw-switch-btn {
   height: 26px;
-  padding: 0 12px;
-  border-radius: 7px;
-  font-size: 12px;
+  padding: 0 15px;
+  border-radius: 999px;
+  font-size: 12.5px;
   font-weight: 500;
+  letter-spacing: .01em;
   color: var(--muted-foreground, #a1a1aa);
-  transition: background-color .12s, color .12s;
+  transition: background-color .16s ease, color .16s ease, box-shadow .16s ease;
 }
 
 .fsw-switch-btn:hover {
@@ -173,8 +193,8 @@ html[data-lg-on] #fsw-topbar {
 .fsw-switch-btn[data-on=true] {
   color: var(--foreground, #f4f4f5);
   font-weight: 600;
-  background: color-mix(in srgb, var(--foreground, #fff) 15%, transparent);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, .18);
+  background: var(--card, var(--background, #232326));
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .24), 0 0 0 1px color-mix(in srgb, var(--foreground, #fff) 8%, transparent);
 }
 
 .fsw-chip {
@@ -183,11 +203,13 @@ html[data-lg-on] #fsw-topbar {
   gap: 5px;
   flex: none;
   height: 28px;
-  padding: 0 8px;
-  border-radius: 8px;
+  padding: 0 10px;
+  border-radius: 999px;
   font-size: 12px;
   color: var(--foreground, #f4f4f5);
-  transition: background-color .12s;
+  background: color-mix(in srgb, var(--foreground, #fff) 4%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--foreground, #fff) 6%, transparent);
+  transition: background-color .12s, box-shadow .12s;
 }
 
 .fsw-chip > svg {
@@ -197,7 +219,8 @@ html[data-lg-on] #fsw-topbar {
 }
 
 .fsw-chip:hover {
-  background: color-mix(in srgb, var(--foreground, #fff) 8%, transparent);
+  background: color-mix(in srgb, var(--foreground, #fff) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--foreground, #fff) 10%, transparent);
 }
 
 .fsw-chip-label {
@@ -238,7 +261,7 @@ html[data-lg-on] #fsw-topbar {
   flex: 0 1 auto;
   min-width: 0;
   max-width: 168px;
-  border-radius: 8px;
+  border-radius: 999px;
   color: var(--muted-foreground, #a1a1aa);
 }
 
@@ -275,8 +298,12 @@ html[data-lg-on] #fsw-topbar {
 
 .fsw-tab-new {
   flex: none;
-  padding: 5px 9px;
-  border-radius: 8px;
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 999px;
   font-size: 15px;
   line-height: 1;
   color: var(--muted-foreground, #a1a1aa);
@@ -438,7 +465,7 @@ html[data-lg-on] #fsw-dock {
   align-items: center;
   flex: none;
   height: 40px;
-  padding: 0 4px 0 8px;
+  padding: 0 4px 0 6px;
   border-bottom: 1px solid color-mix(in srgb, var(--foreground, #fff) 9%, transparent);
   background: color-mix(in srgb, var(--foreground, #fff) 3%, transparent);
 }
@@ -460,19 +487,19 @@ html[data-lg-on] #fsw-dock {
 .fsw-dtab {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   flex: none;
-  height: 30px;
-  padding: 0 8px;
-  border-radius: 8px;
-  font-size: 12px;
+  height: 28px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 11.5px;
   color: var(--muted-foreground, #a1a1aa);
   transition: background-color .12s, color .12s;
 }
 
 .fsw-dtab svg {
-  width: 14px;
-  height: 14px;
+  width: 13px;
+  height: 13px;
   opacity: .8;
 }
 
@@ -1465,7 +1492,8 @@ html[data-lg-on] #fsw-menu {
     animation: none !important;
   }
 
-  html[data-fsp-top] .app-shell {
+  html[data-fsp-top] .app-shell,
+  html[data-fsp-top] .app-composer-bar {
     transition: none !important;
   }
 }

@@ -85,7 +85,7 @@ Dans **Paramètres > Contrôle du PC**, l'option « Demander avant chaque clic e
 > peuvent changer ou disparaître. Garde une copie de ton travail avant de laisser l'IA modifier des
 > fichiers. Le reste de FS Plus (verre, contrôle du PC, etc.) fonctionne sans lui.
 
-Le sélecteur **Chat | Work** en haut de l'application ouvre un espace de travail intégré. La barre
+Le sélecteur **Chat | Work** en haut de l'application (une pastille arrondie façon OpenAI) ouvre un espace de travail intégré. Sur une nouvelle conversation, la zone de saisie est placée au milieu de l'écran, sous le message d'accueil, sans rien retirer à ses fonctions (pièces jointes, modèle, dictée). La barre
 supérieure et le panneau de droite réservent leur place : ils ne recouvrent ni le texte ni les boutons
 de l'application.
 

@@ -224,6 +224,10 @@
   const projectName = () => state.project?.name ?? '';
   const projectPath = () => state.project?.path ?? '';
   const isWork = () => state.mode !== 'off';
+  const isHome = () => {
+    const p = location.pathname || '/';
+    return p === '/' || p === '/new';
+  };
   const recentSteps = () => state.steps.filter((s) => !s.old);
   const isRunning = () => state.steps.some((s) => s.state === 'running');
   const undoable = (step) => step.state === 'done' && Boolean(step.snap);
@@ -1579,9 +1583,40 @@
     }
   }
 
+  /// Nouvelle conversation : la zone de saisie de l'application passe au milieu de l'écran,
+  /// juste sous le message d'accueil, comme dans ChatGPT. Aucune fonction n'est retiree :
+  /// seule la position verticale du bloc d'origine change (translateY).
+  function applyHome() {
+    const root = document.documentElement;
+    const home = isHome();
+    if (home) root.setAttribute('data-fsp-home', '');
+    else root.removeAttribute('data-fsp-home');
+    const wrap = document.querySelector('.app-composer-bar');
+    if (!wrap) return;
+    if (!home) {
+      if (wrap.style.transform) wrap.style.transform = '';
+      return;
+    }
+    const scroller = wrap.parentElement;
+    if (!scroller) return;
+    // Le bloc d'accueil est le plus haut conteneur « max-w-4xl » de la zone (pas la barre).
+    const greet = [...scroller.querySelectorAll('.max-w-4xl')]
+      .filter((el) => el !== wrap && !el.contains(wrap) && !wrap.contains(el))
+      .map((el) => ({ el, box: el.getBoundingClientRect() }))
+      .filter((x) => x.box.height > 80 && x.box.width > 200)
+      .sort((a, b) => b.box.bottom - a.box.bottom)[0];
+    if (!greet) return;
+    const base = scroller.getBoundingClientRect().bottom - wrap.offsetHeight;
+    const target = greet.box.bottom + 24;
+    const delta = Math.round(target - base);
+    const next = delta < -4 ? `translateY(${delta}px)` : '';
+    if (wrap.style.transform !== next) wrap.style.transform = next;
+  }
+
   function refresh() {
     if (!ui) return;
     applyLeft();
+    applyHome();
     const root = document.documentElement;
     if (isWork()) root.setAttribute('data-fsp-work', 'work');
     else root.removeAttribute('data-fsp-work');
@@ -1954,6 +1989,7 @@
     document.documentElement.style.setProperty('--fsw-top', '44px');
     applyDockWidth();
     applyLeft();
+    applyHome();
 
     document.addEventListener('input', (e) => {
       if (isWork() && ui.composer && ui.composer.contains(e.target)) suggest();
@@ -1973,6 +2009,8 @@
     window.addEventListener('resize', () => {
       browse.placed = '';
       closeMenu();
+      applyLeft();
+      applyHome();
     });
 
     refresh();
@@ -1986,7 +2024,10 @@
     let ticks = 0;
     const tick = () => {
       try {
-        if (++ticks % 20 === 0) applyLeft();
+        if (++ticks % 20 === 0) {
+          applyLeft();
+          applyHome();
+        }
         if (isWork()) {
           if (ticks % 20 === 0 || !ui.composerBar.isConnected) syncComposer();
           visit();
