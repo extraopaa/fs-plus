@@ -10,19 +10,19 @@
 </p>
 
 **FS Plus** ajoute des fonctions à l'application **FranceStudent IA** déjà installée sur ton PC
-(Windows, et macOS en alpha). Il ne modifie pas le fichier de l'application, ne contient pas son
-code et se retire quand tu veux.
+(Windows et macOS). Il ne modifie pas le fichier de l'application, ne contient pas son code et se
+retire quand tu veux.
 
 > [!WARNING]
 > **Version alpha.** Des bugs sont possibles et tout peut encore changer. Projet indépendant, testé
-> avec FranceStudent IA 0.3.2 sur Windows 11.
+> avec FranceStudent IA 0.3.2 sur Windows 11 ; la version macOS est une alpha.
 
 ## Ce qu'il ajoute
 
 | | |
 |---|---|
-| 🫧 **Liquid Glass** | L'interface devient du verre et déforme en direct ce qui se trouve derrière. Six styles (Regular, Frosted, Dome, Clair, Océan, Discret), 11 réglages et une apparence automatique (suivre Windows ou la nuit). Sur Mac, le reflet vient d'une photo du fond d'écran. |
-| 🖱️ **Contrôle du PC** (Windows) | Demande à l'IA d'agir sur ton PC : elle voit l'écran, bouge la souris et tape au clavier. Elle peut cliquer par nom, attendre un élément, lire le texte d'une fenêtre ou ne voir qu'une seule fenêtre. Un bandeau avec **Arrêter** suit le travail, et une option demande ton accord avant chaque clic. Désactivé par défaut. |
+| 🫧 **Liquid Glass** | L'interface devient du verre et déforme en direct ce qui se trouve derrière. Six styles (Regular, Frosted, Dome, Clair, Océan, Discret), 11 réglages et une apparence automatique (suivre Windows ou la nuit). Sur Mac, le verre en direct réfracte aussi ce qui se trouve derrière la fenêtre ; sans l'autorisation d'enregistrement de l'écran, il utilise une photo du fond d'écran. |
+| 🖱️ **Contrôle du PC** | Demande à l'IA d'agir sur ton PC : elle voit l'écran, bouge la souris et tape au clavier. Elle peut cliquer par nom, attendre un élément, lire le texte d'une fenêtre ou ne voir qu'une seule fenêtre. Un bandeau avec **Arrêter** suit le travail, et une option demande ton accord avant chaque clic. Désactivé par défaut. Sur Mac, autorise FS Plus dans **Réglages Système > Confidentialité et sécurité** (Accessibilité et Enregistrement de l'écran). |
 | 🔗 **Styles à partager** | Ton réglage et ton thème tiennent dans un code : envoie-le, l'autre le colle. |
 | 📌 **Premier plan** | Une épingle garde l'application au-dessus des autres fenêtres. |
 | ⌨️ **Raccourci global** | `Ctrl+Alt+F` (`Ctrl+Option+F` sur Mac) montre ou cache l'application depuis n'importe où (à activer dans les réglages). |
@@ -45,10 +45,14 @@ Les réglages sont dans **Paramètres > Apparence**.
 3. Au premier lancement, fais un clic droit sur **FS Plus** puis **Ouvrir** (l'application n'est pas notariée). Si macOS refuse : **Réglages Système > Confidentialité et sécurité > Ouvrir quand même**.
 4. Ouvre ensuite **FS Plus** : il lance une copie de FranceStudent IA avec l'addon, sans modifier l'application installée.
 
-Sur Mac, FS Plus ajoute Liquid Glass (avec une photo du fond d'écran), le premier plan, le suivi des
-générations, le raccourci `Ctrl+Option+F` et les mises à jour au choix. **Contrôle du PC** et le verre
-en direct ne sont pas encore disponibles. Pour désinstaller : supprime **FS Plus** et le dossier
-`~/Library/Application Support/FS Plus`.
+Sur Mac, FS Plus ajoute Liquid Glass (avec le verre en direct), le contrôle du PC, le premier plan, le
+suivi des générations, le raccourci `Ctrl+Option+F` et les mises à jour au choix.
+
+Pour le verre en direct et le contrôle du PC, macOS demande des autorisations, à accorder une fois
+dans **Réglages Système > Confidentialité et sécurité** : **Enregistrement de l'écran** (captures,
+verre en direct) et **Accessibilité** (souris, clavier, Échap deux fois). L'anneau bleu autour de la
+souris n'existe pas sur Mac : le bandeau **Arrêter** s'affiche en haut de la fenêtre. Pour désinstaller :
+supprime **FS Plus** et le dossier `~/Library/Application Support/FS Plus`.
 
 ## Laisser l'IA contrôler le PC
 
@@ -63,7 +67,7 @@ FS Plus suffit, il n'y a rien d'autre à installer.
 Un anneau bleu suit la souris et un bandeau « L'IA contrôle ton PC » s'affiche en haut de l'écran pendant que l'IA travaille ; son bouton **Arrêter** coupe tout de suite le contrôle.
 **Échap deux fois de suite arrête tout.**
 
-Dans **Paramètres > Contrôle du PC**, l'option « Demander avant chaque clic et chaque frappe » fait valider chaque action par l'IA dans une fenêtre Windows. Sans elle, l'IA agit sans demander d'accord à chaque étape, même si l'application demande d'habitude de valider les commandes. Elle peut se tromper ou se laisser influencer par un texte affiché à l'écran.
+Dans **Paramètres > Contrôle du PC**, l'option « Demander avant chaque clic et chaque frappe » fait valider chaque action par l'IA dans une fenêtre du système. Sans elle, l'IA agit sans demander d'accord à chaque étape, même si l'application demande d'habitude de valider les commandes. Elle peut se tromper ou se laisser influencer par un texte affiché à l'écran.
 > Reste devant ton PC et ferme ce qui est privé : elle voit tout l'écran.
 
 - Les captures sont envoyées à France Student et au fournisseur du modèle. Elles sont enregistrées dans

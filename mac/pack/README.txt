@@ -2,11 +2,11 @@ FS Plus pour FranceStudent IA (macOS, alpha)
 ============================================
 
 FS Plus ajoute des fonctions a FranceStudent IA sur Mac :
-  - Liquid Glass (reflet du fond d'ecran) et le suivi des generations
+  - Liquid Glass avec verre en direct (ce qui est derriere la fenetre est refracte)
+  - le controle du PC par l'IA (souris, clavier, captures, clic par nom)
+  - le suivi des generations
   - l'epingle « Premier plan », le raccourci global Ctrl+Option+F
   - les boutons de fenetre et les mises a jour au choix
-
-Le controle du PC et le verre en direct ne sont pas encore disponibles sur Mac.
 
 Installer
 ---------
@@ -16,6 +16,15 @@ Installer
    Si macOS refuse : Reglages Systeme > Confidentialite et securite > Ouvrir quand meme.
 
 FS Plus n'est pas notarie : macOS demande cette confirmation une seule fois.
+
+Autorisations macOS
+-------------------
+Pour le verre en direct et le controle du PC, macOS demande des autorisations dans
+Reglages Systeme > Confidentialite et securite :
+  - Enregistrement de l'ecran : captures d'ecran et verre en direct.
+  - Accessibilite : souris, clavier et arret par Echap deux fois de suite.
+Sans elles, FS Plus reste utilisable et le verre prend une photo du fond d'ecran.
+Apres avoir accorde une autorisation, rouvre FS Plus.
 
 Utilisation
 -----------
@@ -34,6 +43,8 @@ Supprime « FS Plus » dans Applications et le dossier
 
 Limites connues (alpha)
 -----------------------
-- Le verre en direct n'existe pas sur Mac : Liquid Glass utilise une photo du fond d'ecran.
-- Le controle du PC n'est pas disponible.
+- L'anneau bleu autour de la souris n'existe pas sur Mac : le bandeau « Arreter » s'affiche en haut
+  de la fenetre quand le controle du PC est actif.
+- Le verre en direct envoie une image environ 15 fois par seconde : il peut ralentir sur les
+  grands ecrans.
 - Les liens francestudent-desktop:// peuvent ouvrir l'application officielle au lieu de FS Plus.

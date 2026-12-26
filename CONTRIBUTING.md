@@ -48,6 +48,17 @@ lanceur (`francestudent-gpt`, le vrai binaire devient `francestudent-gpt.real`),
 ad-hoc sans protection renforcée puis l'ouvre. L'addon est dans
 `~/Library/Application Support/FS Plus/fsplus.dylib`, le journal dans `fs-plus.log` au même endroit.
 
+Sur macOS :
+
+- `mac/src/live.rs` capture les fenêtres situées derrière celle de l'application
+  (`CGWindowListCreateImage`, autorisation *Enregistrement de l'écran*) et envoie des images JPEG à la
+  page ; elle les affiche dans `#lg-live` derrière son contenu, et les `backdrop-filter` existants
+  les réfractent en direct. Sans autorisation, le verre utilise la photo du fond d'écran.
+- `mac/src/control/` porte le contrôle du PC : commandes `fsplus` de `commands.rs` (mêmes actions
+  que Windows), `CGEvent` pour la souris et le clavier, l'API Accessibilité (`AX*`) pour lire les
+  éléments et le texte, `osascript` pour les accords, un *event tap* pour l'arrêt par Échap deux fois.
+  Les autorisations se règlent dans **Réglages Système > Confidentialité et sécurité**.
+
 ## Publier une version
 
 1. Augmenter la version dans `loader/Cargo.toml`, `setup/Cargo.toml` et `mac/Cargo.toml`. Pour une

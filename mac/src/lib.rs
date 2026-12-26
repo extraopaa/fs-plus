@@ -6,7 +6,9 @@
 //! global et mises à jour. L'application installée n'est jamais modifiée.
 
 mod bridge;
+mod control;
 mod guard;
+mod live;
 mod log;
 mod native;
 mod objc;

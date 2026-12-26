@@ -220,3 +220,34 @@ html[data-maximized] #lg-top { display: none; }
 .fs-actions .lg-button { margin-top: 0; }
 .fs-actions .fs-main { background: #006cff; color: #fff; }
 .fs-actions .fs-main:hover { background: #005ce0; }
+
+/* Bandeau d'arret du controle du PC, dans la page (macOS). */
+#fs-control-banner {
+  position: fixed;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2147483002;
+  display: none;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px 8px 16px;
+  border-radius: 999px;
+  background: rgba(24, 24, 27, .92);
+  color: #fff;
+  font: 13px/1.2 -apple-system, system-ui, sans-serif;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .35);
+  pointer-events: auto;
+  white-space: nowrap;
+}
+#fs-control-banner[data-on] { display: flex; }
+#fs-control-stop {
+  padding: 5px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: #fff;
+  color: #111;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}

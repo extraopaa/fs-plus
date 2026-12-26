@@ -213,11 +213,12 @@ fn receive(name: &str, value: &str) {
     match name {
         "ready" => {
             crate::guard::ready();
+            crate::control::begin();
             crate::log::line("page prête");
         }
         "action" => unsafe { crate::native::action(value) },
-        "start" => send("live", "0"),
-        "layout" => {}
+        "start" => unsafe { crate::live::start() },
+        "layout" => unsafe { crate::live::layout(value) },
         "wallpaper" => {
             std::thread::spawn(|| match crate::native::wallpaper() {
                 Some(url) => send("wallpaper", &url),
@@ -226,8 +227,14 @@ fn receive(name: &str, value: &str) {
         }
         "update" => crate::update::command(value),
         "hotkey" => unsafe { crate::native::hotkey_command(value) },
-        "control" => send("control", "off|0"),
-        "pc" => {}
+        "control" => match value {
+            "on" => crate::control::ask(),
+            "off" => crate::control::stop("off"),
+            "confirm" => crate::control::set_confirm(true),
+            "noconfirm" => crate::control::set_confirm(false),
+            _ => crate::control::send_state(),
+        },
+        "pc" => crate::control::run(value),
         "report" => crate::log::line(&value.chars().take(400).collect::<String>()),
         _ => {}
     }
@@ -238,6 +245,19 @@ pub fn send(name: &str, value: &str) {
     let message = format!("fsplus:{name}:{value}");
     match QUEUE.lock() {
         Ok(mut queue) => queue.push_back(message),
+        Err(_) => return,
+    }
+    schedule_pump();
+}
+
+/// Envoie une image du verre en direct (`data:`). Une seule image en attente : la plus récente.
+pub fn send_frame(frame: &str) {
+    let message = format!("fsplus:frame:{frame}");
+    match QUEUE.lock() {
+        Ok(mut queue) => {
+            queue.retain(|m| !m.starts_with("fsplus:frame:"));
+            queue.push_back(message);
+        }
         Err(_) => return,
     }
     schedule_pump();
