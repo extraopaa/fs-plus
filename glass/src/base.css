@@ -224,25 +224,48 @@ html[data-maximized] #lg-top { display: none; }
 /* Bandeau d'arret du controle du PC, dans la page (macOS). */
 #fs-control-banner {
   position: fixed;
-  top: 10px;
+  top: 12px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 2147483002;
   display: none;
   align-items: center;
-  gap: 12px;
-  padding: 8px 10px 8px 16px;
+  gap: 10px;
+  padding: 8px 10px 8px 14px;
   border-radius: 999px;
-  background: rgba(24, 24, 27, .92);
-  color: #fff;
+  border: 1px solid rgba(255, 255, 255, .14);
+  background: rgba(24, 24, 27, .88);
+  -webkit-backdrop-filter: blur(24px) saturate(1.4);
+  backdrop-filter: blur(24px) saturate(1.4);
+  color: #f5f5f7;
   font: 13px/1.2 -apple-system, system-ui, sans-serif;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, .35);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .08);
   pointer-events: auto;
   white-space: nowrap;
 }
-#fs-control-banner[data-on] { display: flex; }
+#fs-control-banner[data-on] {
+  display: flex;
+  animation: fs-control-in .18s ease-out;
+}
+#fs-control-banner > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+#fs-control-banner > span::before {
+  content: '';
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 50% 50%, #e0edff 0 3px, transparent 3.5px),
+    linear-gradient(135deg, #3b82f6, #2563eb);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, .18) inset, 0 0 14px rgba(59, 130, 246, .55);
+  animation: fs-control-pulse 2s ease-in-out infinite;
+}
 #fs-control-stop {
-  padding: 5px 12px;
+  padding: 6px 14px;
   border: 0;
   border-radius: 999px;
   background: #fff;
@@ -250,4 +273,21 @@ html[data-maximized] #lg-top { display: none; }
   font: inherit;
   font-weight: 600;
   cursor: pointer;
+  transition: background .15s ease, transform .1s ease;
+}
+#fs-control-stop:hover { background: #e8e8ec; }
+#fs-control-stop:active { background: #dcdce0; transform: translateY(1px); }
+#fs-control-stop:focus-visible { outline: 2px solid #60a5fa; outline-offset: 2px; }
+@keyframes fs-control-in {
+  from { opacity: 0; transform: translateX(-50%) translateY(-6px) scale(.97); }
+  to { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+}
+@keyframes fs-control-pulse {
+  0%, 100% { transform: scale(1); box-shadow: 0 0 0 1px rgba(255, 255, 255, .18) inset, 0 0 12px rgba(59, 130, 246, .45); }
+  50% { transform: scale(1.06); box-shadow: 0 0 0 1px rgba(255, 255, 255, .22) inset, 0 0 20px rgba(59, 130, 246, .7); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #fs-control-banner[data-on] { animation: none; }
+  #fs-control-banner > span::before { animation: none; }
+  #fs-control-stop { transition: none; }
 }
