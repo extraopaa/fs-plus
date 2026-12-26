@@ -22,6 +22,32 @@ normale qui occupe toute la zone de travail serait prise pour une fenêtre agran
 `html[data-maximized]` règle leur place (`top` et `right` à 0, coins carrés pour le bouton fermer)
 et l'icône. Sur macOS, sans ce message, la taille de la page sert de repli.
 
+### MCP locaux
+
+FS Plus donne à l'IA les serveurs MCP installés sur le PC (Blender, Roblox Studio...) sans serveur
+public ni tunnel : l'IA lance `fsmcp …` avec run_command, comme `fsplus` pour le contrôle du PC.
+La page (`loader/src/mcp.js`, isolé par `guard("mcp")`, placé avant le mode Work pour que ses droits
+s'appliquent) intercepte `desktop_tools_run` quand `name` vaut `run_command` et que la commande
+commence par `fsmcp`, envoie `fsplus:mcp:<numéro>|<commande>` au natif, puis renvoie la réponse
+`{id, ok, text, image, mime}` (`fsplus:mcp:<json>`) à l'application ; une image est téléversée en
+fichier du compte et jointe au message suivant comme pour le contrôle du PC. Au premier message
+d'une conversation (si `clientTools` contient `run_command`), `mcp.js` ajoute une courte consigne
+avec les noms des serveurs (`fsplus:mcp-servers:{"servers": [...]}`, envoyé quand la page est prête
+et après chaque commande).
+
+Tout est dans `work-core/src/mcp.rs` (partagé Windows/macOS) : lecture des serveurs dans
+`<données FS Plus>/mcp.json` (prioritaire) puis `~/.fs-cli/mcp.json` (même format `mcpServers` que
+FS-CLI et Claude : `command`, `args`, `env`, `cwd`, `url`, `headers`, `disabled`, `timeout`),
+sessions MCP gardées ouvertes (relancées si la config change ou si le serveur tombe), transport
+stdio (processus enfant sans fenêtre ; `.cmd`/`.bat` et commandes du PATH par `cmd.exe`, comme
+FS-CLI ; `${VAR}` remplacées) et HTTP local (Streamable HTTP : JSON ou flux SSE, `Mcp-Session-Id`,
+`MCP-Protocol-Version` ; seules les adresses `http://127.0.0.1`, `localhost` ou `[::1]` sont
+acceptées). Commandes : `fsmcp list`, `fsmcp tools <serveur>`, `fsmcp call <serveur> <outil> '<json>'`,
+`fsmcp help` ; sortie coupée à 30 000 caractères, schémas à 4 000. Côté natif : `loader/src/mcp.rs`
++ `loader/src/window.rs` (message fenêtre `FsPlusMcp`, `window::mcp_answered`) et `mac/src/mcp.rs` +
+`mac/src/bridge.rs`. Tests : `cargo test --manifest-path work-core/Cargo.toml` (config, arguments,
+résultats, SSE, chunked).
+
 ### Contrôle du PC
 
 L'IA lance `fsplus …` avec `run_command`, un outil de l'application. `loader/src/pc.js` reconnaît cette

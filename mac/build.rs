@@ -34,7 +34,7 @@ fn main() {
     let (glue, module) = (pkg.join("glass.js"), pkg.join("glass_module.js"));
     println!("cargo:rerun-if-changed={}", glue.display());
     println!("cargo:rerun-if-changed={}", module.display());
-    for file in ["page.js", "pc.js", "follow.js"] {
+    for file in ["page.js", "pc.js", "follow.js", "mcp.js"] {
         println!("cargo:rerun-if-changed=../loader/src/{file}");
     }
     let work_dir = Path::new("../loader/src/work");
@@ -59,6 +59,7 @@ fn main() {
     let page = read(Path::new("../loader/src/page.js"))
         .replace("/*PC*/", &guard("pc", &read(Path::new("../loader/src/pc.js"))))
         .replace("/*FOLLOW*/", &guard("suivi", &read(Path::new("../loader/src/follow.js"))))
+        .replace("/*MCP*/", &guard("mcp", &read(Path::new("../loader/src/mcp.js"))))
         .replace("/*WORK*/", &guard("mode Work", &work))
         .replace("/*MODULE*/", &read(&module))
         .replace("/*GLUE*/", &read(&glue));

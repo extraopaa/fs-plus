@@ -10,6 +10,7 @@ on:
       - "loader/src/page.js"
       - "loader/src/pc.js"
       - "loader/src/follow.js"
+      - "loader/src/mcp.js"
       - "loader/src/work/**"
       - "tools/work.test.mjs"
       - "tools/convert.mjs"

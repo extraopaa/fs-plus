@@ -10,6 +10,7 @@ mod control;
 mod guard;
 mod live;
 mod log;
+mod mcp;
 mod native;
 mod objc;
 mod update;

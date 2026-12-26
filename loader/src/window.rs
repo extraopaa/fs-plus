@@ -93,6 +93,11 @@ fn pc_message() -> u32 {
     *ID.get_or_init(|| unsafe { RegisterWindowMessageW(w!("FsPlusPc")) })
 }
 
+fn mcp_message() -> u32 {
+    static ID: OnceLock<u32> = OnceLock::new();
+    *ID.get_or_init(|| unsafe { RegisterWindowMessageW(w!("FsPlusMcp")) })
+}
+
 fn update_message() -> u32 {
     static ID: OnceLock<u32> = OnceLock::new();
     *ID.get_or_init(|| unsafe { RegisterWindowMessageW(w!("FsPlusUpdate")) })
@@ -131,6 +136,11 @@ pub fn control_changed() {
 /// Une commande de l'IA est terminée.
 pub fn pc_answered() {
     tell(pc_message());
+}
+
+/// Une commande `fsmcp` est terminée.
+pub fn mcp_answered() {
+    tell(mcp_message());
 }
 
 /// Réponse du mode Work ou du navigateur à envoyer à la page.
@@ -214,6 +224,7 @@ unsafe fn receive(window: HWND, name: &str, value: &str) {
             crate::control::begin();
             MAXIMIZED.store(0, Relaxed);
             maximized_push(window);
+            send("mcp-servers", &crate::mcp::servers_json());
             crate::log::line("page prête");
         }
         "action" => action(window, value),
@@ -250,6 +261,7 @@ unsafe fn receive(window: HWND, name: &str, value: &str) {
             send("hotkey", if active { "1" } else { "0" });
         }
         "pc" => crate::control::run(value),
+        "mcp" => crate::mcp::run(value),
         "control" => match value {
             "on" => crate::control::ask(window),
             "off" => crate::control::stop("off"),
@@ -349,6 +361,13 @@ unsafe extern "system" fn proc(
         _ if message == pc_message() => {
             for answer in crate::control::answers() {
                 send("pc", &answer);
+            }
+            LRESULT(0)
+        }
+        _ if message == mcp_message() => {
+            send("mcp-servers", &crate::mcp::servers_json());
+            for answer in crate::mcp::answers() {
+                send("mcp", &answer);
             }
             LRESULT(0)
         }

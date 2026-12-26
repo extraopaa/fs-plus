@@ -4,6 +4,7 @@
   window.__fsPlus = true;
   /*PC*/
   /*FOLLOW*/
+  /*MCP*/
   /*WORK*/
   /*MODULE*/
   // La page interdit le WebAssembly. Le module est déjà converti en JavaScript :

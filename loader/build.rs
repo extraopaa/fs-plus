@@ -37,6 +37,7 @@ fn main() {
     println!("cargo:rerun-if-changed=../loader/src/page.js");
     println!("cargo:rerun-if-changed=../loader/src/pc.js");
     println!("cargo:rerun-if-changed=../loader/src/follow.js");
+    println!("cargo:rerun-if-changed=../loader/src/mcp.js");
     println!("cargo:rerun-if-changed=src/shim.js");
     println!("cargo:rerun-if-changed=src/work/work.css");
     for part in ["logic.js", "ui.js", "app.js"] {
@@ -60,6 +61,7 @@ fn main() {
     let page = read(Path::new("../loader/src/page.js"))
         .replace("/*PC*/", &guard("pc", &read(Path::new("../loader/src/pc.js"))))
         .replace("/*FOLLOW*/", &guard("suivi", &read(Path::new("../loader/src/follow.js"))))
+        .replace("/*MCP*/", &guard("mcp", &read(Path::new("../loader/src/mcp.js"))))
         .replace("/*WORK*/", &guard("mode Work", &work))
         .replace("/*MODULE*/", &read(&module))
         .replace("/*GLUE*/", &read(&glue));

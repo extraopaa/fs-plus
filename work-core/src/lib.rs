@@ -6,6 +6,7 @@
 mod drop;
 mod files;
 mod git;
+pub mod mcp;
 mod run;
 mod snap;
 

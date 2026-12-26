@@ -11,6 +11,7 @@ mod guard;
 mod hook;
 mod live;
 mod log;
+mod mcp;
 mod proxy;
 mod update;
 mod window;
