@@ -76,6 +76,17 @@ entrées sont ajoutées au menu du compte (en bas à gauche), copiées sur « Pa
 style de l'application : « Modifier la photo de profil » (ouvre un choix de fichier image) et
 « Retirer la photo de profil » (remet l'avatar d'origine).
 
+L'export en Markdown (section « Export de la conversation en Markdown » dans `loader/src/work/app.js`)
+lit les messages affichés (`[data-testid^="message-"][data-role]` et leur `[data-testid="message-content"]`)
+et reconstruit le Markdown dans la page : titres (décalés sous `## Vous` / `## Assistant`), paragraphes,
+gras, italique, barré, code inline, liens, listes et cases à cocher, citations, tableaux, blocs de
+code (`data-streamdown="code-block"`, langue et `textContent` du `code`) et formules KaTeX (source
+LaTeX lue dans `annotation`). Les boutons et icônes sont ignorés. Le bouton `#fsw-export` de la barre
+du haut (`buildTopbar`, icône `download` dans `ui.js`) n'est visible que si une conversation est
+affichée (`exportRefresh`, appelé par `refresh()` et le suivi périodique). Le fichier est fabriqué
+avec un `Blob` et téléchargé par un lien `<a download>` en `conversation-AAAA-MM-JJ_HHmm.md` (dossier
+Téléchargements), sans aucun appel réseau.
+
 Les modifications de l'IA sont enregistrées avant/après (`work-core/src/snap.rs`) pour pouvoir être
 annulées seulement si le fichier n'a pas changé depuis. Tests : `cargo test --manifest-path work-core/Cargo.toml`, `cargo test --manifest-path loader/Cargo.toml`,
 `node --test tools/work.test.mjs`.

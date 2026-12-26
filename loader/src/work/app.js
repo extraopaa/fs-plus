@@ -421,6 +421,15 @@
     const winterBtn = U.iconButton('snowflake', t('Effet hiver', 'Winter effect'), () => toggleWinter(), 'fsw-winter-toggle');
     winterBtn.id = 'fsw-winter-toggle';
 
+    const exportBtn = U.iconButton(
+      'download',
+      t('Exporter la conversation en Markdown', 'Export conversation as Markdown'),
+      () => exportConversation(),
+      'fsw-export'
+    );
+    exportBtn.id = 'fsw-export';
+    exportBtn.hidden = true;
+
     const project = U.button('', 'fsw-chip fsw-project', () => toggleMenu(projectItems(), 'project', project));
     project.setAttribute('aria-haspopup', 'listbox');
     project.title = t("Dossier de travail de l'IA", "AI working folder");
@@ -454,8 +463,8 @@
     dockBtn.id = 'fsw-dock-toggle';
     dockBtn.setAttribute('aria-controls', 'fsw-dock');
 
-    bar.append(sw, winterBtn, project, agent, tabs, status, stop, dockBtn);
-    return { bar, chatBtn, workBtn, winter: winterBtn, project, projectLabel, agent, agentLabel, tabs, status, statusDot, statusText, stop, dockBtn };
+    bar.append(sw, winterBtn, exportBtn, project, agent, tabs, status, stop, dockBtn);
+    return { bar, chatBtn, workBtn, winter: winterBtn, export: exportBtn, project, projectLabel, agent, agentLabel, tabs, status, statusDot, statusText, stop, dockBtn };
   }
 
   function drawTabs() {
@@ -1698,6 +1707,7 @@
     updateChangeBadges();
     if (work) drawTabs();
     else closeMenu();
+    exportRefresh();
   }
 
   function setMode(value) {
@@ -2989,6 +2999,294 @@
     else toast(t('Flocons activés : ils apparaissent sur une nouvelle conversation.', 'Snow on: it shows on a new conversation.'));
   }
 
+  // --- Export de la conversation en Markdown ---------------------------------------------------
+  // Le bouton de la barre du haut (visible dès qu'une conversation est affichée) fabrique un
+  // fichier Markdown propre à partir des messages affichés : titres, paragraphes, listes, cases à
+  // cocher, citations, liens, tableaux, blocs de code (avec leur langue) et formules mathématiques.
+  // Rien n'est envoyé sur le réseau : le texte est reconstruit dans la page puis téléchargé.
+
+  const MD_SKIP = { button: 1, svg: 1, script: 1, style: 1, noscript: 1, input: 1, select: 1, textarea: 1, template: 1 };
+  const MD_TAGS = new Set([
+    'p', 'div', 'ul', 'ol', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'pre', 'blockquote', 'table',
+    'thead', 'tbody', 'tr', 'section', 'article', 'aside', 'header', 'footer', 'figure', 'figcaption',
+    'details', 'summary', 'dl', 'dt', 'dd', 'hr', 'form', 'fieldset', 'address', 'main', 'nav',
+  ]);
+  const MD_BLOCK_SELECTOR =
+    'p,div,ul,ol,h1,h2,h3,h4,h5,h6,pre,blockquote,table,hr,section,article,aside,figure,details,summary,dl,figcaption,.katex-display';
+
+  function mdIsBlock(el) {
+    return el.nodeType === 1 && (MD_TAGS.has(el.tagName.toLowerCase()) || el.classList.contains('katex-display'));
+  }
+
+  function mdCodeSpan(text) {
+    const runs = text.match(/`+/g) || [];
+    const fence = '`'.repeat(runs.reduce((n, r) => Math.max(n, r.length), 0) + 1);
+    const pad = /^`|`$/.test(text) ? ' ' : '';
+    return `${fence}${pad}${text}${pad}${fence}`;
+  }
+
+  function mdMath(el, display) {
+    const texEl = el.querySelector('annotation');
+    const tex = (texEl ? texEl.textContent : el.textContent || '').trim();
+    if (!tex) return '';
+    return display ? `$$\n${tex}\n$$\n\n` : `$${tex}$`;
+  }
+
+  function mdWrap(mark, inner) {
+    const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(inner || '');
+    if (!m || !m[2].trim()) return inner || '';
+    return `${m[1]}${mark}${m[2]}${mark}${m[3]}`;
+  }
+
+  // Texte d'un élément en ligne (gras, italique, code, lien, image…).
+  function mdInline(node) {
+    if (!node) return '';
+    if (node.nodeType === 3) return (node.nodeValue || '').replace(/\s+/g, ' ');
+    if (node.nodeType !== 1) return '';
+    const tag = node.tagName.toLowerCase();
+    if (MD_SKIP[tag]) return '';
+    if (node.classList.contains('katex')) {
+      return node.classList.contains('katex-display') ? mdMath(node, true) : mdMath(node, false);
+    }
+    if (node.getAttribute('aria-hidden') === 'true') return '';
+    if (tag === 'br') return '  \n';
+    if (tag === 'code') return mdCodeSpan(node.textContent || '');
+    if (tag === 'strong' || tag === 'b') return mdWrap('**', mdInlineChildren(node));
+    if (tag === 'em' || tag === 'i') return mdWrap('*', mdInlineChildren(node));
+    if (tag === 'del' || tag === 's' || tag === 'strike') return mdWrap('~~', mdInlineChildren(node));
+    if (tag === 'a') {
+      const href = node.getAttribute('href') || '';
+      const inner = mdInlineChildren(node).trim();
+      if (!href || href.startsWith('javascript:')) return inner;
+      return `[${inner || href}](${href})`;
+    }
+    if (tag === 'img') {
+      const alt = (node.getAttribute('alt') || '').trim();
+      const src = node.getAttribute('src') || '';
+      if (!src || src.startsWith('data:')) return `![${alt || 'Image'}]`;
+      return `![${alt}](${src})`;
+    }
+    return mdInlineChildren(node);
+  }
+
+  function mdInlineChildren(node) {
+    let out = '';
+    for (const child of node.childNodes) {
+      if (child.nodeType === 1 && mdIsBlock(child)) {
+        const piece = mdBlock(child).trim();
+        if (piece) out += (out && !out.endsWith('\n') ? '\n\n' : '') + piece + '\n\n';
+      } else {
+        out += mdInline(child);
+      }
+    }
+    return out;
+  }
+
+  function mdBlocks(node) {
+    let out = '';
+    let inline = '';
+    const flush = () => {
+      const text = inline.trim();
+      if (text) out += text + '\n\n';
+      inline = '';
+    };
+    for (const child of node.childNodes) {
+      if (child.nodeType === 3) {
+        inline += (child.nodeValue || '').replace(/\s+/g, ' ');
+      } else if (child.nodeType === 1) {
+        if (mdIsBlock(child)) {
+          flush();
+          out += mdBlock(child);
+        } else {
+          inline += mdInline(child);
+        }
+      }
+    }
+    flush();
+    return out;
+  }
+
+  function mdCodeBlock(pre) {
+    const wrap = pre.closest('[data-streamdown="code-block"]');
+    let lang = (wrap && wrap.getAttribute('data-language')) || pre.getAttribute('data-language') || '';
+    const code = pre.querySelector('code') || pre;
+    if (!lang) {
+      const m = /language-([\w+#.-]+)/.exec(code.getAttribute('class') || '');
+      if (m) lang = m[1];
+    }
+    const text = (code.textContent || '').replace(/\n+$/, '');
+    if (!text) return '';
+    const runs = text.match(/`{3,}/g) || [];
+    const fence = '`'.repeat(runs.reduce((n, r) => Math.max(n, r.length), 2) + 1);
+    return `${fence}${lang}\n${text}\n${fence}\n\n`;
+  }
+
+  function mdTable(table) {
+    const rows = [...table.querySelectorAll('tr')];
+    if (!rows.length) return '';
+    const grid = rows
+      .map((row) => [...row.children]
+        .filter((c) => /^(th|td)$/i.test(c.tagName))
+        .map((cell) => mdInlineChildren(cell).replace(/\s+/g, ' ').trim().replace(/\|/g, '\\|')))
+      .filter((cells) => cells.length);
+    if (!grid.length) return '';
+    const cols = grid.reduce((n, cells) => Math.max(n, cells.length), 0);
+    const line = (cells) => `| ${Array.from({ length: cols }, (_, i) => cells[i] || '').join(' | ')} |`;
+    let out = line(grid[0]) + '\n| ' + Array(cols).fill('---').join(' | ') + ' |\n';
+    for (let i = 1; i < grid.length; i++) out += line(grid[i]) + '\n';
+    return out + '\n';
+  }
+
+  function mdList(list) {
+    const ordered = list.tagName.toLowerCase() === 'ol';
+    let out = '';
+    const start = parseInt(list.getAttribute('start') || '1', 10);
+    let index = Number.isFinite(start) && start > 0 ? start - 1 : 0;
+    for (const child of list.children) {
+      if (child.tagName.toLowerCase() !== 'li') continue;
+      if (ordered) index++;
+      const box = child.querySelector(':scope > input[type="checkbox"], :scope > p:first-child > input[type="checkbox"]');
+      const task = box ? (box.checked || box.hasAttribute('checked') ? '[x] ' : '[ ] ') : '';
+      let body = '';
+      let nested = '';
+      let inline = '';
+      const flush = () => {
+        const text = inline.trim();
+        if (text) body += (body ? '\n' : '') + text;
+        inline = '';
+      };
+      for (const node of child.childNodes) {
+        if (node.nodeType === 3) {
+          inline += (node.nodeValue || '').replace(/\s+/g, ' ');
+          continue;
+        }
+        if (node.nodeType !== 1) continue;
+        const tag = node.tagName.toLowerCase();
+        if (tag === 'ul' || tag === 'ol') {
+          flush();
+          nested += mdList(node);
+        } else if (tag === 'input') {
+          // case à cocher déjà prise en compte
+        } else if (mdIsBlock(node)) {
+          flush();
+          const piece = mdBlock(node).trim();
+          if (piece) body += (body ? '\n' : '') + piece;
+        } else {
+          inline += mdInline(node);
+        }
+      }
+      flush();
+      const mark = ordered ? `${index}. ` : '- ';
+      const pad = ' '.repeat(mark.length);
+      const lines = (body.trim() || '').split('\n');
+      let item = `${mark}${task}${lines[0]}`;
+      for (let i = 1; i < lines.length; i++) item += `\n${pad}${lines[i]}`;
+      if (nested) {
+        const sub = nested.replace(/\n+$/, '').split('\n').map((l) => (l ? pad + l : l)).join('\n');
+        item += '\n' + sub;
+      }
+      out += item + '\n';
+    }
+    return out ? out + '\n' : '';
+  }
+
+  // Bloc Markdown (titre, paragraphe, liste, citation, tableau, code…).
+  function mdBlock(el) {
+    if (!el || el.nodeType !== 1) return '';
+    const tag = el.tagName.toLowerCase();
+    if (MD_SKIP[tag]) return '';
+    if (el.classList.contains('katex-display')) return mdMath(el, true);
+    if (el.getAttribute('aria-hidden') === 'true') return '';
+    if (tag.length === 2 && tag[0] === 'h' && tag[1] >= '1' && tag[1] <= '6') {
+      // Les titres des messages sont décalés sous « ## Vous » / « ## Assistant ».
+      const inner = mdInlineChildren(el).replace(/\s+/g, ' ').trim();
+      return inner ? `${'#'.repeat(Math.min(6, Number(tag[1]) + 2))} ${inner}\n\n` : '';
+    }
+    if (tag === 'p') {
+      const inner = mdInlineChildren(el).trim();
+      return inner ? `${inner}\n\n` : '';
+    }
+    if (tag === 'pre') return mdCodeBlock(el);
+    if (tag === 'ul' || tag === 'ol') return mdList(el);
+    if (tag === 'blockquote') {
+      const inner = mdBlocks(el).trim();
+      if (!inner) return '';
+      return `${inner.split('\n').map((line) => (line ? `> ${line}` : '>')).join('\n')}\n\n`;
+    }
+    if (tag === 'table') return mdTable(el);
+    if (tag === 'hr') return '---\n\n';
+    const stream = el.getAttribute('data-streamdown');
+    if (stream === 'code-block-header' || stream === 'code-block-actions') return '';
+    if (el.querySelector(MD_BLOCK_SELECTOR)) return mdBlocks(el);
+    const inner = mdInlineChildren(el).trim();
+    return inner ? `${inner}\n\n` : '';
+  }
+
+  // Texte Markdown de la conversation affichée (messages de la personne et de l'IA).
+  function conversationMarkdown() {
+    const messages = [...document.querySelectorAll('[data-testid^="message-"][data-role]')];
+    const chunks = [];
+    for (const msg of messages) {
+      const role = msg.getAttribute('data-role');
+      if (role !== 'user' && role !== 'assistant') continue;
+      let body = '';
+      for (const content of msg.querySelectorAll('[data-testid="message-content"]')) {
+        if (content.closest('[data-testid^="message-"][data-role]') !== msg) continue;
+        const part = mdBlocks(content).trim();
+        if (part) body += (body ? '\n\n' : '') + part;
+      }
+      if (!body) continue;
+      const who = role === 'user' ? t('Vous', 'You') : t('Assistant', 'Assistant');
+      chunks.push(`## ${who}\n\n${body}`);
+    }
+    if (!chunks.length) return '';
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    const day = `${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()}`;
+    const time = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+    const title = t('Conversation FranceStudent IA', 'FranceStudent IA conversation');
+    const date = t(`Exportée le ${day} à ${time}`, `Exported on ${day} at ${time}`);
+    return `# ${title}\n\n_${date}_\n\n${chunks.join('\n\n---\n\n')}\n`;
+  }
+
+  function exportConversation() {
+    let md = '';
+    try {
+      md = conversationMarkdown();
+    } catch (e) {
+      report(e);
+    }
+    if (!md) {
+      toast(t('Aucune conversation à exporter.', 'No conversation to export.'), 'error');
+      return;
+    }
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}`;
+    try {
+      const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `conversation-${stamp}.md`;
+      link.style.display = 'none';
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      toast(t('Conversation exportée en Markdown.', 'Conversation exported as Markdown.'));
+    } catch (e) {
+      report(e);
+      toast(t("L'export a échoué.", 'Export failed.'), 'error');
+    }
+  }
+
+  // Le bouton d'export n'apparaît que lorsqu'une conversation est affichée.
+  function exportRefresh() {
+    if (!ui || !ui.top || !ui.top.export) return;
+    ui.top.export.hidden = !document.querySelector('[data-testid^="message-"][data-role] [data-testid="message-content"]');
+  }
+
   // --- Photo de profil : remplacer l'avatar généré par sa propre image -----------------------
   // L'application dessine l'avatar à partir de l'identifiant du compte (un identicon SVG en
   // data URL). On retient cette adresse, on la remplace par la photo choisie dans toutes les
@@ -3098,6 +3396,7 @@
       avatar.timer = 0;
       avatarApply();
       avatarMenu();
+      exportRefresh();
     }, 120);
   }
 
