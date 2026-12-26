@@ -1,4 +1,4 @@
-0.3.0-alpha.22
-14a569b54b93fa48d28f3f8dc8812575c2cbc78905e703d3589b390328358f3a
-https://github.com/extraopaa/fs-plus/releases/tag/v0.3.0-alpha.22
-b48149afa5ede3a6f8bbec1e771495eece32d5e043cb603a555c057dbff4a35335ab5467f48c25ef432c7fc6b41aa1bb07c98f7c83486cbf67897e7928c1240f
+0.3.0-alpha.23
+9ecaf5e453a6f2d9acbbc9c137996263538863b286ea7fac8de0aacbc6024d77
+https://github.com/extraopaa/fs-plus/releases/tag/v0.3.0-alpha.23
+e62ea6fcac4a93512a4849f655955bb14829c1aab5fe3d5ef72f22d74f6213e04cfe560295e7e27087e7f653fb9286fe38ee2b7f85d75dfc6156f4cecc9cbe02
