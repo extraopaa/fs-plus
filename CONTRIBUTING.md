@@ -43,11 +43,26 @@ Elle n'a ni fond ni liseré propre et laisse passer la souris hors de ses contr�
 par `padding-right` sur `main`. La zone de saisie de l'application n'est jamais modifiée.
 
 L'effet hiver est un petit jeu décoratif indépendant du mode Work (section « Effet hiver » dans
-`loader/src/work/app.js` et styles `fsw-winter*` dans `work.css`) : neige plein écran, congère
-arrondie sur le bord du champ de saisie d'une nouvelle conversation, bonshommes cliquables qui
-s'effondrent en boules de neige (et boule libre qui renverse ceux sur son passage). La congère est
-redessinée par le script quand des tas se forment. Le calque laisse passer la souris et se coupe avec
-le flocon de la barre (`fsp-work:winter`). L'accueil d'origine n'est pas modifié.
+`loader/src/work/app.js` et styles `fsw-winter*` dans `work.css`) : neige plein écran dessinée dans
+un `<canvas>` fixe, congère SVG arrondie posée sur le bord du champ de saisie d'une nouvelle
+conversation, quatre bonshommes et une boule libre. Un clic sur un bonhomme le fait s'effondrer en
+morceaux et laisse un monticule sur la congère (celui à l'écharpe rouge garde des bouts de laine).
+La boule libre s'attrape à la souris : on la lève, on la déplace, on la lâche (elle retombe et
+s'écrase en monticule) ou on la fait rouler sur la congère, où elle creuse un sillon, ramollit les
+monticules sur son passage et grossit en renversant les bonhommes qu'elle percute. Un clic sur la
+congère fait apparaître une nouvelle petite boule. La congère est redessinée par le script (tas et
+sillons) et la scène se reconstruit toute seule quand les quatre bonshommes sont tombés.
+
+Intégration : le calque `.fsw-winter` est fixe, sous la barre (`#fsw-topbar`, z-index 30) et le
+panneau (`#fsw-dock`, 25), et laisse passer la souris partout (seuls les bonhommes, la boule libre
+et la congère la prennent). La scène est placée et mise à l'échelle sur le vrai panneau du champ de saisie
+(mesuré dans `.app-composer-bar`), puis recalculée à chaque redimensionnement et par le suivi
+périodique (`applyHome`). Elle n'est visible que sur l'accueil (`isHome()` : `/` ou `/new`) et quand
+`state.winter` est actif ; sinon `winterClear()` vide les timers, les boules et les tas et
+`winterStop()` arrête le canvas. Le flocon de la barre bascule l'effet (`fsp-work:winter`). En
+`prefers-reduced-motion`, les flocons et les animations CSS sont coupés. L'accueil d'origine (logo,
+message, saisie) n'est pas modifié et la scène ne bloque ni le champ, ni les icônes, ni la barre,
+ni le panneau.
 
 Les modifications de l'IA sont enregistrées avant/après (`work-core/src/snap.rs`) pour pouvoir être
 annulées seulement si le fichier n'a pas changé depuis. Tests : `cargo test --manifest-path work-core/Cargo.toml`, `cargo test --manifest-path loader/Cargo.toml`,

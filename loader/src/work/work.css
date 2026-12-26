@@ -1469,15 +1469,29 @@ html[data-lg-on] #fsw-menu {
 
 .fsw-snowman {
   position: absolute;
+  z-index: 2;
   pointer-events: auto;
   cursor: pointer;
+  touch-action: none;
   user-select: none;
   -webkit-user-select: none;
-  filter: drop-shadow(0 8px 10px rgba(0, 0, 0, .24));
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .2)) drop-shadow(0 9px 12px rgba(0, 0, 0, .26));
+  transition: transform .16s ease, filter .16s ease;
+}
+
+.fsw-snowman:hover {
+  transform: translateY(-2px);
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .18)) drop-shadow(0 14px 16px rgba(0, 0, 0, .3));
+}
+
+.fsw-snowman.is-hop,
+.fsw-snowman.is-reborn {
+  transition: none;
 }
 
 .fsw-snowman.is-down {
   pointer-events: none;
+  transition: none;
 }
 
 .fsw-snowman > svg {
@@ -1572,7 +1586,7 @@ html[data-lg-on] #fsw-menu {
   bottom: 0;
   width: 864px;
   height: 66px;
-  z-index: 2;
+  z-index: 0;
   pointer-events: none;
 }
 
@@ -1581,6 +1595,34 @@ html[data-lg-on] #fsw-menu {
   width: 100%;
   height: 100%;
   overflow: visible;
+  filter: drop-shadow(0 3px 4px rgba(0, 0, 0, .22)) drop-shadow(0 7px 12px rgba(0, 0, 0, .2));
+}
+
+/* Reflet doux sur le dessus de la congère, sans bloquer la souris. */
+.fsw-winter-drift::after {
+  content: "";
+  position: absolute;
+  inset: 0 6px auto;
+  height: 26px;
+  border-radius: 50%;
+  background: radial-gradient(60% 100% at 50% 0%, rgba(255, 255, 255, .35), transparent 72%);
+  mix-blend-mode: soft-light;
+  pointer-events: none;
+}
+
+/* Zone cliquable de la congère : un clic y fait naître une boule de neige. */
+.fsw-winter-shelf {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 174px;
+  height: 66px;
+  z-index: 1;
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: none;
+  background: transparent;
+  border-radius: 0 0 12px 12px;
 }
 
 .fsw-winter-ball {
@@ -1591,21 +1633,39 @@ html[data-lg-on] #fsw-menu {
   height: 44px;
   z-index: 3;
   pointer-events: auto;
-  cursor: pointer;
-  filter: drop-shadow(0 5px 7px rgba(0, 0, 0, .24));
-  transition: transform .16s ease;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  transform-origin: 50% 50%;
+  will-change: transform;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .2)) drop-shadow(0 6px 9px rgba(0, 0, 0, .26));
+  transition: translate .16s ease, scale .16s ease, filter .16s ease;
 }
 
 .fsw-winter-ball[hidden] {
   display: none !important;
 }
 
+/* Survol : propriétés individuelles (translate/scale) pour ne pas écraser la rotation
+   de roulage appliquée en ligne par le script. */
 .fsw-winter-ball:hover {
-  transform: scale(1.12) rotate(-8deg);
+  translate: 0 -3px;
+  scale: 1.12;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .16)) drop-shadow(0 10px 14px rgba(0, 0, 0, .3)) brightness(1.04);
 }
 
 .fsw-winter-ball:active {
-  transform: scale(.96);
+  translate: 0 0;
+  scale: .96;
+}
+
+.fsw-winter-ball.is-dragging {
+  cursor: grabbing;
+  translate: 0 -4px;
+  scale: 1.14;
+  transition: none;
+  filter: drop-shadow(0 3px 4px rgba(0, 0, 0, .16)) drop-shadow(0 14px 18px rgba(0, 0, 0, .32)) brightness(1.05);
 }
 
 .fsw-winter-ball.is-returned {
@@ -1626,13 +1686,15 @@ html[data-lg-on] #fsw-menu {
   z-index: 4;
   pointer-events: none;
   will-change: transform;
-  filter: drop-shadow(0 5px 6px rgba(0, 0, 0, .22));
+  transform-origin: 50% 50%;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .18)) drop-shadow(0 5px 7px rgba(0, 0, 0, .24));
 }
 
 .fsw-roller svg {
   display: block;
   width: 100%;
   height: 100%;
+  border-radius: 50%;
 }
 
 .fsw-winter-snow {
@@ -1668,20 +1730,26 @@ html[data-lg-on] #fsw-menu {
 
 @keyframes fsw-winter-crumple {
   0% { transform: translateY(0) scale(1) rotate(0deg); opacity: 1; }
-  45% { transform: translateY(8px) scale(1.06, .62) rotate(3deg); opacity: .95; }
-  100% { transform: translateY(26px) scale(.62, .14) rotate(6deg); opacity: 0; }
+  32% { transform: translateY(-4px) scale(1.04, .84) rotate(-3deg); opacity: 1; }
+  58% { transform: translateY(10px) scale(1.08, .56) rotate(5deg); opacity: .96; }
+  82% { transform: translateY(22px) scale(.82, .24) rotate(11deg); opacity: .7; }
+  100% { transform: translateY(30px) scale(.58, .12) rotate(15deg); opacity: 0; }
 }
 
 @keyframes fsw-winter-reborn {
-  0% { transform: translateY(26px) scale(.4, .15); opacity: 0; }
-  55% { transform: translateY(-6px) scale(1.06, 1.04); opacity: 1; }
+  0% { transform: translateY(28px) scale(.32, .12); opacity: 0; }
+  38% { transform: translateY(-8px) scale(.72, 1.12); opacity: 1; }
+  62% { transform: translateY(2px) scale(1.1, .9); opacity: 1; }
+  82% { transform: translateY(-3px) scale(.98, 1.04); opacity: 1; }
   100% { transform: translateY(0) scale(1); opacity: 1; }
 }
 
+/* Retour de la boule : propriétés individuelles pour ne pas gêner sa rotation en ligne. */
 @keyframes fsw-winter-ball-return {
-  0% { transform: translateY(14px) scale(.4) rotate(-20deg); opacity: 0; }
-  60% { transform: translateY(-4px) scale(1.08) rotate(4deg); opacity: 1; }
-  100% { transform: translateY(0) scale(1) rotate(0deg); opacity: 1; }
+  0% { translate: 0 16px; scale: .35; opacity: 0; }
+  48% { translate: 0 -6px; scale: 1.1; opacity: 1; }
+  72% { translate: 0 1px; scale: .96; opacity: 1; }
+  100% { translate: 0 0; scale: 1; opacity: 1; }
 }
 
 /* --- Animations ----------------------------------------------------------------------------- */
@@ -1748,8 +1816,24 @@ html[data-lg-on] #fsw-menu {
   .fsw-snowman,
   .fsw-snowman > svg,
   .fsw-snowman .fsw-arm,
-  .fsw-winter-ball {
+  .fsw-winter-ball,
+  .fsw-winter-ball.is-returned {
     animation: none !important;
+    transition: none !important;
+  }
+
+  .fsw-snowman:hover,
+  .fsw-winter-ball:hover,
+  .fsw-winter-ball:active,
+  .fsw-winter-ball.is-dragging {
+    transform: none !important;
+  }
+
+  .fsw-winter-ball:hover,
+  .fsw-winter-ball:active,
+  .fsw-winter-ball.is-dragging {
+    translate: none !important;
+    scale: none !important;
   }
 
   .fsw-winter-snow {
