@@ -1757,6 +1757,12 @@ html[data-lg-on] #fsw-menu {
   to { opacity: 1; transform: translateY(0); }
 }
 
+/* Photo de profil : entrée ajoutée au menu du compte, en bas à gauche. */
+.fsw-avatar-item:hover,
+.fsw-avatar-item:focus-visible {
+  background-color: color-mix(in srgb, var(--foreground, #fff) 10%, transparent);
+}
+
 /* --- Adaptations d'écran -------------------------------------------------------------------- */
 
 @media (max-width: 1180px) {

@@ -2989,6 +2989,216 @@
     else toast(t('Flocons activés : ils apparaissent sur une nouvelle conversation.', 'Snow on: it shows on a new conversation.'));
   }
 
+  // --- Photo de profil : remplacer l'avatar généré par sa propre image -----------------------
+  // L'application dessine l'avatar à partir de l'identifiant du compte (un identicon SVG en
+  // data URL). On retient cette adresse, on la remplace par la photo choisie dans toutes les
+  // images de la page, et on ajoute deux entrées au menu du compte (en bas à gauche) :
+  // « Modifier la photo de profil » et « Retirer la photo de profil ». La photo est recadrée en
+  // carré (256 px) et gardée dans le stockage local de l'application.
+
+  const AVATAR_ICONS = {
+    camera:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg>',
+    trash:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg>',
+  };
+  const AVATAR_SIZE = 256;
+
+  const avatar = {
+    orig: '',
+    custom: String(store.get('avatar', '') || ''),
+    input: null,
+    timer: 0,
+    observer: null,
+  };
+
+  // Applique la photo choisie à toutes les images de l'utilisateur (avatar d'origine retrouvé
+  // sur le bouton du compte), ou remet l'avatar d'origine quand la photo est retirée.
+  function avatarApply() {
+    const nav = document.querySelectorAll(
+      '[data-testid="user-nav-button"] img:not([data-fsw-avatar]), [data-testid="user-nav-menu"] img:not([data-fsw-avatar])'
+    );
+    for (const img of nav) {
+      const s = img.getAttribute('src') || '';
+      if (s.startsWith('data:image/svg+xml')) {
+        avatar.orig = s;
+        break;
+      }
+    }
+    for (const img of document.images) {
+      const s = img.getAttribute('src') || '';
+      if (img.hasAttribute('data-fsw-avatar')) {
+        if (avatar.custom) {
+          if (s !== avatar.custom) img.setAttribute('src', avatar.custom);
+        } else {
+          img.removeAttribute('data-fsw-avatar');
+          if (avatar.orig && s !== avatar.orig) img.setAttribute('src', avatar.orig);
+        }
+      } else if (avatar.custom && avatar.orig && s === avatar.orig) {
+        img.setAttribute('data-fsw-avatar', '');
+        img.setAttribute('src', avatar.custom);
+      }
+    }
+  }
+
+  // Entrée de menu copiée sur « Paramètres » pour garder exactement le style de l'application.
+  function avatarMenuItem(ref, id, iconName, label, action) {
+    const item = ref.cloneNode(true);
+    item.classList.add('fsw-avatar-item');
+    item.removeAttribute('id');
+    item.removeAttribute('data-index');
+    item.setAttribute('data-testid', id);
+    item.setAttribute('aria-label', label);
+    item.setAttribute('title', label);
+    const spans = item.querySelectorAll(':scope > span');
+    if (spans[0]) spans[0].innerHTML = AVATAR_ICONS[iconName];
+    if (spans[1]) spans[1].textContent = label;
+    item.addEventListener('click', (e) => {
+      if (e.isTrusted) action();
+    });
+    return item;
+  }
+
+  function avatarMenu() {
+    for (const panel of document.querySelectorAll('[data-testid="user-nav-menu"]')) {
+      const ref = panel.querySelector('[data-testid="user-nav-item-settings"]');
+      if (!ref || !ref.parentNode) continue;
+      let change = panel.querySelector('[data-testid="fsw-avatar-change"]');
+      if (!change) {
+        change = avatarMenuItem(
+          ref,
+          'fsw-avatar-change',
+          'camera',
+          t('Modifier la photo de profil', 'Change profile photo'),
+          avatarPick
+        );
+        ref.parentNode.insertBefore(change, ref);
+      }
+      const remove = panel.querySelector('[data-testid="fsw-avatar-remove"]');
+      if (avatar.custom && !remove) {
+        const item = avatarMenuItem(
+          ref,
+          'fsw-avatar-remove',
+          'trash',
+          t('Retirer la photo de profil', 'Remove profile photo'),
+          avatarRemove
+        );
+        change.insertAdjacentElement('afterend', item);
+      } else if (!avatar.custom && remove) {
+        remove.remove();
+      }
+    }
+  }
+
+  function avatarSchedule() {
+    if (avatar.timer) return;
+    avatar.timer = setTimeout(() => {
+      avatar.timer = 0;
+      avatarApply();
+      avatarMenu();
+    }, 120);
+  }
+
+  // Le menu du compte est refermé par Échap (même gestion que la touche Échap du clavier).
+  function avatarCloseMenu() {
+    const panel = document.querySelector('[data-testid="user-nav-menu"]');
+    if (panel) {
+      panel.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    }
+  }
+
+  function avatarPick() {
+    if (!ui) return;
+    avatarCloseMenu();
+    if (!avatar.input) {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = 'image/*';
+      input.style.display = 'none';
+      input.setAttribute('data-fsw-avatar-input', '');
+      input.addEventListener('change', () => {
+        const file = input.files && input.files[0];
+        input.value = '';
+        if (file) avatarLoad(file);
+      });
+      document.body.append(input);
+      avatar.input = input;
+    }
+    avatar.input.click();
+  }
+
+  // Recadre l'image au centre en carré et la garde en mémoire dans la page.
+  function avatarLoad(file) {
+    if (!file || !/^image\//i.test(file.type || '')) {
+      toast(t('Choisis une image.', 'Choose an image.'), 'error');
+      return;
+    }
+    if (file.size > 20 * 1024 * 1024) {
+      toast(t('Image trop lourde (20 Mo maximum).', 'Image too large (20 MB maximum).'), 'error');
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    const fail = () => {
+      URL.revokeObjectURL(url);
+      toast(t('Impossible de lire cette image.', 'Could not read this image.'), 'error');
+    };
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      try {
+        const w = img.naturalWidth || img.width;
+        const h = img.naturalHeight || img.height;
+        if (!w || !h) throw new Error('image vide');
+        const canvas = document.createElement('canvas');
+        canvas.width = AVATAR_SIZE;
+        canvas.height = AVATAR_SIZE;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) throw new Error('canvas');
+        const side = Math.min(w, h);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(img, (w - side) / 2, (h - side) / 2, side, side, 0, 0, AVATAR_SIZE, AVATAR_SIZE);
+        const data = canvas.toDataURL('image/png');
+        store.set('avatar', data);
+        if (String(store.get('avatar', '') || '') !== data) {
+          toast(t("L'image est trop lourde à enregistrer.", 'The image is too large to save.'), 'error');
+          return;
+        }
+        avatar.custom = data;
+        avatarApply();
+        avatarSchedule();
+        toast(t('Photo de profil mise à jour.', 'Profile photo updated.'));
+      } catch {
+        toast(t('Impossible de lire cette image.', 'Could not read this image.'), 'error');
+      }
+    };
+    img.onerror = fail;
+    img.src = url;
+  }
+
+  function avatarRemove() {
+    avatarCloseMenu();
+    avatar.custom = '';
+    store.set('avatar', '');
+    avatarApply();
+    avatarSchedule();
+    toast(t('Photo de profil retirée.', 'Profile photo removed.'));
+  }
+
+  function avatarWatch() {
+    if (avatar.observer || !document.documentElement) return;
+    avatar.observer = new MutationObserver(avatarSchedule);
+    avatar.observer.observe(document.documentElement, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['src'],
+    });
+    avatarSchedule();
+  }
+
   // --- Montage ---------------------------------------------------------------------------------
 
   function mount() {
@@ -3017,6 +3227,7 @@
     applyDockWidth();
     applyLeft();
     applyHome();
+    avatarWatch();
 
     document.addEventListener('input', (e) => {
       if (isWork() && ui.composer && ui.composer.contains(e.target)) suggest();

@@ -66,6 +66,16 @@ périodique (`applyHome`). Elle n'est visible que sur l'accueil (`isHome()` : `/
 message, saisie) n'est pas modifié et la scène ne bloque ni le champ, ni les icônes, ni la barre,
 ni le panneau.
 
+La photo de profil (section « Photo de profil » dans `loader/src/work/app.js`, style `.fsw-avatar-item`
+dans `work.css`) remplace l'identicon généré par l'application par l'image choisie par la personne :
+l'avatar d'origine (data URL SVG) est repéré sur `[data-testid=user-nav-button]`, puis un
+`MutationObserver` applique la photo à toutes les images de l'utilisateur (barre latérale, menu du
+compte, messages, réglages) et la retire quand on l'enlève. L'image est recadrée en carré (256 px)
+dans un canvas et gardée dans le stockage local (`fsp-work:avatar`), sans envoi sur le réseau. Deux
+entrées sont ajoutées au menu du compte (en bas à gauche), copiées sur « Paramètres » pour garder le
+style de l'application : « Modifier la photo de profil » (ouvre un choix de fichier image) et
+« Retirer la photo de profil » (remet l'avatar d'origine).
+
 Les modifications de l'IA sont enregistrées avant/après (`work-core/src/snap.rs`) pour pouvoir être
 annulées seulement si le fichier n'a pas changé depuis. Tests : `cargo test --manifest-path work-core/Cargo.toml`, `cargo test --manifest-path loader/Cargo.toml`,
 `node --test tools/work.test.mjs`.
