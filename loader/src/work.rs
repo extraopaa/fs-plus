@@ -72,8 +72,12 @@ fn text<'a>(request: &'a Value, key: &str) -> &'a str {
 
 /// Exécute une demande. `Ok(None)` : la réponse a déjà été envoyée.
 fn perform(id: u32, request: &Value) -> Outcome<Option<Value>> {
-    let data = data_dir()?;
     let op = text(request, "op");
+    // Fichiers déposés dans la fenêtre : pas besoin de dossier de travail.
+    if op == "drop" {
+        return Ok(Some(work_core::drop_files(request)?));
+    }
+    let data = data_dir()?;
     let engine = match Engine::discover(&data) {
         Ok(engine) => engine,
         // Choisir un dossier doit marcher même sans dossier courant.

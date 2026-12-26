@@ -3497,6 +3497,257 @@
     });
     avatarSchedule();
   }
+  // --- Dépôt de fichiers : glisser-déposer des documents et des photos dans le chat --------
+  // L'enveloppe Tauri intercepte le lâcher de fichiers et prévient la page par ses événements
+  // (tauri://drag-enter, drag-over, drag-leave, drag-drop) avec les chemins des fichiers. Le
+  // composant natif lit ces fichiers (fsplus:work, op « drop ») et renvoie leur contenu ; la page
+  // reconstruit des fichiers et les confie à la zone de saisie de l'application (`.app-composer`,
+  // son champ de fichiers caché), qui vérifie les types, envoie et affiche les aperçus. Un repli
+  // HTML5 garde le même chemin si un jour la page reçoit directement les événements du navigateur.
+
+  const drop = { layer: null, depth: 0, timer: 0, watching: false, stamp: 0 };
+
+  function dropCarriesFiles(e) {
+    const dt = e.dataTransfer;
+    if (!dt) return false;
+    return Array.from(dt.types || []).includes('Files');
+  }
+
+  // Formulaire du message affiché (accueil ou conversation).
+  function dropTarget() {
+    for (const node of document.querySelectorAll('.app-composer')) {
+      const r = node.getBoundingClientRect();
+      if (r.width > 4 && r.height > 4) return node;
+    }
+    return null;
+  }
+
+  function dropPaint(on) {
+    if (drop.layer) drop.layer.hidden = !on;
+  }
+
+  function dropHide() {
+    drop.depth = 0;
+    dropPaint(false);
+  }
+
+  // Garde les fichiers et écarte les dossiers (un dossier déposé ne s'envoie pas).
+  function dropFiles(dt) {
+    const files = Array.from(dt.files || []);
+    if (!files.length) return { dt, files, skipped: 0 };
+    const items = Array.from(dt.items || []).filter((item) => item.kind === 'file');
+    if (items.length !== files.length) return { dt, files, skipped: 0 };
+    const kept = [];
+    let skipped = 0;
+    items.forEach((item, i) => {
+      let folder = false;
+      try {
+        const entry = item.webkitGetAsEntry ? item.webkitGetAsEntry() : null;
+        folder = Boolean(entry && entry.isDirectory);
+      } catch {
+        // Entrée illisible : le fichier part quand même, l'application fait ses vérifications.
+      }
+      if (folder) skipped++;
+      else kept.push(files[i]);
+    });
+    if (!skipped || typeof DataTransfer !== 'function') return { dt, files, skipped };
+    const after = new DataTransfer();
+    for (const file of kept) after.items.add(file);
+    return { dt: after, files: kept, skipped };
+  }
+
+  // Champ de fichiers caché de la zone de saisie (celui du bouton « + »).
+  function dropInput(target) {
+    const wrap = target.parentElement;
+    if (!wrap) return null;
+    const inputs = Array.from(wrap.querySelectorAll('input[type="file"]'));
+    return inputs.find((input) => input.multiple) || inputs[0] || null;
+  }
+
+  function dropBytes(data) {
+    const binary = atob(data || '');
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return bytes;
+  }
+
+  // Confie les fichiers à la zone de saisie de l'application : même chemin que le bouton « + ».
+  function dropAttach(target, dt) {
+    const input = dropInput(target);
+    if (input) {
+      try {
+        input.files = dt.files;
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        return true;
+      } catch {
+        // Essaie le lâcher simulé ci-dessous.
+      }
+    }
+    let event;
+    try {
+      event = new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt });
+    } catch {
+      event = new Event('drop', { bubbles: true, cancelable: true });
+    }
+    if (event.dataTransfer !== dt) {
+      try {
+        Object.defineProperty(event, 'dataTransfer', { value: dt });
+      } catch {
+        return false;
+      }
+    }
+    target.dispatchEvent(event);
+    return true;
+  }
+
+  function dropSkip(skipped) {
+    const folders = skipped.filter((s) => s && s.reason === 'folder').length;
+    const big = skipped.find((s) => s && s.reason === 'tooLarge');
+    const many = skipped.some((s) => s && s.reason === 'tooMany');
+    const bad = skipped.find((s) => s && s.reason === 'unreadable');
+    if (folders) toast(t('Les dossiers ne sont pas acceptés.', 'Folders are not accepted.'), 'error');
+    if (big) toast(t('« ' + big.name + ' » est trop volumineux.', '"' + big.name + '" is too large.'), 'error');
+    if (many) toast(t('Trop de fichiers déposés à la fois.', 'Too many files dropped at once.'), 'error');
+    if (bad) toast(t('« ' + bad.name + ' » n\'a pas pu être lu.', '"' + bad.name + '" could not be read.'), 'error');
+  }
+
+  // Chemins donnés par les événements Tauri : le composant natif lit les fichiers, la page
+  // reconstruit des fichiers et les donne à la zone de saisie.
+  async function dropPaths(paths) {
+    const target = dropTarget();
+    if (!target) {
+      toast(t('Ouvre une conversation pour ajouter des fichiers.', 'Open a conversation to add files.'), 'error');
+      return;
+    }
+    const list = (paths || []).filter((p) => typeof p === 'string' && p);
+    if (!list.length) return;
+    let result;
+    try {
+      result = await native('drop', { paths: list }, 'work', null, 120000);
+    } catch (e) {
+      report(e);
+      toast(t("L'ajout des fichiers a échoué.", 'Adding files failed.'), 'error');
+      return;
+    }
+    const entries = Array.isArray(result?.files) ? result.files : [];
+    if (Array.isArray(result?.skipped) && result.skipped.length) dropSkip(result.skipped);
+    if (!entries.length) return;
+    const dt = new DataTransfer();
+    for (const entry of entries) {
+      try {
+        dt.items.add(new File([dropBytes(entry.data)], entry.name || 'fichier', { type: entry.type || '' }));
+      } catch (e) {
+        report(e);
+      }
+    }
+    if (!dt.files.length) return;
+    if (!dropAttach(dropTarget() || target, dt)) {
+      toast(t("L'ajout des fichiers a échoué.", 'Adding files failed.'), 'error');
+    }
+  }
+
+  // Écoute d'un événement de l'enveloppe Tauri (mêmes appels que son paquet JavaScript).
+  function tauriListen(event, handler) {
+    const T = window.__TAURI_INTERNALS__;
+    if (!T || typeof T.invoke !== 'function' || typeof T.transformCallback !== 'function') return false;
+    try {
+      const handlerId = T.transformCallback((envelope) => {
+        try {
+          handler(envelope && envelope.payload !== undefined ? envelope.payload : envelope);
+        } catch (e) {
+          report(e);
+        }
+      });
+      const pending = T.invoke('plugin:event|listen', { event, target: { kind: 'Any' }, handler: handlerId });
+      if (pending && typeof pending.catch === 'function') pending.catch((e) => report(e));
+      return true;
+    } catch (e) {
+      report(e);
+      return false;
+    }
+  }
+
+  function dropHandle(e) {
+    if (!dropCarriesFiles(e)) return;
+    const dt = e.dataTransfer;
+    dropHide();
+    // Déjà pris par la zone de dépôt de l'application (lâcher sur le formulaire du message).
+    if (e.defaultPrevented) return;
+    e.preventDefault();
+    // Un événement Tauri vient de traiter le même lâcher.
+    if (Date.now() - drop.stamp < 800) return;
+    const result = dropFiles(dt);
+    if (result.skipped) {
+      toast(t('Les dossiers ne sont pas acceptés.', 'Folders are not accepted.'), 'error');
+    }
+    if (!result.files.length) return;
+    const target = dropTarget();
+    if (!target) {
+      toast(t('Ouvre une conversation pour ajouter des fichiers.', 'Open a conversation to add files.'), 'error');
+      return;
+    }
+    if (!dropAttach(target, result.dt)) {
+      toast(t("L'ajout des fichiers a échoué.", 'Adding files failed.'), 'error');
+    }
+  }
+
+  function dropLayer() {
+    const layer = U.el('div', 'fsw-drop');
+    layer.hidden = true;
+    const box = U.el('div', 'fsw-drop-box');
+    box.append(U.icon('upload'));
+    box.append(U.el('b', '', t('Dépose pour ajouter à la conversation', 'Drop to add to the conversation')));
+    box.append(U.el('span', '', t('Documents et photos', 'Documents and photos')));
+    layer.append(box);
+    return layer;
+  }
+
+  function dropWatch() {
+    if (drop.watching) return;
+    drop.watching = true;
+    drop.layer = dropLayer();
+    document.body.append(drop.layer);
+    // Chemin normal : événements de l'enveloppe Tauri, avec les chemins des fichiers.
+    tauriListen('tauri://drag-enter', (payload) => {
+      if (payload && Array.isArray(payload.paths) && payload.paths.length && dropTarget()) dropPaint(true);
+    });
+    tauriListen('tauri://drag-over', () => {
+      if (!dropTarget()) return;
+      dropPaint(true);
+      clearTimeout(drop.timer);
+      drop.timer = setTimeout(() => dropPaint(false), 2500);
+    });
+    tauriListen('tauri://drag-leave', () => dropPaint(false));
+    tauriListen('tauri://drag-drop', (payload) => {
+      dropHide();
+      drop.stamp = Date.now();
+      if (payload && Array.isArray(payload.paths)) dropPaths(payload.paths);
+    });
+    // Repli : événements HTML5 si la page les reçoit directement.
+    window.addEventListener('dragenter', (e) => {
+      if (!dropCarriesFiles(e)) return;
+      e.preventDefault();
+      drop.depth++;
+      if (dropTarget()) dropPaint(true);
+    });
+    window.addEventListener('dragover', (e) => {
+      if (!dropCarriesFiles(e)) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+      if (dropTarget()) {
+        dropPaint(true);
+        clearTimeout(drop.timer);
+        drop.timer = setTimeout(() => dropPaint(false), 2500);
+      }
+    });
+    window.addEventListener('dragleave', (e) => {
+      if (!dropCarriesFiles(e)) return;
+      drop.depth = Math.max(0, drop.depth - 1);
+      if (!drop.depth) dropPaint(false);
+    });
+    window.addEventListener('drop', dropHandle);
+    window.addEventListener('dragend', dropHide);
+  }
 
   // --- Montage ---------------------------------------------------------------------------------
 
@@ -3527,6 +3778,7 @@
     applyLeft();
     applyHome();
     avatarWatch();
+    dropWatch();
 
     document.addEventListener('input', (e) => {
       if (isWork() && ui.composer && ui.composer.contains(e.target)) suggest();

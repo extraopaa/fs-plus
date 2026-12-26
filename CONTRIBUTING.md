@@ -29,7 +29,7 @@ assemblent ces fichiers dans `loader/src/page.js`, à la place de `/*WORK*/`.
 La page parle au natif par `window.chrome.webview` :
 
 - `fsplus:work:<json>` (demandes `project`, `files`, `read`, `changes`, `diff`, `before`, `after`,
-  `undo`, `reveal`, `run`, `kill`) ; réponses `{id, ok, value|error}`, flux des commandes
+  `undo`, `reveal`, `run`, `kill`, `drop`) ; réponses `{id, ok, value|error}`, flux des commandes
   `{run, data}` puis `{run, done, code, duration_ms, killed}`. Côté Windows : `loader/src/work.rs` et
   `loader/src/browse.rs` ; côté macOS : `mac/src/work.rs` (sans navigateur intégré). Toute la logique
   commune est dans `work-core/`.
@@ -86,6 +86,22 @@ du haut (`buildTopbar`, icône `download` dans `ui.js`) n'est visible que si une
 affichée (`exportRefresh`, appelé par `refresh()` et le suivi périodique). Le fichier est fabriqué
 avec un `Blob` et téléchargé par un lien `<a download>` en `conversation-AAAA-MM-JJ_HHmm.md` (dossier
 Téléchargements), sans aucun appel réseau.
+
+Le dépôt de fichiers (section « Dépôt de fichiers » dans `loader/src/work/app.js`, styles `.fsw-drop*`
+dans `work.css`) réutilise la zone de dépôt de l'application sur le formulaire du message
+(`.app-composer`) : elle vérifie les types, limite les images, envoie les fichiers et affiche leurs
+aperçus. Sur Windows comme sur macOS, l'enveloppe Tauri (wry) intercepte le lâcher et prévient la
+page par ses événements `tauri://drag-enter`, `drag-over`, `drag-leave` et `drag-drop` (chemin des
+fichiers dans `payload.paths`). La page les écoute avec `window.__TAURI_INTERNALS__`
+(`transformCallback` puis `invoke('plugin:event|listen', {event, target:{kind:'Any'}, handler})`),
+affiche le calque `.fsw-drop` tant que le fichier survole la fenêtre, puis envoie les chemins au
+composant natif (`fsplus:work`, op `drop`). `work-core/src/drop.rs` lit les fichiers (64 Mo et 20
+fichiers au plus, type MIME d'après l'extension, base64) et écarte les dossiers et les fichiers
+illisibles ; `loader/src/work.rs` et `mac/src/work.rs` répondent sans exiger de dossier de travail.
+La page reconstruit des `File`, les place dans un `DataTransfer` et les donne au champ de fichiers
+caché du formulaire (événement `change`), d'où le même chemin que le bouton « + » ; un repli HTML5
+(`drop` dans la page) garde le même chemin si les événements du navigateur arrivent directement.
+Rien n'est envoyé sur le réseau par l'addon : c'est l'application qui fait l'envoi.
 
 Les modifications de l'IA sont enregistrées avant/après (`work-core/src/snap.rs`) pour pouvoir être
 annulées seulement si le fichier n'a pas changé depuis. Tests : `cargo test --manifest-path work-core/Cargo.toml`, `cargo test --manifest-path loader/Cargo.toml`,

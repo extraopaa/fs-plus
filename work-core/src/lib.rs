@@ -3,6 +3,7 @@
 //! Tout reste dans le dossier de travail choisi dans l'application. Les sauvegardes
 //! pour annuler sont dans `<données FS Plus>/work` ; rien n'est envoyé sur le réseau.
 
+mod drop;
 mod files;
 mod git;
 mod run;
@@ -12,6 +13,7 @@ use serde_json::{json, Value};
 use std::path::{Component, Path, PathBuf};
 use std::fs;
 
+pub use drop::files as drop_files;
 pub use run::{kill, spawn, StreamEvent};
 
 /// Taille maximale lue pour un aperçu de fichier.
