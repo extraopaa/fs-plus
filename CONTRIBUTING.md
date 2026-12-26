@@ -165,6 +165,9 @@ Sur macOS :
    `dist\fsplus.dylib` est présent, et met à jour le bouton de téléchargement du README.
 3. Créer la version GitHub, avec le tag `v` suivi du numéro et la case *pre-release* pour une
    alpha. Y joindre `FS-Plus-Setup.exe`, `msimg32.dll`, `fsplus.dylib` et `FS-Plus-macOS.dmg`.
+   Écrire le numéro du tag avec deux chiffres (`v0.3.0-alpha.05`, `v0.3.0-alpha.21`) : GitHub
+   trie les releases du même jour par nom de tag (ordre alphabétique), donc `alpha.9` passerait
+   devant `alpha.20`. Les tags `v0.3.0-alpha.05` à `.09` ont été renommés pour cette raison.
 4. En dernier, envoyer `updates/` et `README.md` sur `main` : l'addon propose alors la version à
    tout le monde.
 
