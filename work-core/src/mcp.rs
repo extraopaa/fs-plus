@@ -1723,16 +1723,21 @@ mod tests {
     #[test]
     fn creates_own_config_once() {
         let base = temp_dir("ensure");
-        let scripts = base.join("mcp").join("blender").join("Scripts");
+        let (folder, file) = if cfg!(windows) {
+            ("Scripts", "blender-mcp.exe")
+        } else {
+            ("bin", "blender-mcp")
+        };
+        let scripts = base.join("mcp").join("blender").join(folder);
         std::fs::create_dir_all(&scripts).unwrap();
-        std::fs::write(scripts.join("blender-mcp.exe"), b"").unwrap();
+        std::fs::write(scripts.join(file), b"").unwrap();
         ensure_config(&base);
         let text = std::fs::read_to_string(base.join("mcp.json")).unwrap();
         let value: Value = serde_json::from_str(&text).unwrap();
         assert!(value["mcpServers"]["blender"]["command"]
             .as_str()
             .unwrap()
-            .ends_with("blender-mcp.exe"));
+            .contains("blender-mcp"));
         // Un fichier existant n'est jamais réécrit.
         std::fs::write(base.join("mcp.json"), "{\"mcpServers\": {}}").unwrap();
         ensure_config(&base);
