@@ -90,10 +90,9 @@ par `padding-right` sur `main`. La zone de saisie de l'application n'est jamais 
 
 L'effet hiver est un petit jeu décoratif indépendant du mode Work (section « Effet hiver » dans
 `loader/src/work/app.js` et styles `fsw-winter*` dans `work.css`) : neige plein écran dessinée dans
-un `<canvas>` fixe (flocons fins bloqués par un clip `evenodd` hors du champ de saisie, de la barre
-latérale et de la bande d'en-tête, pour qu'ils tombent proprement derrière l'interface), congère SVG
-arrondie posée au ras (`pr.top + 2`) du bord du champ de saisie d'une nouvelle conversation, quatre
-bonshommes et une boule libre. Un clic sur un bonhomme le fait s'effondrer en
+un `<canvas>` fixe, sans masque (les flocons fins tombent devant toute l'interface), congère SVG
+arrondie posée sur le bord (`pr.top + 4`) du champ de saisie d'une nouvelle conversation, dont les
+deux bords retombent en goutte sur les coins du champ, quatre bonshommes et une boule libre. Un clic sur un bonhomme le fait s'effondrer en
 morceaux et laisse un monticule sur la congère (celui à l'écharpe rouge garde des bouts de laine).
 La boule libre s'attrape à la souris : on la lève, on la déplace, on la lâche (elle retombe et
 s'écrase en monticule) ou on la fait rouler sur la congère, où elle creuse un sillon, ramollit les
@@ -101,9 +100,9 @@ monticules sur son passage et grossit en renversant les bonhommes qu'elle percut
 congère fait apparaître une nouvelle petite boule. La congère est redessinée par le script (tas et
 sillons) et la scène se reconstruit toute seule quand les quatre bonshommes sont tombés.
 
-Intégration : le calque `.fsw-winter` est fixe, sous la barre (`#fsw-topbar`, z-index 30) et le
-panneau (`#fsw-dock`, 25), et laisse passer la souris partout (seuls les bonhommes, la boule libre
-et la congère la prennent). La scène est placée et mise à l'échelle sur le vrai panneau du champ de saisie
+Intégration : le calque `.fsw-winter` est fixe, au-dessus de la barre (`#fsw-topbar`, z-index 30)
+et du panneau (`#fsw-dock`, 25) (z-index 40, sous les menus et les notifications), et laisse passer
+la souris partout (seuls les bonhommes, la boule libre et la congère la prennent). La scène est placée et mise à l'échelle sur le vrai panneau du champ de saisie
 (mesuré dans `.app-composer-bar`), puis recalculée à chaque redimensionnement et par le suivi
 périodique (`applyHome`). Elle n'est visible que sur l'accueil (`isHome()` : `/` ou `/new`) et quand
 `state.winter` est actif ; sinon `winterClear()` vide les timers, les boules et les tas et

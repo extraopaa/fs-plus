@@ -1504,7 +1504,9 @@ html[data-lg-on] #fsw-menu {
 .fsw-winter {
   position: fixed;
   inset: 0;
-  z-index: 21;
+  /* Au-dessus de toute l'interface (barre 30, panneau 25) : la neige tombe devant tout,
+     sous les menus et les notifications. */
+  z-index: 40;
   overflow: hidden;
   pointer-events: none;
   font-family: Georgia, "Times New Roman", Times, serif;
@@ -1751,7 +1753,8 @@ html[data-lg-on] #fsw-menu {
 .fsw-winter-snow {
   position: fixed !important;
   inset: 0;
-  /* Sous la scène (stage z-index 1) : les flocons ne traversent ni la congère ni les bonshommes. */
+  /* Sous la scène (stage z-index 1) : les flocons tombent devant l'interface, mais ne
+     traversent ni la congère ni les bonshommes. */
   z-index: 0;
   display: block;
   pointer-events: none;

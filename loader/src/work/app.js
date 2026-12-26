@@ -2032,7 +2032,7 @@
     '<radialGradient id="fsw-snow-grad" cx="36%" cy="28%" r="82%">' +
     '<stop offset="0" stop-color="#ffffff"/><stop offset=".68" stop-color="#f4f6fa"/><stop offset="1" stop-color="#cbd4e3"/>' +
     '</radialGradient>' +
-    '<linearGradient id="fsw-drift-grad" x1="0" y1="0" x2="0" y2="1">' +
+    '<linearGradient id="fsw-drift-grad" gradientUnits="userSpaceOnUse" x1="0" y1="20" x2="0" y2="112">' +
     '<stop offset="0" stop-color="#ffffff"/><stop offset=".55" stop-color="#f1f4f9"/><stop offset="1" stop-color="#d5dce9"/>' +
     '</linearGradient></defs></svg>';
 
@@ -2219,6 +2219,9 @@
     drift.innerHTML =
       '<svg viewBox="0 0 864 80" preserveAspectRatio="none" aria-hidden="true">' +
       '<path class="fsw-drift-fill" fill="url(#fsw-drift-grad)"/>' +
+      // Bords de la congère qui retombent sur les coins du champ de saisie, comme un drap de neige.
+      '<path d="M0 58C12 54 28 58 34 72C38 84 34 98 25 108C19 115 9 113 5 102C1 92 0 76 0 58Z" fill="url(#fsw-drift-grad)"/>' +
+      '<path d="M864 58C852 54 836 58 830 72C826 84 830 98 839 108C845 115 855 113 859 102C863 92 864 76 864 58Z" fill="url(#fsw-drift-grad)"/>' +
       '<path class="fsw-drift-line" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" opacity=".92"/>' +
       '</svg>';
 
@@ -2311,8 +2314,6 @@
       reduce: false,
       resetTimer: 0,
       dirty: true,
-      panel: null,
-      masks: [],
     };
 
     // --- Attraper, lever, lâcher la boule libre ---------------------------------------------
@@ -2657,43 +2658,6 @@
     });
   }
 
-  // Rectangles (coordonnées CSS de la fenêtre) où la neige ne tombe pas : le panneau de saisie,
-  // la barre latérale et l'en-tête natif. Le canvas est sous la scène, donc la congère et les
-  // bonshommes restent nets eux aussi.
-  function winterMeasureMasks() {
-    if (!winter) return;
-    const masks = [];
-    if (winter.panel) {
-      masks.push({
-        left: winter.panel.left - 3,
-        top: winter.panel.top - 3,
-        right: winter.panel.right + 3,
-        bottom: winter.panel.bottom + 3,
-      });
-    }
-    let side = document.querySelector('[data-sidebar="sidebar"]');
-    if (!side) {
-      side = [...document.querySelectorAll('aside')].find((el) => {
-        const r = el.getBoundingClientRect();
-        return r.left < 80 && r.height > 200;
-      }) || null;
-    }
-    if (side) {
-      const r = side.getBoundingClientRect();
-      if (r.width > 2 && r.height > 2) {
-        masks.push({ left: r.left - 2, top: r.top - 2, right: r.right + 2, bottom: r.bottom + 2 });
-      }
-    }
-    const main = document.querySelector('main');
-    if (main) {
-      const r = main.getBoundingClientRect();
-      // En-tête natif (40 px en haut de main) et, sans barre latérale mesurable, sa bande gauche.
-      masks.push({ left: r.left - 2, top: 0, right: window.innerWidth, bottom: Math.max(0, r.top + 40) });
-      if (!side) masks.push({ left: 0, top: 0, right: Math.max(0, r.left), bottom: window.innerHeight });
-    }
-    winter.masks = masks;
-  }
-
   // Le panneau de saisie bouge (transition, verre, panneau Work) : on replace la scène hiver.
   function winterWatch(wrap) {
     if (!wrap || winterWatchWrap === wrap) return;
@@ -2717,18 +2681,7 @@
     const { ctx, w, h } = winter;
     ctx.clearRect(0, 0, w, h);
     if (!winter.reduce) {
-      // Flocons fins, sans halo marqué, et masqués sur l'interface (saisie, barre latérale, en-tête).
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(0, 0, w, h);
-      for (const m of winter.masks) {
-        const x = Math.max(0, m.left);
-        const y = Math.max(0, m.top);
-        const rw = Math.min(w, m.right) - x;
-        const rh = Math.min(h, m.bottom) - y;
-        if (rw > 0 && rh > 0) ctx.rect(x, y, rw, rh);
-      }
-      ctx.clip('evenodd');
+      // Flocons fins, sans halo marqué : ils tombent devant toute l'interface.
       ctx.fillStyle = '#ffffff';
       for (const f of winter.flakes) {
         f.y += f.vy * dt;
@@ -2752,7 +2705,6 @@
           ctx.fill();
         }
       }
-      ctx.restore();
       ctx.globalAlpha = 1;
     }
     for (let i = winter.bursts.length - 1; i >= 0; i--) {
@@ -2933,17 +2885,11 @@
     }
     const scale = Math.min(1, pr.width / WINTER_W);
     winter.anchorX = pr.left + pr.width / 2;
-    // Congère posée presque à fleur du bord supérieur du panneau (2 px pour la jointure).
-    winter.anchorY = pr.top + 2;
+    // Congère posée sur le bord supérieur du panneau : elle déborde un peu du champ de saisie
+    // et ses bords retombent sur ses coins, comme un drap de neige.
+    winter.anchorY = pr.top + 4;
     winter.scale = scale;
-    winter.panel = {
-      left: pr.left,
-      top: pr.top,
-      right: pr.left + pr.width,
-      bottom: pr.top + (pr.height ?? (pr.bottom - pr.top)),
-    };
     winterWatch(wrap);
-    winterMeasureMasks();
     winter.stage.style.left = `${Math.round(winter.anchorX)}px`;
     winter.stage.style.top = `${Math.round(winter.anchorY)}px`;
     winter.inner.style.transform = `scale(${scale.toFixed(3)})`;
