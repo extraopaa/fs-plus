@@ -1432,6 +1432,197 @@ html[data-lg-on] #fsw-menu {
   background: #b3271a;
 }
 
+/* --- Effet hiver (nouvelle conversation) ---------------------------------------------------- */
+
+#fsw-winter-toggle[data-on=true] {
+  color: #e9a887;
+}
+
+.fsw-winter {
+  position: fixed;
+  inset: 0;
+  z-index: 21;
+  overflow: hidden;
+  pointer-events: none;
+  font-family: Georgia, "Times New Roman", Times, serif;
+}
+
+.fsw-winter[hidden] {
+  display: none !important;
+}
+
+.fsw-winter-stage {
+  position: fixed;
+  width: 0;
+  height: 0;
+  z-index: 1;
+}
+
+.fsw-winter-inner {
+  position: absolute;
+  left: -432px;
+  bottom: 0;
+  width: 864px;
+  height: 240px;
+  transform-origin: 50% 100%;
+}
+
+.fsw-snowman {
+  position: absolute;
+  pointer-events: auto;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  filter: drop-shadow(0 10px 12px rgba(0, 0, 0, .26));
+}
+
+.fsw-snowman > svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  transform-origin: 50% 100%;
+  animation: fsw-winter-bob 3.6s ease-in-out infinite;
+}
+
+.fsw-sm-left {
+  left: 68px;
+  top: 127px;
+  width: 78px;
+}
+
+.fsw-sm-left > svg {
+  animation-duration: 3.9s;
+}
+
+.fsw-sm-big {
+  left: 634px;
+  top: 113px;
+  width: 92px;
+}
+
+.fsw-sm-big > svg {
+  animation-duration: 4.4s;
+}
+
+.fsw-sm-scarf {
+  left: 746px;
+  top: 151px;
+  width: 52px;
+}
+
+.fsw-sm-scarf > svg {
+  animation-name: fsw-winter-peek;
+  animation-duration: 5.6s;
+}
+
+.fsw-sm-tiny {
+  left: 806px;
+  top: 166px;
+  width: 38px;
+}
+
+.fsw-sm-tiny > svg {
+  animation-duration: 3.1s;
+}
+
+.fsw-snowman.is-hop {
+  animation: fsw-winter-hop .62s cubic-bezier(.3, 1.3, .5, 1);
+}
+
+.fsw-arm {
+  transform-box: view-box;
+}
+
+.fsw-sm-left .fsw-arm-right {
+  transform-origin: 67px 76px;
+}
+
+.fsw-sm-big .fsw-arm-right {
+  transform-origin: 85px 78px;
+}
+
+.fsw-sm-scarf .fsw-arm-right {
+  transform-origin: 55px 62px;
+}
+
+.fsw-snowman:hover .fsw-arm-right {
+  animation: fsw-winter-wave .45s ease-in-out infinite alternate;
+}
+
+.fsw-winter-drift {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 864px;
+  height: 66px;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.fsw-winter-drift svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.fsw-winter-ball {
+  position: absolute;
+  left: 124px;
+  top: 186px;
+  width: 44px;
+  height: 44px;
+  z-index: 3;
+  pointer-events: none;
+  filter: drop-shadow(0 6px 8px rgba(0, 0, 0, .25));
+  animation: fsw-winter-roll-x 6.4s ease-in-out infinite alternate, fsw-winter-roll-spin 3.4s linear infinite;
+}
+
+.fsw-winter-ball svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.fsw-winter-snow {
+  position: fixed !important;
+  z-index: 2;
+  display: block;
+  pointer-events: none;
+}
+
+@keyframes fsw-winter-bob {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(-3px) rotate(-1.2deg); }
+}
+
+@keyframes fsw-winter-peek {
+  0%, 74%, 100% { transform: translateY(0) rotate(0deg); }
+  82%, 90% { transform: translateY(9px) rotate(1.5deg) scaleY(.96); }
+}
+
+@keyframes fsw-winter-wave {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(-22deg); }
+}
+
+@keyframes fsw-winter-hop {
+  0% { transform: translateY(0) scale(1); }
+  28% { transform: translateY(-20px) scale(1.04) rotate(-3deg); }
+  55% { transform: translateY(0) scale(.97, 1.03) rotate(2deg); }
+  78% { transform: translateY(-6px) scale(1.01); }
+  100% { transform: translateY(0) scale(1); }
+}
+
+@keyframes fsw-winter-roll-x {
+  from { translate: -16px 0; }
+  to { translate: 34px 0; }
+}
+
+@keyframes fsw-winter-roll-spin {
+  to { rotate: 360deg; }
+}
+
 /* --- Animations ----------------------------------------------------------------------------- */
 
 @keyframes fsw-pulse {
@@ -1491,6 +1682,17 @@ html[data-lg-on] #fsw-menu {
   .fsw-toast {
     transition: none !important;
     animation: none !important;
+  }
+
+  .fsw-snowman,
+  .fsw-snowman > svg,
+  .fsw-snowman .fsw-arm,
+  .fsw-winter-ball {
+    animation: none !important;
+  }
+
+  .fsw-winter-snow {
+    display: none !important;
   }
 
   html[data-fsp-top] .app-shell,
