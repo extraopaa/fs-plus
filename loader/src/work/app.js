@@ -2139,7 +2139,11 @@
   ];
 
   function winterBase(x) {
-    return 46 + 9 * Math.sin(x / 86 + 0.4) + 4.5 * Math.sin(x / 34 + 1.2);
+    const raw = 46 + 9 * Math.sin(x / 86 + 0.4) + 4.5 * Math.sin(x / 34 + 1.2);
+    // Les extrémités s'affinent en douceur (comme les coins arrondis du champ de saisie).
+    const edge = Math.min(1, Math.min(x, WINTER_W - x) / 30);
+    const w = edge * edge * (3 - 2 * edge);
+    return 60 - (60 - raw) * w;
   }
 
   // Somme des tas (positifs) et des creux (négatifs) à l'abscisse x.

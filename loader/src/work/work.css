@@ -1598,18 +1598,6 @@ html[data-lg-on] #fsw-menu {
   filter: drop-shadow(0 3px 4px rgba(0, 0, 0, .22)) drop-shadow(0 7px 12px rgba(0, 0, 0, .2));
 }
 
-/* Reflet doux sur le dessus de la congère, sans bloquer la souris. */
-.fsw-winter-drift::after {
-  content: "";
-  position: absolute;
-  inset: 0 6px auto;
-  height: 26px;
-  border-radius: 50%;
-  background: radial-gradient(60% 100% at 50% 0%, rgba(255, 255, 255, .35), transparent 72%);
-  mix-blend-mode: soft-light;
-  pointer-events: none;
-}
-
 /* Zone cliquable de la congère : un clic y fait naître une boule de neige. */
 .fsw-winter-shelf {
   position: absolute;
