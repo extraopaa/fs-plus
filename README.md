@@ -23,7 +23,7 @@ retire quand tu veux.
 |---|---|
 | 🫧 **Liquid Glass** | L'interface devient du verre et déforme en direct ce qui se trouve derrière. Six styles (Regular, Frosted, Dome, Clair, Océan, Discret), 11 réglages et une apparence automatique (suivre Windows ou la nuit). Sur Mac, le verre en direct réfracte aussi ce qui se trouve derrière la fenêtre ; sans l'autorisation d'enregistrement de l'écran, il utilise une photo du fond d'écran. |
 | 🖱️ **Contrôle du PC** | Demande à l'IA d'agir sur ton PC : elle voit l'écran, bouge la souris et tape au clavier. Elle peut cliquer par nom, attendre un élément, lire le texte d'une fenêtre ou ne voir qu'une seule fenêtre. Un bandeau avec **Arrêter** suit le travail, et une option demande ton accord avant chaque clic. Désactivé par défaut. Sur Mac, autorise FS Plus dans **Réglages Système > Confidentialité et sécurité** (Accessibilité et Enregistrement de l'écran). |
-| 🛠️ **Mode Work** | Un espace de travail intégré à l'application : agents (Plan, Build, Équipe, Codeur, Reviewer, Testeur), fichiers modifiés, fichiers du projet, actions de l'IA avec annulation, terminal et sessions. La barre supérieure et le panneau de droite prennent leur place sans rien recouvrir. Détails ci-dessous. |
+| 🧪 **Mode Work (ultra expérimental)** | Un espace de travail intégré à l'application : agents (Plan, Build, Équipe, Codeur, Reviewer, Testeur), fichiers modifiés, fichiers du projet, actions de l'IA avec annulation, terminal et sessions. La barre supérieure et le panneau de droite prennent leur place sans rien recouvrir. Détails ci-dessous. |
 | 🔗 **Styles à partager** | Ton réglage et ton thème tiennent dans un code : envoie-le, l'autre le colle. |
 | 📌 **Premier plan** | Une épingle garde l'application au-dessus des autres fenêtres. |
 | ⌨️ **Raccourci global** | `Ctrl+Alt+F` (`Ctrl+Option+F` sur Mac) montre ou cache l'application depuis n'importe où (à activer dans les réglages). |
@@ -77,7 +77,13 @@ Dans **Paramètres > Contrôle du PC**, l'option « Demander avant chaque clic e
 - Chaque commande compte comme un message dans ta limite du jour, et une réponse en contient 25 au plus.
 - FS Plus refuse d'écrire ou de cliquer dans les terminaux, la fenêtre Exécuter et l'éditeur du registre.
 
-## Le mode Work
+## Le mode Work (ultra expérimental)
+
+> [!WARNING]
+> Le mode Work est **ultra expérimental**. Son interface vient d'être refaite et n'a pas encore été
+> beaucoup utilisée : des bugs d'affichage ou de comportement sont possibles, et les fonctions
+> peuvent changer ou disparaître. Garde une copie de ton travail avant de laisser l'IA modifier des
+> fichiers. Le reste de FS Plus (verre, contrôle du PC, etc.) fonctionne sans lui.
 
 Le sélecteur **Chat | Work** en haut de l'application ouvre un espace de travail intégré. La barre
 supérieure et le panneau de droite réservent leur place : ils ne recouvrent ni le texte ni les boutons

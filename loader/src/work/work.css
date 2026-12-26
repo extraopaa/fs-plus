@@ -6,10 +6,15 @@ html[data-fsp-top] {
   --fsw-dock-w: 400px;
 }
 
+#fsw-topbar[hidden],
 #fsw-topbar [hidden],
+#fsw-dock[hidden],
 #fsw-dock [hidden],
+.fsw-composer-bar[hidden],
 .fsw-composer-bar [hidden],
-.fsw-menu [hidden] {
+.fsw-menu[hidden],
+.fsw-menu [hidden],
+.fsw-toasts[hidden] {
   display: none !important;
 }
 
@@ -66,32 +71,32 @@ html[data-fsp-top] {
 
 /* --- Place réservée dans l'application (rien ne se superpose) ------------------------------ */
 
-html[data-fsp-top] .app-shell {
-  padding-top: var(--fsw-top, 44px);
-  height: 100svh;
-  max-height: 100svh;
-  box-sizing: border-box;
+/* La structure réelle de l'application est : body > div.group/sidebar-wrapper >
+   [barre latérale, main > .app-shell]. La barre FS Plus ne couvre que la colonne de contenu
+   (à droite de la barre latérale) et « main » réserve sa hauteur : rien n'est recouvert.
+   --fsw-left est mesuré par app.js (bord gauche de main). */
+html[data-fsp-top] main {
+  padding-top: var(--fsw-top, 44px) !important;
+  box-sizing: border-box !important;
   transition: padding-right .16s ease;
+}
+
+html[data-fsp-top] .app-shell {
+  padding-top: 0 !important;
+  flex: 1 1 0 !important;
+  height: auto !important;
+  max-height: 100% !important;
+  min-height: 0 !important;
+  box-sizing: border-box;
 }
 
 html[data-fsp-top] .app-shell > * {
   min-height: 0;
 }
 
-html[data-fsp-top] .app-shell .h-svh,
-html[data-fsp-top] .app-shell .h-dvh,
-html[data-fsp-top] .app-shell .h-screen {
-  height: calc(100svh - var(--fsw-top, 44px)) !important;
-}
-
-html[data-fsp-top][data-lg-on] .app-shell main .h-svh,
-html[data-fsp-top][data-lg-on] .app-shell main .h-dvh,
-html[data-fsp-top][data-lg-on] .app-shell main .h-screen {
-  height: calc(100svh - var(--fsw-top, 44px) - 16px) !important;
-}
-
-html[data-fsp-top][data-fsp-work][data-fsp-dock] .app-shell {
-  padding-right: calc(var(--fsw-dock-w, 400px) + 14px);
+/* Panneau ouvert : le contenu se rétrécit, le fond de l'application reste derrière le panneau. */
+html[data-fsp-top][data-fsp-work][data-fsp-dock] main {
+  padding-right: calc(var(--fsw-dock-w, 400px) + 16px) !important;
 }
 
 html[data-fsp-top][data-fsp-work][data-fsp-dock] main .max-w-3xl {
@@ -103,7 +108,7 @@ html[data-fsp-top][data-fsp-work][data-fsp-dock] main .max-w-3xl {
 #fsw-topbar {
   position: fixed;
   top: 0;
-  left: 0;
+  left: var(--fsw-left, 0px);
   right: 0;
   height: var(--fsw-top, 44px);
   z-index: 30;

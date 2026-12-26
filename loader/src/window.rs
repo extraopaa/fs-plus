@@ -245,7 +245,7 @@ unsafe fn receive(window: HWND, name: &str, value: &str) {
         },
         "work" => crate::work::run(value),
         "browse" => crate::browse::handle(value),
-        "report" => crate::log::line(&value.chars().take(400).collect::<String>()),
+        "report" => crate::log::line(&value.chars().take(2000).collect::<String>()),
         _ => {}
     }
 }

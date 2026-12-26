@@ -8,8 +8,16 @@
   const U = window.fsWorkUi;
   if (!L || !U) return;
 
-  const lang = (document.documentElement.getAttribute('lang') || navigator.language || '').toLowerCase();
-  const FR = !lang.startsWith('en');
+  // Le script peut tourner avant que <html> existe : ne jamais toucher au DOM ici.
+  const readLang = () => {
+    try {
+      const html = document.documentElement;
+      return ((html && html.getAttribute('lang')) || navigator.language || '').toLowerCase();
+    } catch {
+      return '';
+    }
+  };
+  let FR = !readLang().startsWith('en');
   const t = (fr, en) => (FR ? fr : en);
   const IS_MAC = /mac/i.test(navigator.platform || '') || /mac/i.test(navigator.userAgent || '');
   const CHAT_ID = /[0-9a-f]{8}-[0-9a-f-]{27}/;
@@ -57,6 +65,12 @@
     changes: [],
     browse: { url: '', title: '', back: false, forward: false, loading: false },
   };
+  // Les états enregistrés par les versions alpha.8/alpha.9 défectueuses sont remis à zéro une fois.
+  if (store.get('v', 0) < 2) {
+    store.set('v', 2);
+    store.set('mode', 'off');
+    store.set('ui', { dockOpen: true, dockTab: 'changes', dockWidth: 400 });
+  }
   const savedMode = store.get('mode', 'off');
   if (savedMode === 'off' || Object.hasOwn(L.AGENTS, savedMode)) state.mode = savedMode;
   const savedLast = store.get('last', 'build');
@@ -466,7 +480,7 @@
     const add = U.button('+', 'fsw-tab-new', () => go(state.home));
     add.title = t('Nouvelle session', 'New session');
     add.setAttribute('aria-label', add.title);
-    ui.tabs.replaceChildren(...nodes, add);
+    ui.top.tabs.replaceChildren(...nodes, add);
   }
 
   let lastHref = '';
@@ -643,12 +657,12 @@
 
   function updateChangeBadges() {
     if (!ui) return;
-    const btn = ui.dock.querySelector('.fsw-dtab[data-tab=changes] .fsw-tab-count');
+    const btn = ui.dock.tabs.querySelector('.fsw-dtab[data-tab=changes] .fsw-tab-count');
     if (btn) {
       btn.textContent = state.changes.length ? String(state.changes.length) : '';
       btn.hidden = !state.changes.length;
     }
-    const abtn = ui.dock.querySelector('.fsw-dtab[data-tab=actions] .fsw-tab-count');
+    const abtn = ui.dock.tabs.querySelector('.fsw-dtab[data-tab=actions] .fsw-tab-count');
     if (abtn) {
       const n = recentSteps().length;
       abtn.textContent = n ? String(n) : '';
@@ -694,10 +708,16 @@
         },
       }));
     } catch (e) {
-      warning = t(
-        `Git indisponible (${e.message}). Seules les modifications de l'IA sont listées.`,
-        `Git unavailable (${e.message}). Only AI edits are listed.`,
-      );
+      const notGit = /not a git repository/i.test(String(e?.message ?? ''));
+      warning = notGit
+        ? t(
+            "Ce dossier n'est pas un dépôt Git. Seules les modifications de l'IA sont listées.",
+            'This folder is not a Git repository. Only AI edits are listed.',
+          )
+        : t(
+            `Git indisponible (${e.message}). Seules les modifications de l'IA sont listées.`,
+            `Git unavailable (${e.message}). Only AI edits are listed.`,
+          );
       items = aiEdits();
     }
     if (!ui || mine !== changesTurn) return;
@@ -1503,17 +1523,10 @@
 
   function syncComposer() {
     if (!ui) return;
-    const want = isWork();
-    if (!want) {
-      ui.composerBar?.remove();
-      ui.composer = null;
-      return;
-    }
-    const composer = findComposer();
-    if (composer !== ui.composer || !ui.composerBar.isConnected) {
-      ui.composer = composer;
-      if (composer) composer.insertBefore(ui.composerBar, composer.firstChild);
-    }
+    // Les commandes Work restent dans la barre supérieure : la zone de saisie de l'application
+    // n'est jamais modifiée, donc rien ne peut se chevaucher.
+    if (ui.composerBar?.isConnected) ui.composerBar.remove();
+    ui.composer = null;
   }
 
   // --- État global de l'interface --------------------------------------------------------------
@@ -1555,8 +1568,20 @@
     }
   }
 
+  /// La barre FS Plus commence au bord gauche de la colonne de contenu (à droite de la barre latérale).
+  function applyLeft() {
+    const main = document.querySelector('main');
+    if (!main) return;
+    const left = Math.max(0, Math.round(main.getBoundingClientRect().left));
+    if (left !== applyLeft.last) {
+      applyLeft.last = left;
+      document.documentElement.style.setProperty('--fsw-left', `${left}px`);
+    }
+  }
+
   function refresh() {
     if (!ui) return;
+    applyLeft();
     const root = document.documentElement;
     if (isWork()) root.setAttribute('data-fsp-work', 'work');
     else root.removeAttribute('data-fsp-work');
@@ -1577,8 +1602,8 @@
     const label = work ? `${agentName()}${team}` : '';
     ui.top.agentLabel.textContent = work ? `${label} ▾` : '';
     ui.top.agent.setAttribute('aria-label', t(`Agent : ${label}`, `Agent: ${label}`));
+    ui.top.dockBtn.hidden = !work;
     ui.top.dockBtn.setAttribute('aria-pressed', String(work && state.dockOpen));
-    ui.top.dockBtn.disabled = !work;
 
     const st = statusInfo();
     ui.top.statusDot.dataset.kind = st.kind;
@@ -1591,16 +1616,17 @@
     ui.top.stop.textContent = state.stopped ? t('Reprendre', 'Resume') : 'Stop';
     ui.top.stop.dataset.stopped = String(state.stopped);
 
-    if (ui.composerBar) {
-      ui.composerBar.agent.textContent = label;
+    const parts = ui.composerParts;
+    if (parts) {
+      parts.agent.textContent = label;
       const count = changedCount();
-      ui.composerBar.changed.textContent = count
+      parts.changed.textContent = count
         ? t(`${count} fichier${count > 1 ? 's' : ''} modifié${count > 1 ? 's' : ''}`, `${count} file${count > 1 ? 's' : ''} changed`)
         : t('Aucun fichier modifié', 'No file changed');
-      ui.composerBar.changed.disabled = !count;
+      parts.changed.disabled = !count;
       const canUndo = state.steps.some(undoable);
-      ui.composerBar.undo.textContent = t('Annuler la dernière', 'Undo last');
-      ui.composerBar.undo.disabled = !canUndo;
+      parts.undo.textContent = t('Annuler la dernière', 'Undo last');
+      parts.undo.disabled = !canUndo;
     }
     updateChangeBadges();
     if (work) drawTabs();
@@ -1905,6 +1931,7 @@
 
   function mount() {
     if (!document.body) return;
+    FR = !readLang().startsWith('en');
     if (window.__fspWorkCss && !document.getElementById('fsw-style')) {
       const style = document.createElement('style');
       style.id = 'fsw-style';
@@ -1921,11 +1948,12 @@
     const browseView = buildBrowseView();
     if (browseView) dock.views.browse.append(browseView);
     document.body.append(toasts, top.bar, dock.dock);
-    ui = { toasts, top, dock, composerBar: comp.bar, composer: null };
+    ui = { toasts, top, dock, views: dock.views, composerBar: comp.bar, composerParts: comp, composer: null };
     mounted = true;
     document.documentElement.setAttribute('data-fsp-top', '');
     document.documentElement.style.setProperty('--fsw-top', '44px');
     applyDockWidth();
+    applyLeft();
 
     document.addEventListener('input', (e) => {
       if (isWork() && ui.composer && ui.composer.contains(e.target)) suggest();
@@ -1958,8 +1986,9 @@
     let ticks = 0;
     const tick = () => {
       try {
+        if (++ticks % 20 === 0) applyLeft();
         if (isWork()) {
-          if (++ticks % 20 === 0 || !ui.composerBar.isConnected) syncComposer();
+          if (ticks % 20 === 0 || !ui.composerBar.isConnected) syncComposer();
           visit();
         }
         // Hors Work aussi : le navigateur intégré doit se cacher quand on quitte Work.

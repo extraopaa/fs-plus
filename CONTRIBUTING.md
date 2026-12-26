@@ -17,7 +17,10 @@ L'IA lance `fsplus …` avec `run_command`, un outil de l'application. `loader/s
 commande et la transmet à `loader/src/control/`, qui agit puis capture l'écran. La page envoie la capture
 dans les fichiers du compte et la joint au résultat. Aucun port n'est ouvert.
 
-### Mode Work
+### Mode Work (ultra expérimental)
+
+Le mode Work est ultra expérimental : son interface est récente et peut encore casser. Le reste de
+FS Plus ne dépend pas de lui (chaque partie du script de la page est isolée par un `try/catch`).
 
 Le mode Work vit dans la page (`loader/src/work/` : `logic.js` pour les règles, `ui.js` pour les briques
 d'affichage, `app.js` pour l'interface, `work.css` pour les styles). `loader/build.rs` et `mac/build.rs`
@@ -33,10 +36,14 @@ La page parle au natif par `window.chrome.webview` :
 - `fsplus:browse:<json>` (Windows seulement) : `loader/src/browse.rs` pilote une seconde WebView2 avec
   un dossier de données séparé (`FS Plus/browse`).
 
+Intégration : la barre `#fsw-topbar` ne couvre que la colonne de contenu (`main`, repérée à droite de
+la barre latérale par `--fsw-left`) et `main` réserve sa hauteur (`padding-top`). Le panneau
+`#fsw-dock` réserve sa largeur par `padding-right` sur `main`. La zone de saisie de l'application
+n'est jamais modifiée.
+
 Les modifications de l'IA sont enregistrées avant/après (`work-core/src/snap.rs`) pour pouvoir être
-annulées seulement si le fichier n'a pas changé depuis. Tests : `cargo test --manifest-path
-work-core/Cargo.toml`, `cargo test --manifest-path loader/Cargo.toml` et `node --test
-tools/work.test.mjs`.
+annulées seulement si le fichier n'a pas changé depuis. Tests : `cargo test --manifest-path work-core/Cargo.toml`, `cargo test --manifest-path loader/Cargo.toml`,
+`node --test tools/work.test.mjs`.
 
 Journal technique : `%LOCALAPPDATA%\FS Plus\fs-plus.log`.
 

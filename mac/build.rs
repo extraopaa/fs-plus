@@ -21,6 +21,14 @@ fn escape(text: &str) -> String {
     out
 }
 
+/// Isole une partie du script : si elle échoue, le reste de FS Plus continue de marcher
+/// et l'erreur part dans le journal.
+fn guard(name: &str, code: &str) -> String {
+    format!(
+        "// {name}\ntry {{\n{code}\n}} catch (e) {{\n  try {{ window.chrome.webview.postMessage('fsplus:report:{name} : ' + ((e && e.stack) || e)); }} catch (_) {{}}\n}}\n"
+    )
+}
+
 fn main() {
     let pkg = Path::new("../glass/pkg");
     let (glue, module) = (pkg.join("glass.js"), pkg.join("glass_module.js"));
@@ -49,9 +57,9 @@ fn main() {
         }
     }
     let page = read(Path::new("../loader/src/page.js"))
-        .replace("/*PC*/", &read(Path::new("../loader/src/pc.js")))
-        .replace("/*FOLLOW*/", &read(Path::new("../loader/src/follow.js")))
-        .replace("/*WORK*/", &work)
+        .replace("/*PC*/", &guard("pc", &read(Path::new("../loader/src/pc.js"))))
+        .replace("/*FOLLOW*/", &guard("suivi", &read(Path::new("../loader/src/follow.js"))))
+        .replace("/*WORK*/", &guard("mode Work", &work))
         .replace("/*MODULE*/", &read(&module))
         .replace("/*GLUE*/", &read(&glue));
     fs::write(
