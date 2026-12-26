@@ -189,6 +189,10 @@ détecte un fond d'écran animé sous le bureau (fenêtres `WPE*`/`EVRFullscreen
 Engine, WorkerW/Progman de Lively) : capture WGC, sinon repli `PrintWindow(PW_RENDERFULLCONTENT)`
 sur un fil de travail. Le fond animé est dessiné par-dessus les fonds statiques (`walls`) ; sans fond
 animé détecté, le comportement reste le fond statique. Journal : `glass: fond animé : ...`.
+Les fenêtres d'habillage qui ne montrent aucun contenu (overlays de jeu NVIDIA `CEF-OSC-*`,
+fenêtres sans activation `WS_EX_NOACTIVATE`, transparentes `WS_EX_TRANSPARENT`, ou à la fois
+`WS_EX_TOOLWINDOW` et `WS_EX_LAYERED`) ne sont jamais capturées : sinon, sur le bureau, l'overlay
+NVIDIA recouvrait le fond d'écran d'un cadre noir.
 
 Sur macOS :
 

@@ -381,6 +381,18 @@ unsafe fn behind(me: HWND, area: &RECT) -> Option<Vec<isize>> {
             continue;
         };
         let style = WINDOW_EX_STYLE(GetWindowLongW(hwnd, GWL_EXSTYLE) as u32);
+        let mut class = [0u16; 32];
+        let n = GetClassNameW(hwnd, &mut class) as usize;
+        let class = String::from_utf16_lossy(&class[..n]);
+        // Fenêtres d'habillage (overlay NVIDIA, Steam, bulles, claviers à l'écran...) : elles ne
+        // montrent rien et, capturées, recouvriraient le bureau ou l'application d'un cadre noir.
+        let overlay = class.starts_with("CEF-OSC-")
+            || style.contains(WS_EX_NOACTIVATE)
+            || style.contains(WS_EX_TRANSPARENT)
+            || (style.contains(WS_EX_TOOLWINDOW) && style.contains(WS_EX_LAYERED));
+        if overlay {
+            continue;
+        }
         let solid = !style.contains(WS_EX_LAYERED) && covers(&r, area);
         if !below {
             if solid {
@@ -388,9 +400,6 @@ unsafe fn behind(me: HWND, area: &RECT) -> Option<Vec<isize>> {
             }
             continue;
         }
-        let mut class = [0u16; 32];
-        let n = GetClassNameW(hwnd, &mut class) as usize;
-        let class = String::from_utf16_lossy(&class[..n]);
         // Bureau : dessiné à partir du fond d'écran.
         if class == "Progman" || class == "WorkerW" {
             continue;
