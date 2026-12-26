@@ -23,7 +23,7 @@ retire quand tu veux.
 |---|---|
 | 🫧 **Liquid Glass** | L'interface devient du verre et déforme en direct ce qui se trouve derrière. Six styles (Regular, Frosted, Dome, Clair, Océan, Discret), 11 réglages et une apparence automatique (suivre Windows ou la nuit). Sur Windows, le verre en direct reprend aussi un fond d'écran animé (Wallpaper Engine, Lively...) à la place du fond fixe ; sans fond animé, rien ne change. Sur Mac, le verre en direct réfracte aussi ce qui se trouve derrière la fenêtre ; sans l'autorisation d'enregistrement de l'écran, il utilise une photo du fond d'écran. |
 | 🖱️ **Contrôle du PC** | Demande à l'IA d'agir sur ton PC : elle voit l'écran, bouge la souris et tape au clavier. Elle peut cliquer par nom, attendre un élément, lire le texte d'une fenêtre ou ne voir qu'une seule fenêtre. Un bandeau avec **Arrêter** suit le travail, et une option demande ton accord avant chaque clic. Désactivé par défaut. Sur Mac, autorise FS Plus dans **Réglages Système > Confidentialité et sécurité** (Accessibilité et Enregistrement de l'écran). |
-| 🧩 **MCP locaux** | L'IA utilise les serveurs MCP installés sur ton PC (Blender, Roblox Studio...) avec ses outils habituels, sans serveur public ni tunnel. FS Plus lit ceux de FS-CLI (`~/.fs-cli/mcp.json`) et les tiens (`mcp.json` dans le dossier FS Plus). |
+| 🧩 **MCP locaux** | L'IA utilise les serveurs MCP installés sur ton PC (Blender, Roblox Studio...) avec ses outils habituels, sans serveur public ni tunnel. FS Plus a son propre fichier de serveurs, `mcp.json` dans son dossier : il est créé au premier lancement avec Blender et Roblox Studio s'ils sont détectés sur le PC. |
 | 🧪 **Mode Work (ultra expérimental)** | Un espace de travail intégré à l'application : agents (Plan, Build, Équipe, Codeur, Reviewer, Testeur), fichiers modifiés, fichiers du projet, actions de l'IA avec annulation, terminal et sessions. La barre supérieure et le panneau de droite prennent leur place sans rien recouvrir. Détails ci-dessous. |
 | ❄️ **Effet hiver** | Sur une nouvelle conversation, la neige tombe sur toute la fenêtre et une congère arrondie avec quatre bonshommes de neige se pose sur le bord du champ de saisie. C'est un petit bac à neige : cliquer un bonhomme le fait s'effondrer en morceaux et laisse un monticule ; on attrape la boule libre à la souris, on la lève, on la lâche (elle retombe et s'écrase) ou on la fait rouler sur la congère, où elle creuse un sillon, ramollit les monticules et grossit en renversant les bonhommes qu'elle percute. Cliquer la congère fait apparaître une nouvelle petite boule. Quand les quatre bonshommes sont tombés, la scène se reconstruit toute seule après un instant. Les flocons sont fins et ne tombent jamais devant le champ de saisie, la barre latérale ni l'en-tête ; la congère est posée au ras du champ de saisie. Le calque laisse passer la souris partout ailleurs : l'accueil classique (logo, message, champ) et le reste de l'interface ne changent pas. Le flocon dans la barre du haut active ou coupe l'effet (gardé en mémoire). |
 | 🖼️ **Photo de profil** | Change la photo affichée en bas à gauche : clique sur l'avatar, puis sur « Modifier la photo de profil » dans le menu du compte et choisis une image (recadrée en carré). Elle remplace l'avatar généré partout dans l'application et reste sur ton PC. « Retirer la photo de profil », dans le même menu, remet l'avatar d'origine. |
@@ -120,28 +120,30 @@ sont activés.
 <details>
 <summary><b>Comment utiliser un serveur MCP local (Blender, Roblox Studio...) ?</b></summary><br>
 
-FS Plus branche les serveurs MCP installés sur ton PC dans les outils de l'IA, sans serveur public ni
-tunnel. Il faut que les outils de l'ordinateur soient activés dans l'application (**Paramètres >
-Ordinateur**, avec un dossier de travail), comme pour le contrôle du PC. FS Plus lit :
+FS Plus branche lui-même les serveurs MCP installés sur ton PC dans les outils de l'IA, sans serveur
+public ni tunnel. Il faut que les outils de l'ordinateur soient activés dans l'application
+(**Paramètres > Ordinateur**, avec un dossier de travail), comme pour le contrôle du PC.
 
-- `%LOCALAPPDATA%\FS Plus\mcp.json` sur Windows (`~/Library/Application Support/FS Plus/mcp.json` sur Mac) : tes propres serveurs ;
-- `~/.fs-cli/mcp.json` : les serveurs de FS-CLI (Blender, Roblox Studio...).
-
-Les deux fichiers ont le même format :
+FS Plus a son propre fichier de serveurs : `%LOCALAPPDATA%\FS Plus\mcp.json` sur Windows
+(`~/Library/Application Support/FS Plus/mcp.json` sur Mac). Il est créé au premier lancement avec
+les serveurs détectés : **Roblox Studio** (son fichier `mcp.bat`, installé avec Roblox Studio) et
+**Blender** (le serveur MCP de Blender installé dans `%LOCALAPPDATA%\FS Plus\mcp\blender`). Tu
+peux ajouter d'autres serveurs dans ce fichier :
 
 ```json
 {
   "mcpServers": {
-    "blender": { "command": "C:\\Users\\moi\\.fs-cli\\mcp\\blender\\Scripts\\blender-mcp.exe", "args": [] },
-    "mon-serveur": { "url": "http://127.0.0.1:3001/mcp" }
+    "mon-serveur": { "command": "C:\\Tools\\mon-serveur.exe", "args": ["--stdio"] },
+    "serveur-http": { "url": "http://127.0.0.1:3001/mcp" }
   }
 }
 ```
 
 `command` et `args` lancent un serveur sur le PC ; `url` joint un serveur HTTP local (Streamable
-HTTP, sur `127.0.0.1` ou `localhost` seulement). Relance l'application après avoir modifié un
+HTTP, sur `127.0.0.1` ou `localhost` seulement). Relance l'application après avoir modifié le
 fichier. Dans une conversation, l'IA voit les serveurs disponibles et appelle leurs outils quand ta
-demande en a besoin. Rien n'est exposé sur Internet.
+demande en a besoin (pour un outil qui prend un seul texte, comme du code Python pour Blender, elle
+affiche le code directement après `fsmcp call`, sans JSON). Rien n'est exposé sur Internet.
 </details>
 
 <details>

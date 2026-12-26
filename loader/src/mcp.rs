@@ -24,17 +24,13 @@ fn data_dir() -> Option<PathBuf> {
     crate::log::dir()
 }
 
-fn home() -> PathBuf {
-    std::env::var_os("USERPROFILE")
-        .or_else(|| std::env::var_os("HOME"))
-        .map(PathBuf::from)
-        .unwrap_or_default()
-}
-
 /// Liste des serveurs MCP locaux, pour la page.
 pub fn servers_json() -> String {
     let servers = data_dir()
-        .map(|dir| work_core::mcp::names(&dir, &home()))
+        .map(|dir| {
+            work_core::mcp::ensure_config(&dir);
+            work_core::mcp::names(&dir)
+        })
         .unwrap_or_default();
     json!({ "servers": servers }).to_string()
 }
@@ -70,5 +66,5 @@ fn execute(command: &str) -> work_core::mcp::Answer {
     let Some(dir) = data_dir() else {
         return work_core::mcp::Answer::failed("FS Plus folder not found.");
     };
-    work_core::mcp::run(command, &dir, &home())
+    work_core::mcp::run(command, &dir)
 }

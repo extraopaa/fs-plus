@@ -113,8 +113,11 @@
           servers.join(', ') +
           '. Ton outil run_command peut les utiliser : `fsmcp list` liste leurs outils, ' +
           "`fsmcp tools <serveur>` donne les arguments d'un outil, et " +
-          "`fsmcp call <serveur> <outil> '<json>'` appelle un outil. Utilise-les quand ma demande " +
-          'en a besoin ; si un appel échoue, dis-le simplement.)';
+          "`fsmcp call <serveur> <outil> '<json>'` appelle un outil. Si un outil n'a qu'un seul " +
+          'texte ou code (par exemple execute_blender_code), ne mets pas de JSON : écris ' +
+          '`fsmcp call blender execute_blender_code` suivi du code directement, même sur plusieurs ' +
+          'lignes. Lance toujours la commande fsmcp telle quelle, sans python ni heredoc. ' +
+          'Utilise-les quand ma demande en a besoin ; si un appel échoue, dis-le simplement.)';
       }
       return { ...options, body: JSON.stringify(body) };
     };

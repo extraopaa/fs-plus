@@ -35,15 +35,24 @@ d'une conversation (si `clientTools` contient `run_command`), `mcp.js` ajoute un
 avec les noms des serveurs (`fsplus:mcp-servers:{"servers": [...]}`, envoyé quand la page est prête
 et après chaque commande).
 
-Tout est dans `work-core/src/mcp.rs` (partagé Windows/macOS) : lecture des serveurs dans
-`<données FS Plus>/mcp.json` (prioritaire) puis `~/.fs-cli/mcp.json` (même format `mcpServers` que
-FS-CLI et Claude : `command`, `args`, `env`, `cwd`, `url`, `headers`, `disabled`, `timeout`),
-sessions MCP gardées ouvertes (relancées si la config change ou si le serveur tombe), transport
-stdio (processus enfant sans fenêtre ; `.cmd`/`.bat` et commandes du PATH par `cmd.exe`, comme
-FS-CLI ; `${VAR}` remplacées) et HTTP local (Streamable HTTP : JSON ou flux SSE, `Mcp-Session-Id`,
+Tout est dans `work-core/src/mcp.rs` (partagé Windows/macOS). FS Plus est autonome : il lit
+uniquement son propre fichier `<données FS Plus>/mcp.json` (format `mcpServers` : `command`,
+`args`, `env`, `cwd`, `url`, `headers`, `disabled`, `timeout`). Au premier lancement,
+`ensure_config` le crée avec `discover` : Roblox Studio si `%LOCALAPPDATA%\Roblox\mcp.bat` existe
+(Windows) et Blender si `<données FS Plus>/mcp/blender/Scripts/blender-mcp.exe` (Windows) ou
+`bin/blender-mcp` (macOS) existe ; ce dossier contient le serveur MCP de Blender propre à FS Plus
+(paquet `blender-mcp`, avec `mcp` 1.x). Un fichier existant n'est jamais réécrit. Sessions MCP
+gardées ouvertes (relancées si la config change ou si le serveur tombe), transport stdio
+(processus enfant sans fenêtre ; `.cmd`/`.bat` et commandes du PATH par `cmd.exe` ; `${VAR}`
+remplacées) et HTTP local (Streamable HTTP : JSON ou flux SSE, `Mcp-Session-Id`,
 `MCP-Protocol-Version` ; seules les adresses `http://127.0.0.1`, `localhost` ou `[::1]` sont
 acceptées). Commandes : `fsmcp list`, `fsmcp tools <serveur>`, `fsmcp call <serveur> <outil> '<json>'`,
-`fsmcp help` ; sortie coupée à 30 000 caractères, schémas à 4 000. Côté natif : `loader/src/mcp.rs`
+`fsmcp help` ; sortie coupée à 30 000 caractères, schémas à 4 000. Pour un outil dont le schéma
+n'a qu'un seul argument texte (`properties` avec une seule propriété de type `string`, comme `code`
+de `execute_blender_code`), le texte écrit après le nom de l'outil, sans JSON ni guillemets (sur
+une ou plusieurs lignes), devient la valeur de cet argument : `fsmcp tools` le signale par « Single
+text argument ». Un texte qui commence par `{` ou `[` reste lu comme du JSON (une erreur JSON ne
+devient jamais du code). Côté natif : `loader/src/mcp.rs`
 + `loader/src/window.rs` (message fenêtre `FsPlusMcp`, `window::mcp_answered`) et `mac/src/mcp.rs` +
 `mac/src/bridge.rs`. Tests : `cargo test --manifest-path work-core/Cargo.toml` (config, arguments,
 résultats, SSE, chunked).
