@@ -36,10 +36,11 @@ La page parle au natif par `window.chrome.webview` :
 - `fsplus:browse:<json>` (Windows seulement) : `loader/src/browse.rs` pilote une seconde WebView2 avec
   un dossier de données séparé (`FS Plus/browse`).
 
-Intégration : la barre `#fsw-topbar` ne couvre que la colonne de contenu (`main`, repérée à droite de
-la barre latérale par `--fsw-left`) et `main` réserve sa hauteur (`padding-top`). Le panneau
-`#fsw-dock` réserve sa largeur par `padding-right` sur `main`. La zone de saisie de l'application
-n'est jamais modifiée.
+Intégration : la barre `#fsw-topbar` se pose dans l'en-tête vide de 40 px en haut de la colonne de
+contenu (`main`), avec les mêmes bords mesurés par `--fsw-left`, `--fsw-top-offset` et `--fsw-right`.
+Elle n'a ni fond ni liseré propre et laisse passer la souris hors de ses contrôles. Le panneau
+`#fsw-dock` reprend le fond, le bord et le rayon de la barre latérale native et réserve sa largeur
+par `padding-right` sur `main`. La zone de saisie de l'application n'est jamais modifiée.
 
 Les modifications de l'IA sont enregistrées avant/après (`work-core/src/snap.rs`) pour pouvoir être
 annulées seulement si le fichier n'a pas changé depuis. Tests : `cargo test --manifest-path work-core/Cargo.toml`, `cargo test --manifest-path loader/Cargo.toml`,

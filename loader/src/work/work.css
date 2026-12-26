@@ -2,7 +2,10 @@
    Tout est préfixé fsw- pour ne pas gêner les styles de l'application ni ceux du verre. */
 
 html[data-fsp-top] {
-  --fsw-top: 44px;
+  --fsw-top: 40px;       /* hauteur de l'en-tete natif de l'application */
+  --fsw-top-offset: 8px; /* marge haute de main, mesuree par app.js */
+  --fsw-right: 8px;      /* marge droite de main, mesuree par app.js */
+  --fsw-left: 256px;     /* bord gauche de main, mesure par app.js */
   --fsw-dock-w: 400px;
 }
 
@@ -72,11 +75,10 @@ html[data-fsp-top] {
 /* --- Place réservée dans l'application (rien ne se superpose) ------------------------------ */
 
 /* La structure réelle de l'application est : body > div.group/sidebar-wrapper >
-   [barre latérale, main > .app-shell]. La barre FS Plus ne couvre que la colonne de contenu
-   (à droite de la barre latérale) et « main » réserve sa hauteur : rien n'est recouvert.
-   --fsw-left est mesuré par app.js (bord gauche de main). */
+   [barre latérale, main > .app-shell]. L'application garde en haut de main un en-tête vide
+   de 40 px (main commence à 8 px). La barre FS Plus se pose dedans, sans décalage vertical
+   ni fond : rien n'est recouvert et la page garde sa mise en page d'origine. */
 html[data-fsp-top] main {
-  padding-top: var(--fsw-top, 44px) !important;
   box-sizing: border-box !important;
   transition: padding-right .16s ease;
 }
@@ -119,48 +121,43 @@ html[data-fsp-top][data-fsp-work][data-fsp-dock] main .max-w-3xl {
   max-width: min(100%, 48rem);
 }
 
-/* --- Barre supérieure ------------------------------------------------------------------------ */
+/* --- Barre supérieure : dans l'en-tête natif de 40 px, sans fond propre ----------------------- */
 
 #fsw-topbar {
   position: fixed;
-  top: 0;
+  top: var(--fsw-top-offset, 8px);
   left: var(--fsw-left, 0px);
-  right: 0;
-  height: var(--fsw-top, 44px);
+  right: var(--fsw-right, 8px);
+  height: var(--fsw-top, 40px);
   z-index: 30;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 0 200px 0 10px;
+  gap: 2px;
+  padding: 0 192px 0 8px;
   font-size: 12.5px;
-  color: var(--foreground, #f4f4f5);
-  background: var(--background, #18181b);
-  border-bottom: 1px solid color-mix(in srgb, var(--foreground, #fff) 10%, transparent);
+  color: var(--foreground, #f3f4f7);
+  background: transparent;
+  pointer-events: none;
   user-select: none;
   -webkit-user-select: none;
 }
 
-html[data-lg-on] #fsw-topbar {
-  background: color-mix(in srgb, var(--background, #18181b) 64%, transparent);
-  -webkit-backdrop-filter: blur(22px) saturate(1.45);
-  backdrop-filter: blur(22px) saturate(1.45);
-  border-bottom-color: color-mix(in srgb, var(--foreground, #fff) 7%, transparent);
+/* Seuls les contrôles prennent la souris : ailleurs, le glisser de fenêtre passe à travers. */
+#fsw-topbar > * {
+  pointer-events: auto;
 }
 
-.fsw-brand {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 26px;
-  height: 26px;
-  border-radius: 8px;
-  color: #3b8cff;
-  background: color-mix(in srgb, #3b8cff 15%, transparent);
+#fsw-topbar > .fsw-tabs {
+  pointer-events: none;
 }
 
-.fsw-brand svg {
-  width: 15px;
-  height: 15px;
+#fsw-topbar .fsw-tabs > * {
+  pointer-events: auto;
+}
+
+/* Panneau ouvert : les contrôles de droite restent à gauche du panneau. */
+html[data-fsp-top][data-fsp-dock] #fsw-topbar {
+  padding-right: calc(var(--fsw-dock-w, 400px) + 12px);
 }
 
 /* Sélecteur Chat / Work façon OpenAI : piste arrondie, pastille blanche surélevée. */
@@ -169,10 +166,11 @@ html[data-lg-on] #fsw-topbar {
   align-items: center;
   flex: none;
   gap: 2px;
+  margin-right: 6px;
   padding: 3px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--foreground, #fff) 7%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--foreground, #fff) 5%, transparent);
+  background: var(--muted, #ffffff0d);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--foreground, #fff) 4%, transparent);
 }
 
 .fsw-switch-btn {
@@ -187,40 +185,42 @@ html[data-lg-on] #fsw-topbar {
 }
 
 .fsw-switch-btn:hover {
-  color: var(--foreground, #f4f4f5);
+  color: var(--foreground, #f3f4f7);
+  background: color-mix(in srgb, var(--foreground, #fff) 7%, transparent);
 }
 
-.fsw-switch-btn[data-on=true] {
-  color: var(--foreground, #f4f4f5);
+.fsw-switch-btn[data-on=true],
+.fsw-switch-btn[data-on=true]:hover {
+  color: var(--foreground, #f3f4f7);
   font-weight: 600;
-  background: var(--card, var(--background, #232326));
-  box-shadow: 0 1px 2px rgba(0, 0, 0, .24), 0 0 0 1px color-mix(in srgb, var(--foreground, #fff) 8%, transparent);
+  background: color-mix(in srgb, var(--foreground, #fff) 18%, transparent);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .28), inset 0 0 0 1px color-mix(in srgb, var(--foreground, #fff) 8%, transparent);
 }
 
+/* Projet et agent : texte discret façon en-tête ChatGPT, sans pastille permanente. */
 .fsw-chip {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   flex: none;
   height: 28px;
-  padding: 0 10px;
-  border-radius: 999px;
+  padding: 0 8px;
+  border-radius: 8px;
   font-size: 12px;
-  color: var(--foreground, #f4f4f5);
-  background: color-mix(in srgb, var(--foreground, #fff) 4%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--foreground, #fff) 6%, transparent);
-  transition: background-color .12s, box-shadow .12s;
+  color: var(--muted-foreground, #b0b5bf);
+  background: transparent;
+  transition: background-color .12s, color .12s;
 }
 
 .fsw-chip > svg {
   width: 14px;
   height: 14px;
-  opacity: .65;
+  opacity: .55;
 }
 
 .fsw-chip:hover {
-  background: color-mix(in srgb, var(--foreground, #fff) 10%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--foreground, #fff) 10%, transparent);
+  color: var(--foreground, #f3f4f7);
+  background: var(--accent, #ffffff14);
 }
 
 .fsw-chip-label {
@@ -261,17 +261,17 @@ html[data-lg-on] #fsw-topbar {
   flex: 0 1 auto;
   min-width: 0;
   max-width: 168px;
-  border-radius: 999px;
-  color: var(--muted-foreground, #a1a1aa);
+  border-radius: 8px;
+  color: var(--muted-foreground, #b0b5bf);
 }
 
 .fsw-tab:hover,
 .fsw-tab[data-on=true] {
-  background: color-mix(in srgb, var(--foreground, #fff) 9%, transparent);
+  background: var(--accent, #ffffff14);
 }
 
 .fsw-tab[data-on=true] {
-  color: var(--foreground, #f4f4f5);
+  color: var(--foreground, #f3f4f7);
 }
 
 .fsw-tab-open {
@@ -303,15 +303,15 @@ html[data-lg-on] #fsw-topbar {
   width: 26px;
   height: 26px;
   padding: 0;
-  border-radius: 999px;
+  border-radius: 8px;
   font-size: 15px;
   line-height: 1;
-  color: var(--muted-foreground, #a1a1aa);
+  color: var(--muted-foreground, #b0b5bf);
 }
 
 .fsw-tab-new:hover {
-  color: var(--foreground, #f4f4f5);
-  background: color-mix(in srgb, var(--foreground, #fff) 9%, transparent);
+  color: var(--foreground, #f3f4f7);
+  background: var(--accent, #ffffff14);
 }
 
 .fsw-status {
@@ -417,10 +417,11 @@ html[data-lg-on] #fsw-topbar {
 
 /* --- Panneau latéral ------------------------------------------------------------------------- */
 
+/* Panneau : mêmes marges, rayon, bord et fond que la barre latérale native. */
 #fsw-dock {
   position: fixed;
-  top: calc(var(--fsw-top, 44px) + 8px);
-  right: 8px;
+  top: calc(var(--fsw-top-offset, 8px) + var(--fsw-top, 40px) + 4px);
+  right: var(--fsw-right, 8px);
   bottom: 8px;
   width: var(--fsw-dock-w, 400px);
   max-width: calc(100vw - 16px);
@@ -430,17 +431,17 @@ html[data-lg-on] #fsw-topbar {
   overflow: hidden;
   border-radius: 16px;
   font-size: 12.5px;
-  color: var(--foreground, #f4f4f5);
-  background: var(--background, #18181b);
-  border: 1px solid color-mix(in srgb, var(--foreground, #fff) 12%, transparent);
+  color: var(--foreground, #f3f4f7);
+  background: var(--sidebar, #171717);
+  border: 1px solid var(--sidebar-border, #ffffff14);
   box-shadow: 0 18px 50px rgba(0, 0, 0, .35);
 }
 
 html[data-lg-on] #fsw-dock {
-  background: color-mix(in srgb, var(--background, #18181b) 72%, transparent);
-  -webkit-backdrop-filter: blur(26px) saturate(1.45);
-  backdrop-filter: blur(26px) saturate(1.45);
-  box-shadow: 0 18px 50px rgba(0, 0, 0, .32), inset 0 1px 0 rgba(255, 255, 255, .10);
+  background: color-mix(in srgb, var(--sidebar, #171717) 80%, transparent);
+  -webkit-backdrop-filter: blur(26px) saturate(1.4);
+  backdrop-filter: blur(26px) saturate(1.4);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, .32), inset 0 1px 0 rgba(255, 255, 255, .08);
 }
 
 #fsw-grip {
@@ -466,8 +467,8 @@ html[data-lg-on] #fsw-dock {
   flex: none;
   height: 40px;
   padding: 0 4px 0 6px;
-  border-bottom: 1px solid color-mix(in srgb, var(--foreground, #fff) 9%, transparent);
-  background: color-mix(in srgb, var(--foreground, #fff) 3%, transparent);
+  border-bottom: 1px solid var(--sidebar-border, #ffffff14);
+  background: transparent;
 }
 
 .fsw-dock-tabs {
@@ -491,9 +492,9 @@ html[data-lg-on] #fsw-dock {
   flex: none;
   height: 28px;
   padding: 0 7px;
-  border-radius: 999px;
+  border-radius: 8px;
   font-size: 11.5px;
-  color: var(--muted-foreground, #a1a1aa);
+  color: var(--muted-foreground, #b0b5bf);
   transition: background-color .12s, color .12s;
 }
 
@@ -504,14 +505,14 @@ html[data-lg-on] #fsw-dock {
 }
 
 .fsw-dtab:hover {
-  color: var(--foreground, #f4f4f5);
-  background: color-mix(in srgb, var(--foreground, #fff) 6%, transparent);
+  color: var(--foreground, #f3f4f7);
+  background: var(--accent, #ffffff14);
 }
 
 .fsw-dtab[data-on=true] {
-  color: var(--foreground, #f4f4f5);
+  color: var(--foreground, #f3f4f7);
   font-weight: 600;
-  background: color-mix(in srgb, var(--foreground, #fff) 10%, transparent);
+  background: var(--accent, #ffffff14);
 }
 
 .fsw-tab-count {

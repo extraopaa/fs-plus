@@ -401,17 +401,12 @@
     return items;
   }
 
-  // --- Barre supérieure ------------------------------------------------------------------------
+  // --- Barre supérieure : posée dans l'en-tête natif de 40 px, sans fond propre -----------------
 
   function buildTopbar() {
     const bar = U.el('header', 'fsw-topbar');
     bar.id = 'fsw-topbar';
     bar.setAttribute('aria-label', t('Barre FS Plus', 'FS Plus bar'));
-
-    const brand = U.el('span', 'fsw-brand');
-    brand.title = 'FS Plus';
-    brand.setAttribute('aria-hidden', 'true');
-    brand.append(U.icon('work'));
 
     const sw = U.el('div', 'fsw-switch');
     sw.setAttribute('role', 'group');
@@ -455,7 +450,7 @@
     dockBtn.id = 'fsw-dock-toggle';
     dockBtn.setAttribute('aria-controls', 'fsw-dock');
 
-    bar.append(brand, sw, project, agent, tabs, status, stop, dockBtn);
+    bar.append(sw, project, agent, tabs, status, stop, dockBtn);
     return { bar, chatBtn, workBtn, project, projectLabel, agent, agentLabel, tabs, status, statusDot, statusText, stop, dockBtn };
   }
 
@@ -1572,15 +1567,24 @@
     }
   }
 
-  /// La barre FS Plus commence au bord gauche de la colonne de contenu (à droite de la barre latérale).
+  /// La barre FS Plus se pose dans l'en-tête de 40 px de la colonne de contenu : mêmes bord gauche,
+  /// marge haute et marge droite que main, mesures à chaque changement de taille.
   function applyLeft() {
     const main = document.querySelector('main');
     if (!main) return;
-    const left = Math.max(0, Math.round(main.getBoundingClientRect().left));
-    if (left !== applyLeft.last) {
-      applyLeft.last = left;
-      document.documentElement.style.setProperty('--fsw-left', `${left}px`);
-    }
+    const box = main.getBoundingClientRect();
+    const next = [
+      Math.max(0, Math.round(box.left)),
+      Math.max(0, Math.round(box.top)),
+      Math.max(0, Math.round(window.innerWidth - box.right)),
+    ];
+    const prev = applyLeft.last;
+    if (prev && prev[0] === next[0] && prev[1] === next[1] && prev[2] === next[2]) return;
+    applyLeft.last = next;
+    const style = document.documentElement.style;
+    style.setProperty('--fsw-left', `${next[0]}px`);
+    style.setProperty('--fsw-top-offset', `${next[1]}px`);
+    style.setProperty('--fsw-right', `${next[2]}px`);
   }
 
   /// Nouvelle conversation : la zone de saisie de l'application passe au milieu de l'écran,
@@ -1986,7 +1990,6 @@
     ui = { toasts, top, dock, views: dock.views, composerBar: comp.bar, composerParts: comp, composer: null };
     mounted = true;
     document.documentElement.setAttribute('data-fsp-top', '');
-    document.documentElement.style.setProperty('--fsw-top', '44px');
     applyDockWidth();
     applyLeft();
     applyHome();
