@@ -1979,12 +1979,19 @@
     return prevFetch.apply(window, arguments);
   };
 
-  // --- Effet hiver (nouvelle conversation) -------------------------------------------------------
-  // Scène décorative posée sur le bord de la zone de saisie : neige qui tombe, congères et
-  // bonshommes de neige cliquables. L'accueil classique (logo, message, saisie) reste intact.
-  // Le calque laisse passer la souris partout, sauf sur les bonshommes.
+  // --- Effet hiver : petite scène jouable sur une nouvelle conversation --------------------------
+  // Neige plein écran, congère arrondie posée sur le bord du champ de saisie et bonshommes de neige.
+  // Clic sur un bonhomme : il s'effondre en boule de neige qui roule et laisse un tas ; la congère
+  // se déforme. Clic sur la boule libre : elle roule vers la droite et renverse les bonshommes sur
+  // son passage. Quand tout est tombé, les bonshommes se reconstruisent tout seuls.
+  // L'accueil classique (logo, message, saisie) reste intact et le calque laisse passer la souris.
 
   let winter = null;
+
+  const WINTER_W = 864;
+  const WINTER_H = 240;
+  const WINTER_DRIFT_Y = 174; // haut du bloc congère dans la scène (66 px de haut, collé au champ)
+  const WINTER_DRIFT_K = 66 / 80;
 
   const WINTER_DEFS =
     '<svg width="0" height="0" aria-hidden="true" style="position:absolute"><defs>' +
@@ -1995,25 +2002,26 @@
     '<stop offset="0" stop-color="#ffffff"/><stop offset=".55" stop-color="#f1f4f9"/><stop offset="1" stop-color="#d5dce9"/>' +
     '</linearGradient></defs></svg>';
 
-  const WINTER_DRIFT =
-    '<svg viewBox="0 0 864 80" preserveAspectRatio="none" aria-hidden="true">' +
-    '<path d="M0 62C24 54 42 30 76 30C110 30 128 52 162 54C198 56 214 38 252 40C290 42 306 62 348 60C390 58 410 34 452 36C494 38 512 58 552 60C592 62 612 40 656 38C700 36 724 56 764 56C804 56 836 46 864 52V80H0Z" fill="url(#fsw-drift-grad)"/>' +
-    '<path d="M0 70C60 64 140 68 240 72C340 76 420 70 520 74C620 78 720 70 864 72V80H0Z" fill="#c9d2e2" opacity=".35"/>' +
-    '<path d="M0 62C24 54 42 30 76 30C110 30 128 52 162 54C198 56 214 38 252 40C290 42 306 62 348 60C390 58 410 34 452 36C494 38 512 58 552 60C592 62 612 40 656 38C700 36 724 56 764 56C804 56 836 46 864 52" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" opacity=".9"/>' +
-    '</svg>';
-
   const WINTER_BALL =
     '<svg viewBox="0 0 54 54" aria-hidden="true">' +
     '<circle cx="27" cy="27" r="26" fill="url(#fsw-snow-grad)"/>' +
     '<path d="M12 38C20 44 34 44 42 38" fill="none" stroke="#c6d0e2" stroke-width="2" opacity=".6"/>' +
+    '<path d="M18 16C22 12 30 11 36 14" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" opacity=".8"/>' +
     '</svg>';
 
   const WINTER_SNOWMEN = [
     {
       name: 'left',
       cls: 'fsw-sm-left',
-      fr: 'Boule de neige',
-      en: 'Snowball',
+      fr: 'Faire tomber le bonhomme',
+      en: 'Knock the snowman down',
+      cx: 107,
+      w: 78,
+      h: 97,
+      dir: -1,
+      r: 24,
+      pileAmp: 9,
+      pileSigma: 24,
       svg:
         '<svg viewBox="0 0 90 112" aria-hidden="true">' +
         '<circle cx="45" cy="83" r="26" fill="url(#fsw-snow-grad)"/>' +
@@ -2031,8 +2039,15 @@
     {
       name: 'big',
       cls: 'fsw-sm-big',
-      fr: 'Bonhomme de neige',
-      en: 'Snowman',
+      fr: 'Faire tomber le bonhomme',
+      en: 'Knock the snowman down',
+      cx: 680,
+      w: 92,
+      h: 115,
+      dir: -1,
+      r: 32,
+      pileAmp: 12,
+      pileSigma: 30,
       svg:
         '<svg viewBox="0 0 120 150" aria-hidden="true">' +
         '<circle cx="60" cy="118" r="31" fill="url(#fsw-snow-grad)"/>' +
@@ -2052,8 +2067,15 @@
     {
       name: 'scarf',
       cls: 'fsw-sm-scarf',
-      fr: 'Bonhomme au foulard',
-      en: 'Scarf snowman',
+      fr: 'Faire tomber le bonhomme',
+      en: 'Knock the snowman down',
+      cx: 772,
+      w: 52,
+      h: 71,
+      dir: 1,
+      r: 17,
+      pileAmp: 8,
+      pileSigma: 19,
       svg:
         '<svg viewBox="0 0 70 96" aria-hidden="true">' +
         '<circle cx="35" cy="68" r="22" fill="url(#fsw-snow-grad)"/>' +
@@ -2071,8 +2093,15 @@
     {
       name: 'tiny',
       cls: 'fsw-sm-tiny',
-      fr: 'Petit bonhomme de neige',
-      en: 'Little snowman',
+      fr: 'Faire tomber le bonhomme',
+      en: 'Knock the snowman down',
+      cx: 825,
+      w: 38,
+      h: 54,
+      dir: 1,
+      r: 12,
+      pileAmp: 6,
+      pileSigma: 15,
       svg:
         '<svg viewBox="0 0 48 68" aria-hidden="true">' +
         '<circle cx="24" cy="49" r="16" fill="url(#fsw-snow-grad)"/>' +
@@ -2085,6 +2114,42 @@
     },
   ];
 
+  function winterBase(x) {
+    return 46 + 9 * Math.sin(x / 86 + 0.4) + 4.5 * Math.sin(x / 34 + 1.2);
+  }
+
+  function winterPile(x) {
+    let sum = 0;
+    for (const p of winter.piles) {
+      const dx = x - p.x;
+      sum += p.amp * Math.exp(-(dx * dx) / (2 * p.sigma * p.sigma));
+    }
+    return sum;
+  }
+
+  function winterSurfaceSvg(x) {
+    return Math.max(20, Math.min(64, winterBase(x) - winterPile(x)));
+  }
+
+  // Dessus de la neige (coordonnée de la scène) à l'abscisse x.
+  function winterSurfaceY(x) {
+    return WINTER_DRIFT_Y + winterSurfaceSvg(x) * WINTER_DRIFT_K;
+  }
+
+  // Congère : bord ondulé, coins bas arrondis comme ceux du champ de saisie, tas qui poussent.
+  function winterDrawDrift() {
+    if (!winter || !winter.driftFill) return;
+    let top = `M0 ${winterSurfaceSvg(0).toFixed(1)}`;
+    for (let x = 6; x <= WINTER_W; x += 6) top += `L${x} ${winterSurfaceSvg(x).toFixed(1)}`;
+    winter.driftLine.setAttribute('d', top);
+    winter.driftFill.setAttribute('d', `${top}L${WINTER_W} 62Q${WINTER_W} 80 846 80L18 80Q0 80 0 62Z`);
+  }
+
+  function winterAddPile(x, amp, sigma) {
+    winter.piles.push({ x, amp: 0, target: amp, sigma });
+    winter.dirty = true;
+  }
+
   function buildWinter() {
     const layer = U.el('div', 'fsw-winter');
     layer.id = 'fsw-winter';
@@ -2095,26 +2160,49 @@
     const stage = U.el('div', 'fsw-winter-stage');
     const inner = U.el('div', 'fsw-winter-inner');
 
+    const snowmen = [];
     for (const sm of WINTER_SNOWMEN) {
       const node = U.el('div', `fsw-snowman ${sm.cls}`);
       node.title = t(sm.fr, sm.en);
       node.innerHTML = sm.svg;
+      const item = { ...sm, el: node, alive: true, hideTimer: 0, rebornTimer: 0, hopTimer: 0 };
       node.addEventListener('click', (e) => {
-        if (!e.isTrusted) return;
+        if (!e.isTrusted || !winter || !winter.visible || !item.alive) return;
         node.classList.remove('is-hop');
         void node.offsetWidth;
         node.classList.add('is-hop');
-        clearTimeout(node._hop);
-        node._hop = setTimeout(() => node.classList.remove('is-hop'), 680);
-        winterPuff(node);
+        clearTimeout(item.hopTimer);
+        item.hopTimer = setTimeout(() => node.classList.remove('is-hop'), 680);
+        winterPuffAt(item.cx, winterSurfaceY(item.cx) - item.h * 0.55, 10, 0.8);
+        // Petit saut puis le bonhomme s'effondre en boule de neige.
+        clearTimeout(item.knockTimer);
+        item.knockTimer = setTimeout(() => {
+          if (item.alive && winter && winter.visible) winterKnock(item, true);
+        }, 130);
       });
+      snowmen.push(item);
       inner.append(node);
     }
 
     const drift = U.el('div', 'fsw-winter-drift');
-    drift.innerHTML = WINTER_DRIFT;
+    drift.innerHTML =
+      '<svg viewBox="0 0 864 80" preserveAspectRatio="none" aria-hidden="true">' +
+      '<path class="fsw-drift-fill" fill="url(#fsw-drift-grad)"/>' +
+      '<path class="fsw-drift-line" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" opacity=".92"/>' +
+      '</svg>';
+
     const ball = U.el('div', 'fsw-winter-ball');
+    ball.title = t('Lancer la boule de neige', 'Roll the snowball');
     ball.innerHTML = WINTER_BALL;
+    ball.addEventListener('click', (e) => {
+      if (!e.isTrusted || !winter || !winter.visible || winter.rolling) return;
+      if (winter.snowmen.every((s) => !s.alive)) return;
+      winter.rolling = true;
+      ball.hidden = true;
+      winterPuffAt(146, winterSurfaceY(146) - 12, 8, 0.6);
+      winterSpawnBall(146, 22, 1, true);
+    });
+
     inner.append(drift, ball);
     stage.append(inner);
 
@@ -2130,6 +2218,12 @@
       ctx: null,
       flakes: [],
       bursts: [],
+      piles: [],
+      balls: [],
+      snowmen,
+      driftFill: drift.querySelector('.fsw-drift-fill'),
+      driftLine: drift.querySelector('.fsw-drift-line'),
+      ball,
       raf: 0,
       last: 0,
       w: 0,
@@ -2137,56 +2231,164 @@
       dpr: 1,
       left: 0,
       top: 0,
+      anchorX: 0,
+      anchorY: 0,
+      scale: 1,
       visible: false,
+      reduce: false,
+      rolling: false,
+      resetTimer: 0,
+      dirty: true,
     };
+    winterDrawDrift();
     return winter;
   }
 
-  function winterPuff(node) {
+  // Gerbe de neige à des coordonnées de la scène (864 x 240, avant mise à l'échelle).
+  function winterPuffAt(ix, iy, count, power) {
     if (!winter || !winter.ctx || !winter.visible) return;
-    const box = node.getBoundingClientRect();
-    const cx = box.left + box.width / 2 - winter.left;
-    const cy = box.top + box.height * 0.45 - winter.top;
-    for (let i = 0; i < 16; i++) {
+    const cx = winter.anchorX + (ix - WINTER_W / 2) * winter.scale - winter.left;
+    const cy = winter.anchorY - (WINTER_H - iy) * winter.scale - winter.top;
+    for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2;
-      const speed = 40 + Math.random() * 110;
+      const speed = (30 + Math.random() * 95) * power;
       winter.bursts.push({
         x: cx,
         y: cy,
         vx: Math.cos(a) * speed,
-        vy: Math.sin(a) * speed - 40,
-        r: 1.2 + Math.random() * 2.2,
-        life: 0.55 + Math.random() * 0.4,
+        vy: Math.sin(a) * speed - 45 * power,
+        r: 1.2 + Math.random() * 2.3,
+        life: 0.5 + Math.random() * 0.45,
         age: 0,
       });
     }
+  }
+
+  function winterPlaceBall(b) {
+    const cy = winterSurfaceY(b.x) - b.r + 4;
+    b.node.style.transform = `translate(${(b.x - b.r).toFixed(1)}px, ${(cy - b.r).toFixed(1)}px) rotate(${b.spin.toFixed(0)}deg)`;
+  }
+
+  function winterSpawnBall(x, r, dir, knock) {
+    const node = U.el('div', 'fsw-roller');
+    node.innerHTML = WINTER_BALL;
+    node.style.width = `${r * 2}px`;
+    node.style.height = `${r * 2}px`;
+    winter.inner.append(node);
+    const b = {
+      node,
+      x,
+      r,
+      dir,
+      knock,
+      vx: dir * (knock ? 430 : 300 + r * 4),
+      spin: 0,
+      hits: new Set(),
+    };
+    winter.balls.push(b);
+    winterPlaceBall(b);
+    return b;
+  }
+
+  function winterKnock(sm, spawnBall) {
+    if (!winter || !sm.alive) return;
+    sm.alive = false;
+    clearTimeout(sm.hideTimer);
+    sm.el.classList.remove('is-hop', 'is-reborn');
+    sm.el.classList.add('is-down');
+    sm.hideTimer = setTimeout(() => {
+      if (!sm.alive) sm.el.hidden = true;
+    }, 360);
+    winterAddPile(sm.cx, sm.pileAmp, sm.pileSigma);
+    winterPuffAt(sm.cx, winterSurfaceY(sm.cx) - sm.h * 0.5, 20, 1.15);
+    if (spawnBall) winterSpawnBall(sm.cx, sm.r, sm.dir, false);
+    winterCheckClear();
+  }
+
+  function winterCheckClear() {
+    if (!winter || !winter.visible || winter.resetTimer) return;
+    if (!winter.snowmen.every((s) => !s.alive)) return;
+    // Tout est tombé : les bonshommes se reconstruisent après un petit temps.
+    winter.resetTimer = setTimeout(() => {
+      winter.resetTimer = 0;
+      winterResetSnowmen();
+    }, 1500);
+  }
+
+  function winterResetSnowmen() {
+    if (!winter || !winter.visible) return;
+    winter.rolling = false;
+    winter.snowmen.forEach((sm, i) => {
+      clearTimeout(sm.rebornTimer);
+      sm.rebornTimer = setTimeout(() => {
+        if (!winter || !winter.visible) return;
+        sm.alive = true;
+        sm.el.hidden = false;
+        sm.el.classList.remove('is-down');
+        sm.el.classList.add('is-reborn');
+        clearTimeout(sm.hideTimer);
+        sm.hideTimer = setTimeout(() => sm.el.classList.remove('is-reborn'), 640);
+        winterPuffAt(sm.cx, winterSurfaceY(sm.cx) - sm.h * 0.4, 9, 0.65);
+      }, 120 + i * 140);
+    });
+    for (const p of winter.piles) p.target = 0;
+    winter.ball.hidden = false;
+    winter.ball.classList.remove('is-returned');
+    void winter.ball.offsetWidth;
+    winter.ball.classList.add('is-returned');
+  }
+
+  // Remet la scène à zéro (quand on quitte l'accueil ou qu'on coupe l'effet).
+  function winterClear() {
+    if (!winter) return;
+    clearTimeout(winter.resetTimer);
+    winter.resetTimer = 0;
+    winter.rolling = false;
+    for (const b of winter.balls) b.node.remove();
+    winter.balls = [];
+    winter.piles = [];
+    winter.bursts = [];
+    winter.dirty = true;
+    for (const sm of winter.snowmen) {
+      clearTimeout(sm.hideTimer);
+      clearTimeout(sm.rebornTimer);
+      clearTimeout(sm.hopTimer);
+      clearTimeout(sm.knockTimer);
+      sm.alive = true;
+      sm.el.hidden = false;
+      sm.el.classList.remove('is-down', 'is-hop', 'is-reborn');
+    }
+    winter.ball.hidden = false;
+    winterDrawDrift();
   }
 
   function winterDraw(dt) {
     if (!winter || !winter.ctx) return;
     const { ctx, w, h } = winter;
     ctx.clearRect(0, 0, w, h);
-    ctx.fillStyle = '#ffffff';
-    for (const f of winter.flakes) {
-      f.y += f.vy * dt;
-      f.x += f.vx * dt;
-      f.phase += f.spin * dt;
-      if (f.y > h + 5) {
-        f.y = -5;
-        f.x = Math.random() * w;
-      }
-      if (f.x < -34) f.x = w + 30;
-      else if (f.x > w + 34) f.x = -30;
-      const x = f.x + Math.sin(f.phase) * f.sway;
-      ctx.globalAlpha = f.alpha;
-      ctx.beginPath();
-      ctx.arc(x, f.y, f.r, 0, Math.PI * 2);
-      ctx.fill();
-      if (f.r > 2.2) {
-        ctx.globalAlpha = f.alpha * 0.26;
+    if (!winter.reduce) {
+      ctx.fillStyle = '#ffffff';
+      for (const f of winter.flakes) {
+        f.y += f.vy * dt;
+        f.x += f.vx * dt;
+        f.phase += f.spin * dt;
+        if (f.y > h + 5) {
+          f.y = -5;
+          f.x = Math.random() * w;
+        }
+        if (f.x < -34) f.x = w + 30;
+        else if (f.x > w + 34) f.x = -30;
+        const x = f.x + Math.sin(f.phase) * f.sway;
+        ctx.globalAlpha = f.alpha;
         ctx.beginPath();
-        ctx.arc(x, f.y, f.r * 2.1, 0, Math.PI * 2);
+        ctx.arc(x, f.y, f.r, 0, Math.PI * 2);
         ctx.fill();
+        if (f.r > 2.2) {
+          ctx.globalAlpha = f.alpha * 0.26;
+          ctx.beginPath();
+          ctx.arc(x, f.y, f.r * 2.1, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
     }
     for (let i = winter.bursts.length - 1; i >= 0; i--) {
@@ -2200,6 +2402,7 @@
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       ctx.globalAlpha = Math.max(0, 1 - p.age / p.life) * 0.9;
+      ctx.fillStyle = '#ffffff';
       ctx.beginPath();
       ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
       ctx.fill();
@@ -2207,31 +2410,76 @@
     ctx.globalAlpha = 1;
   }
 
+  function winterTick(now) {
+    if (!winter) return;
+    winter.raf = requestAnimationFrame(winterTick);
+    const dt = Math.min(0.05, Math.max(0.001, (now - winter.last) / 1000));
+    winter.last = now;
+
+    // Les tas de neige poussent ou fondent en douceur ; la congère suit.
+    for (let i = winter.piles.length - 1; i >= 0; i--) {
+      const p = winter.piles[i];
+      if (p.amp !== p.target) {
+        p.amp += (p.target - p.amp) * Math.min(1, dt * 7);
+        if (Math.abs(p.target - p.amp) < 0.06) p.amp = p.target;
+        winter.dirty = true;
+      }
+      if (p.amp === 0 && p.target === 0) winter.piles.splice(i, 1);
+    }
+    if (winter.dirty) {
+      winterDrawDrift();
+      winter.dirty = false;
+    }
+
+    // Boules de neige qui roulent sur la congère.
+    for (let i = winter.balls.length - 1; i >= 0; i--) {
+      const b = winter.balls[i];
+      b.x += b.vx * dt;
+      b.vx += b.dir * 70 * dt;
+      b.spin += b.dir * (b.vx / b.r) * dt * 57.3;
+      if (b.knock) {
+        for (const sm of winter.snowmen) {
+          if (!sm.alive || b.hits.has(sm.name)) continue;
+          if (Math.abs(b.x - sm.cx) < b.r + sm.w * 0.25) {
+            b.hits.add(sm.name);
+            winterKnock(sm, false);
+            b.r += 2.5;
+            b.node.style.width = `${b.r * 2}px`;
+            b.node.style.height = `${b.r * 2}px`;
+          }
+        }
+      }
+      winterPlaceBall(b);
+      if (b.x < -b.r - 30 || b.x > WINTER_W + b.r + 30) {
+        b.node.remove();
+        winter.balls.splice(i, 1);
+      }
+    }
+    if (!winter.balls.length) winter.rolling = false;
+
+    winterDraw(dt);
+  }
+
   function winterStart() {
     if (!winter || winter.raf) return;
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) return;
     winter.last = performance.now();
-    const step = (now) => {
-      winter.raf = requestAnimationFrame(step);
-      const dt = Math.min(0.05, Math.max(0.001, (now - winter.last) / 1000));
-      winter.last = now;
-      winterDraw(dt);
-    };
-    winter.raf = requestAnimationFrame(step);
+    winter.raf = requestAnimationFrame(winterTick);
   }
 
   function winterStop() {
     if (!winter) return;
     if (winter.raf) cancelAnimationFrame(winter.raf);
     winter.raf = 0;
-    winter.bursts = [];
     if (winter.ctx) winter.ctx.clearRect(0, 0, winter.w, winter.h);
   }
 
   function applyWinter() {
     if (!winter || !ui) return;
     const off = () => {
-      winterStop();
+      if (winter.visible) {
+        winterClear();
+        winterStop();
+      }
       winter.layer.hidden = true;
       winter.visible = false;
     };
@@ -2262,25 +2510,22 @@
       off();
       return;
     }
-    const scale = Math.min(1, pr.width / 864);
-    winter.stage.style.left = `${Math.round(pr.left + pr.width / 2)}px`;
-    winter.stage.style.top = `${Math.round(pr.top + 10)}px`;
+    const scale = Math.min(1, pr.width / WINTER_W);
+    winter.anchorX = pr.left + pr.width / 2;
+    winter.anchorY = pr.top + 10;
+    winter.scale = scale;
+    winter.stage.style.left = `${Math.round(winter.anchorX)}px`;
+    winter.stage.style.top = `${Math.round(winter.anchorY)}px`;
     winter.inner.style.transform = `scale(${scale.toFixed(3)})`;
     winter.layer.hidden = false;
     winter.visible = true;
 
-    // La neige tombe dans la colonne de contenu (hors barre latérale et hors panneau Work).
-    const main = document.querySelector('main');
-    const mainLeft = main ? Math.max(0, Math.round(main.getBoundingClientRect().left)) : 0;
-    const workDock = isWork() && state.dockOpen && !ui.dock.dock.hidden;
-    const right = workDock
-      ? Math.max(mainLeft + 120, Math.round(window.innerWidth - state.dockWidth - 16))
-      : window.innerWidth;
-    const width = Math.max(1, right - mainLeft);
+    // La neige tombe sur toute la fenêtre, comme dans l'application d'origine.
+    const width = Math.max(1, window.innerWidth);
     const height = Math.max(1, window.innerHeight);
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const resized = winter.w !== width || winter.h !== height || winter.dpr !== dpr || !winter.ctx;
-    winter.left = mainLeft;
+    winter.left = 0;
     winter.top = 0;
     if (resized) {
       winter.w = width;
@@ -2289,14 +2534,15 @@
       const canvas = winter.canvas;
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(height * dpr);
-      canvas.style.left = `${mainLeft}px`;
+      canvas.style.left = '0px';
       canvas.style.top = '0px';
       canvas.style.width = `${width}px`;
       canvas.style.height = `${height}px`;
       const ctx = canvas.getContext('2d');
       winter.ctx = ctx;
       if (ctx) ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const count = clamp(Math.round((width * height) / 9500), 36, 160);
+      winter.reduce = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
+      const count = winter.reduce ? 0 : clamp(Math.round((width * height) / 8500), 50, 190);
       winter.flakes = Array.from({ length: count }, () => ({
         x: Math.random() * width,
         y: Math.random() * height,

@@ -1432,7 +1432,7 @@ html[data-lg-on] #fsw-menu {
   background: #b3271a;
 }
 
-/* --- Effet hiver (nouvelle conversation) ---------------------------------------------------- */
+/* --- Effet hiver : neige, congère et petits bonshommes jouables ----------------------------- */
 
 #fsw-winter-toggle[data-on=true] {
   color: #e9a887;
@@ -1473,7 +1473,11 @@ html[data-lg-on] #fsw-menu {
   cursor: pointer;
   user-select: none;
   -webkit-user-select: none;
-  filter: drop-shadow(0 10px 12px rgba(0, 0, 0, .26));
+  filter: drop-shadow(0 8px 10px rgba(0, 0, 0, .24));
+}
+
+.fsw-snowman.is-down {
+  pointer-events: none;
 }
 
 .fsw-snowman > svg {
@@ -1530,6 +1534,18 @@ html[data-lg-on] #fsw-menu {
   animation: fsw-winter-hop .62s cubic-bezier(.3, 1.3, .5, 1);
 }
 
+.fsw-snowman.is-down > svg {
+  animation: fsw-winter-crumple .34s ease-in forwards;
+}
+
+.fsw-snowman.is-reborn {
+  animation: fsw-winter-reborn .58s cubic-bezier(.2, 1.3, .4, 1);
+}
+
+.fsw-snowman.is-reborn > svg {
+  animation: none;
+}
+
 .fsw-arm {
   transform-box: view-box;
 }
@@ -1564,18 +1580,36 @@ html[data-lg-on] #fsw-menu {
   display: block;
   width: 100%;
   height: 100%;
+  overflow: visible;
 }
 
 .fsw-winter-ball {
   position: absolute;
   left: 124px;
-  top: 186px;
+  top: 176px;
   width: 44px;
   height: 44px;
   z-index: 3;
-  pointer-events: none;
-  filter: drop-shadow(0 6px 8px rgba(0, 0, 0, .25));
-  animation: fsw-winter-roll-x 6.4s ease-in-out infinite alternate, fsw-winter-roll-spin 3.4s linear infinite;
+  pointer-events: auto;
+  cursor: pointer;
+  filter: drop-shadow(0 5px 7px rgba(0, 0, 0, .24));
+  transition: transform .16s ease;
+}
+
+.fsw-winter-ball[hidden] {
+  display: none !important;
+}
+
+.fsw-winter-ball:hover {
+  transform: scale(1.12) rotate(-8deg);
+}
+
+.fsw-winter-ball:active {
+  transform: scale(.96);
+}
+
+.fsw-winter-ball.is-returned {
+  animation: fsw-winter-ball-return .5s cubic-bezier(.2, 1.4, .4, 1);
 }
 
 .fsw-winter-ball svg {
@@ -1584,8 +1618,26 @@ html[data-lg-on] #fsw-menu {
   height: 100%;
 }
 
+/* Boules de neige en mouvement (gérées par le script, dans la scène). */
+.fsw-roller {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 4;
+  pointer-events: none;
+  will-change: transform;
+  filter: drop-shadow(0 5px 6px rgba(0, 0, 0, .22));
+}
+
+.fsw-roller svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
 .fsw-winter-snow {
   position: fixed !important;
+  inset: 0;
   z-index: 2;
   display: block;
   pointer-events: none;
@@ -1614,13 +1666,22 @@ html[data-lg-on] #fsw-menu {
   100% { transform: translateY(0) scale(1); }
 }
 
-@keyframes fsw-winter-roll-x {
-  from { translate: -16px 0; }
-  to { translate: 34px 0; }
+@keyframes fsw-winter-crumple {
+  0% { transform: translateY(0) scale(1) rotate(0deg); opacity: 1; }
+  45% { transform: translateY(8px) scale(1.06, .62) rotate(3deg); opacity: .95; }
+  100% { transform: translateY(26px) scale(.62, .14) rotate(6deg); opacity: 0; }
 }
 
-@keyframes fsw-winter-roll-spin {
-  to { rotate: 360deg; }
+@keyframes fsw-winter-reborn {
+  0% { transform: translateY(26px) scale(.4, .15); opacity: 0; }
+  55% { transform: translateY(-6px) scale(1.06, 1.04); opacity: 1; }
+  100% { transform: translateY(0) scale(1); opacity: 1; }
+}
+
+@keyframes fsw-winter-ball-return {
+  0% { transform: translateY(14px) scale(.4) rotate(-20deg); opacity: 0; }
+  60% { transform: translateY(-4px) scale(1.08) rotate(4deg); opacity: 1; }
+  100% { transform: translateY(0) scale(1) rotate(0deg); opacity: 1; }
 }
 
 /* --- Animations ----------------------------------------------------------------------------- */

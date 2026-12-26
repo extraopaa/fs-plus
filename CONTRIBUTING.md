@@ -42,10 +42,12 @@ Elle n'a ni fond ni liseré propre et laisse passer la souris hors de ses contr�
 `#fsw-dock` reprend le fond, le bord et le rayon de la barre latérale native et réserve sa largeur
 par `padding-right` sur `main`. La zone de saisie de l'application n'est jamais modifiée.
 
-L'effet hiver est une scène décorative indépendante du mode Work (section « Effet hiver » dans
-`loader/src/work/app.js` et styles `fsw-winter*` dans `work.css`). Elle se pose sur le bord du champ
-de saisie d'une nouvelle conversation, laisse passer la souris et se coupe avec le flocon de la barre
-(`fsp-work:winter`). L'accueil d'origine n'est pas modifié.
+L'effet hiver est un petit jeu décoratif indépendant du mode Work (section « Effet hiver » dans
+`loader/src/work/app.js` et styles `fsw-winter*` dans `work.css`) : neige plein écran, congère
+arrondie sur le bord du champ de saisie d'une nouvelle conversation, bonshommes cliquables qui
+s'effondrent en boules de neige (et boule libre qui renverse ceux sur son passage). La congère est
+redessinée par le script quand des tas se forment. Le calque laisse passer la souris et se coupe avec
+le flocon de la barre (`fsp-work:winter`). L'accueil d'origine n'est pas modifié.
 
 Les modifications de l'IA sont enregistrées avant/après (`work-core/src/snap.rs`) pour pouvoir être
 annulées seulement si le fichier n'a pas changé depuis. Tests : `cargo test --manifest-path work-core/Cargo.toml`, `cargo test --manifest-path loader/Cargo.toml`,
