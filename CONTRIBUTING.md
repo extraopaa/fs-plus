@@ -7,6 +7,7 @@
 | `loader/` | `msimg32.dll`, chargé par l'application au démarrage. Transmet les appels au vrai composant Windows, se branche sur WebView2 et dessine le verre. |
 | `glass/` | Partie affichée dans la page, écrite en Rust puis convertie en JavaScript, car la page interdit le WebAssembly. |
 | `setup/` | Installateur. |
+| `mac/` | Version macOS : `fsplus.dylib`, chargé par `DYLD_INSERT_LIBRARIES` dans une copie re-signée de l'application, lanceur et application `FS Plus.app`. |
 | `tools/` | Conversion, contrôle de la conversion et signature. |
 
 ### Contrôle du PC
@@ -29,16 +30,35 @@ Il faut Rust (avec la cible `wasm32-unknown-unknown`), `wasm-bindgen-cli` 0.2.10
 
 L'installateur est créé dans `dist\`.
 
+## Compiler sur macOS
+
+Sur un Mac, avec Rust (cibles `wasm32-unknown-unknown`, `aarch64-apple-darwin`,
+`x86_64-apple-darwin`), `wasm-bindgen-cli` 0.2.100, Node.js et les outils Xcode :
+
+```sh
+chmod +x mac/build.sh
+mac/build.sh
+```
+
+`dist/fsplus.dylib` (addon universel signé ad-hoc) et `dist/mac/FS-Plus-macOS.dmg` sont créés.
+Le workflow `.github/workflows/mac.yml` fait de même sur GitHub (macos-14).
+
+FS Plus.app copie FranceStudent IA dans `~/Library/Application Support/FS Plus/App/`, y installe le
+lanceur (`francestudent-gpt`, le vrai binaire devient `francestudent-gpt.real`), re-signe la copie
+ad-hoc sans protection renforcée puis l'ouvre. L'addon est dans
+`~/Library/Application Support/FS Plus/fsplus.dylib`, le journal dans `fs-plus.log` au même endroit.
+
 ## Publier une version
 
-1. Augmenter la version dans `loader/Cargo.toml` et `setup/Cargo.toml`. Pour une alpha :
-   `0.3.0-alpha.2`, puis `0.3.0-alpha.3`. La version finale est `0.3.0`.
-2. Lancer `.\release.ps1`, qui signe la version, écrit l'annonce `updates/fs-plus.txt` et met à
-   jour le bouton de téléchargement du README.
+1. Augmenter la version dans `loader/Cargo.toml`, `setup/Cargo.toml` et `mac/Cargo.toml`. Pour une
+   alpha : `0.3.0-alpha.2`, puis `0.3.0-alpha.3`. La version finale est `0.3.0`.
+2. Placer `fsplus.dylib` (et la version macOS) dans `dist\`, puis lancer `.\release.ps1` : il signe
+   la version Windows (`updates/fs-plus.txt`), la version macOS (`updates/fs-plus-mac.txt`) si
+   `dist\fsplus.dylib` est présent, et met à jour le bouton de téléchargement du README.
 3. Créer la version GitHub, avec le tag `v` suivi du numéro et la case *pre-release* pour une
-   alpha. Y joindre `FS-Plus-Setup.exe` et `msimg32.dll`, qui sont dans `dist\`.
-4. En dernier, envoyer `updates/fs-plus.txt` et `README.md` sur `main` : l'addon propose alors la
-   version à tout le monde.
+   alpha. Y joindre `FS-Plus-Setup.exe`, `msimg32.dll`, `fsplus.dylib` et `FS-Plus-macOS.dmg`.
+4. En dernier, envoyer `updates/` et `README.md` sur `main` : l'addon propose alors la version à
+   tout le monde.
 
 L'addon lit l'annonce à l'adresse de `loader/update-url.txt`, puis télécharge le fichier joint à la
 version GitHub. Pour un dérivé, y mettre son propre dépôt. Sans GitHub, placer `msimg32.dll` à côté
@@ -47,7 +67,9 @@ de l'annonce et indiquer la page des changements avec `.\release.ps1 -Page https
 ## Signature des mises à jour
 
 Chaque version est signée (Ed25519). L'addon refuse un fichier non signé, modifié ou plus ancien.
-`Get-FileHash msimg32.dll` doit donner l'empreinte affichée par l'addon.
+`Get-FileHash msimg32.dll` (ou `shasum -a 256 fsplus.dylib` sur Mac) doit donner l'empreinte
+affichée par l'addon. Windows signe le domaine `fs-plus` (`sign file`), macOS le domaine
+`fs-plus-mac` (`sign mac`).
 
 La clé privée est dans `%USERPROFILE%\.fs-plus\release.key`, hors du dépôt : elle ne doit jamais être
 publiée. Perdue, elle oblige chacun à réinstaller l'addon à la main.

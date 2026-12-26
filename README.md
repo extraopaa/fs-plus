@@ -4,12 +4,14 @@
 
 <p align="center">
   <b><a href="../../releases/download/v0.3.0-alpha.5/FS-Plus-Setup.exe">⬇️ Télécharger l'alpha pour Windows</a></b>
+  &nbsp;·&nbsp; <b><a href="../../releases/download/v0.3.0-alpha.5/FS-Plus-macOS.dmg">🍎 Télécharger l'alpha pour macOS</a></b>
   &nbsp;·&nbsp; <a href="../../releases">Nouveautés</a>
   &nbsp;·&nbsp; <a href="../../issues/new/choose">Signaler un problème</a>
 </p>
 
-**FS Plus** ajoute des fonctions à l'application Windows **FranceStudent IA** déjà installée sur ton
-PC. Il ne modifie pas le fichier de l'application, ne contient pas son code et se retire quand tu veux.
+**FS Plus** ajoute des fonctions à l'application **FranceStudent IA** déjà installée sur ton PC
+(Windows, et macOS en alpha). Il ne modifie pas le fichier de l'application, ne contient pas son
+code et se retire quand tu veux.
 
 > [!WARNING]
 > **Version alpha.** Des bugs sont possibles et tout peut encore changer. Projet indépendant, testé
@@ -19,11 +21,11 @@ PC. Il ne modifie pas le fichier de l'application, ne contient pas son code et s
 
 | | |
 |---|---|
-| 🫧 **Liquid Glass** | L'interface devient du verre et déforme en direct ce qui se trouve derrière. Six styles (Regular, Frosted, Dome, Clair, Océan, Discret), 11 réglages et une apparence automatique (suivre Windows ou la nuit). |
-| 🖱️ **Contrôle du PC** | Demande à l'IA d'agir sur ton PC : elle voit l'écran, bouge la souris et tape au clavier. Elle peut cliquer par nom, attendre un élément, lire le texte d'une fenêtre ou ne voir qu'une seule fenêtre. Un bandeau avec **Arrêter** suit le travail, et une option demande ton accord avant chaque clic. Désactivé par défaut. |
+| 🫧 **Liquid Glass** | L'interface devient du verre et déforme en direct ce qui se trouve derrière. Six styles (Regular, Frosted, Dome, Clair, Océan, Discret), 11 réglages et une apparence automatique (suivre Windows ou la nuit). Sur Mac, le reflet vient d'une photo du fond d'écran. |
+| 🖱️ **Contrôle du PC** (Windows) | Demande à l'IA d'agir sur ton PC : elle voit l'écran, bouge la souris et tape au clavier. Elle peut cliquer par nom, attendre un élément, lire le texte d'une fenêtre ou ne voir qu'une seule fenêtre. Un bandeau avec **Arrêter** suit le travail, et une option demande ton accord avant chaque clic. Désactivé par défaut. |
 | 🔗 **Styles à partager** | Ton réglage et ton thème tiennent dans un code : envoie-le, l'autre le colle. |
 | 📌 **Premier plan** | Une épingle garde l'application au-dessus des autres fenêtres. |
-| ⌨️ **Raccourci global** | `Ctrl+Alt+F` montre ou cache l'application depuis n'importe où (à activer dans les réglages). |
+| ⌨️ **Raccourci global** | `Ctrl+Alt+F` (`Ctrl+Option+F` sur Mac) montre ou cache l'application depuis n'importe où (à activer dans les réglages). |
 | 🔔 **Mises à jour au choix** | FS Plus te prévient, tu décides. Rien n'est téléchargé sans ton accord. Les nouveautés s'affichent dans l'app, et tu peux ne recevoir que les versions finales. |
 
 ## Installer
@@ -35,6 +37,18 @@ PC. Il ne modifie pas le fichier de l'application, ne contient pas son code et s
 Les réglages sont dans **Paramètres > Apparence**.
 
 **Désinstaller ou réinstaller :** relance `FS-Plus-Setup.exe`.
+
+### Sur macOS (alpha)
+
+1. Installe d'abord **FranceStudent IA**, puis ferme-la.
+2. Télécharge [**FS-Plus-macOS.dmg**](../../releases/download/v0.3.0-alpha.5/FS-Plus-macOS.dmg), ouvre-le et glisse **FS Plus** dans Applications.
+3. Au premier lancement, fais un clic droit sur **FS Plus** puis **Ouvrir** (l'application n'est pas notariée). Si macOS refuse : **Réglages Système > Confidentialité et sécurité > Ouvrir quand même**.
+4. Ouvre ensuite **FS Plus** : il lance une copie de FranceStudent IA avec l'addon, sans modifier l'application installée.
+
+Sur Mac, FS Plus ajoute Liquid Glass (avec une photo du fond d'écran), le premier plan, le suivi des
+générations, le raccourci `Ctrl+Option+F` et les mises à jour au choix. **Contrôle du PC** et le verre
+en direct ne sont pas encore disponibles. Pour désinstaller : supprime **FS Plus** et le dossier
+`~/Library/Application Support/FS Plus`.
 
 ## Laisser l'IA contrôler le PC
 

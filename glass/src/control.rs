@@ -259,6 +259,11 @@ fn title(scroll: &Element, ours: bool, label: &str) -> Result<(), JsValue> {
 /// Ajoute l'onglet dans la navigation des réglages et, s'il est choisi, sa page à la place
 /// du contenu de la section affichée. Appelé à chaque balayage de la page.
 pub fn mount(doc: &Document) -> Result<(), JsValue> {
+    // Le contrôle du PC n'existe pas encore sur macOS : pas d'onglet.
+    if settings::mac() {
+        ACTIVE.set(false);
+        return Ok(());
+    }
     let Some(scroll) = doc.query_selector("[role=dialog] [data-settings-scroll]")? else {
         ACTIVE.set(false);
         return Ok(());

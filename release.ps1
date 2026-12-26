@@ -19,7 +19,12 @@ Copy-Item loader\target\release\msimg32.dll dist\msimg32.dll
 New-Item -ItemType Directory -Force updates | Out-Null
 & $sign file $version dist\msimg32.dll updates\fs-plus.txt $Page
 if ($LASTEXITCODE) { exit 1 }
+# Version macOS, si l'addon a ete compile (mac/build.sh ou la CI).
+if (Test-Path dist\fsplus.dylib) {
+  & $sign mac $version dist\fsplus.dylib updates\fs-plus-mac.txt $Page
+  if ($LASTEXITCODE) { exit 1 }
+}
 # Le bouton de telechargement du README mene a cette version.
 $readme = "$PSScriptRoot\README.md"
 [IO.File]::WriteAllText($readme, ([IO.File]::ReadAllText($readme) -replace 'releases/download/v[^/]+/', "releases/download/v$version/"))
-"version $version prete : dist\FS-Plus-Setup.exe et dist\msimg32.dll a joindre, puis updates\ et README.md a envoyer"
+"version $version prete : dist\FS-Plus-Setup.exe, dist\msimg32.dll et les fichiers macOS a joindre, puis updates\ et README.md a envoyer"
