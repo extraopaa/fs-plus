@@ -44,8 +44,10 @@ par `padding-right` sur `main`. La zone de saisie de l'application n'est jamais 
 
 L'effet hiver est un petit jeu décoratif indépendant du mode Work (section « Effet hiver » dans
 `loader/src/work/app.js` et styles `fsw-winter*` dans `work.css`) : neige plein écran dessinée dans
-un `<canvas>` fixe, congère SVG arrondie posée sur le bord du champ de saisie d'une nouvelle
-conversation, quatre bonshommes et une boule libre. Un clic sur un bonhomme le fait s'effondrer en
+un `<canvas>` fixe (flocons fins bloqués par un clip `evenodd` hors du champ de saisie, de la barre
+latérale et de la bande d'en-tête, pour qu'ils tombent proprement derrière l'interface), congère SVG
+arrondie posée au ras (`pr.top + 2`) du bord du champ de saisie d'une nouvelle conversation, quatre
+bonshommes et une boule libre. Un clic sur un bonhomme le fait s'effondrer en
 morceaux et laisse un monticule sur la congère (celui à l'écharpe rouge garde des bouts de laine).
 La boule libre s'attrape à la souris : on la lève, on la déplace, on la lâche (elle retombe et
 s'écrase en monticule) ou on la fait rouler sur la congère, où elle creuse un sillon, ramollit les
@@ -99,6 +101,12 @@ FS Plus.app copie FranceStudent IA dans `~/Library/Application Support/FS Plus/A
 lanceur (`francestudent-gpt`, le vrai binaire devient `francestudent-gpt.real`), re-signe la copie
 ad-hoc sans protection renforcée puis l'ouvre. L'addon est dans
 `~/Library/Application Support/FS Plus/fsplus.dylib`, le journal dans `fs-plus.log` au même endroit.
+
+Sur Windows, `loader/src/live.rs` capture les fenêtres derrière celle de l'application (WGC) et
+détecte un fond d'écran animé sous le bureau (fenêtres `WPE*`/`EVRFullscreenVideo` de Wallpaper
+Engine, WorkerW/Progman de Lively) : capture WGC, sinon repli `PrintWindow(PW_RENDERFULLCONTENT)`
+sur un fil de travail. Le fond animé est dessiné par-dessus les fonds statiques (`walls`) ; sans fond
+animé détecté, le comportement reste le fond statique. Journal : `glass: fond animé : ...`.
 
 Sur macOS :
 

@@ -1700,7 +1700,8 @@ html[data-lg-on] #fsw-menu {
 .fsw-winter-snow {
   position: fixed !important;
   inset: 0;
-  z-index: 2;
+  /* Sous la scène (stage z-index 1) : les flocons ne traversent ni la congère ni les bonshommes. */
+  z-index: 0;
   display: block;
   pointer-events: none;
 }

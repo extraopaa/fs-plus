@@ -1598,31 +1598,43 @@
   /// juste sous le message d'accueil, comme dans ChatGPT. Aucune fonction n'est retiree :
   /// seule la position verticale du bloc d'origine change (translateY).
   function applyHome() {
-    applyWinter();
     const root = document.documentElement;
     const home = isHome();
     if (home) root.setAttribute('data-fsp-home', '');
     else root.removeAttribute('data-fsp-home');
     const wrap = document.querySelector('.app-composer-bar');
-    if (!wrap) return;
+    if (!wrap) {
+      applyWinter();
+      return;
+    }
     if (!home) {
       if (wrap.style.transform) wrap.style.transform = '';
+      applyWinter();
       return;
     }
     const scroller = wrap.parentElement;
-    if (!scroller) return;
+    if (!scroller) {
+      applyWinter();
+      return;
+    }
     // Le bloc d'accueil est le plus haut conteneur « max-w-4xl » de la zone (pas la barre).
     const greet = [...scroller.querySelectorAll('.max-w-4xl')]
       .filter((el) => el !== wrap && !el.contains(wrap) && !wrap.contains(el))
       .map((el) => ({ el, box: el.getBoundingClientRect() }))
       .filter((x) => x.box.height > 80 && x.box.width > 200)
       .sort((a, b) => b.box.bottom - a.box.bottom)[0];
-    if (!greet) return;
+    if (!greet) {
+      applyWinter();
+      return;
+    }
     const base = scroller.getBoundingClientRect().bottom - wrap.offsetHeight;
     const target = greet.box.bottom + 24;
     const delta = Math.round(target - base);
     const next = delta < -4 ? `translateY(${delta}px)` : '';
     if (wrap.style.transform !== next) wrap.style.transform = next;
+    winterWatch(wrap);
+    // La scène suit le panneau une fois la transformation posée (et pendant sa transition).
+    applyWinter();
   }
 
   function refresh() {
@@ -1993,6 +2005,8 @@
 
   let winter = null;
   let winterMotionBound = false;
+  let winterWatchWrap = null;
+  let winterResizeObserver = null;
 
   const WINTER_W = 864;
   const WINTER_H = 240;
@@ -2283,6 +2297,8 @@
       reduce: false,
       resetTimer: 0,
       dirty: true,
+      panel: null,
+      masks: [],
     };
 
     // --- Attraper, lever, lâcher la boule libre ---------------------------------------------
@@ -2627,11 +2643,78 @@
     });
   }
 
+  // Rectangles (coordonnées CSS de la fenêtre) où la neige ne tombe pas : le panneau de saisie,
+  // la barre latérale et l'en-tête natif. Le canvas est sous la scène, donc la congère et les
+  // bonshommes restent nets eux aussi.
+  function winterMeasureMasks() {
+    if (!winter) return;
+    const masks = [];
+    if (winter.panel) {
+      masks.push({
+        left: winter.panel.left - 3,
+        top: winter.panel.top - 3,
+        right: winter.panel.right + 3,
+        bottom: winter.panel.bottom + 3,
+      });
+    }
+    let side = document.querySelector('[data-sidebar="sidebar"]');
+    if (!side) {
+      side = [...document.querySelectorAll('aside')].find((el) => {
+        const r = el.getBoundingClientRect();
+        return r.left < 80 && r.height > 200;
+      }) || null;
+    }
+    if (side) {
+      const r = side.getBoundingClientRect();
+      if (r.width > 2 && r.height > 2) {
+        masks.push({ left: r.left - 2, top: r.top - 2, right: r.right + 2, bottom: r.bottom + 2 });
+      }
+    }
+    const main = document.querySelector('main');
+    if (main) {
+      const r = main.getBoundingClientRect();
+      // En-tête natif (40 px en haut de main) et, sans barre latérale mesurable, sa bande gauche.
+      masks.push({ left: r.left - 2, top: 0, right: window.innerWidth, bottom: Math.max(0, r.top + 40) });
+      if (!side) masks.push({ left: 0, top: 0, right: Math.max(0, r.left), bottom: window.innerHeight });
+    }
+    winter.masks = masks;
+  }
+
+  // Le panneau de saisie bouge (transition, verre, panneau Work) : on replace la scène hiver.
+  function winterWatch(wrap) {
+    if (!wrap || winterWatchWrap === wrap) return;
+    winterWatchWrap = wrap;
+    wrap.addEventListener('transitionend', (e) => {
+      if (winter && e.target === wrap && (e.propertyName === 'transform' || e.propertyName === 'translate')) {
+        applyWinter();
+      }
+    });
+    if (window.ResizeObserver) {
+      if (winterResizeObserver) winterResizeObserver.disconnect();
+      winterResizeObserver = new ResizeObserver(() => {
+        if (winter) applyWinter();
+      });
+      winterResizeObserver.observe(wrap);
+    }
+  }
+
   function winterDraw(dt) {
     if (!winter || !winter.ctx) return;
     const { ctx, w, h } = winter;
     ctx.clearRect(0, 0, w, h);
     if (!winter.reduce) {
+      // Flocons fins, sans halo marqué, et masqués sur l'interface (saisie, barre latérale, en-tête).
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, w, h);
+      for (const m of winter.masks) {
+        const x = Math.max(0, m.left);
+        const y = Math.max(0, m.top);
+        const rw = Math.min(w, m.right) - x;
+        const rh = Math.min(h, m.bottom) - y;
+        if (rw > 0 && rh > 0) ctx.rect(x, y, rw, rh);
+      }
+      ctx.clip('evenodd');
       ctx.fillStyle = '#ffffff';
       for (const f of winter.flakes) {
         f.y += f.vy * dt;
@@ -2648,13 +2731,15 @@
         ctx.beginPath();
         ctx.arc(x, f.y, f.r, 0, Math.PI * 2);
         ctx.fill();
-        if (f.r > 2.6) {
-          ctx.globalAlpha = f.alpha * 0.22;
+        if (f.r > 1.9) {
+          ctx.globalAlpha = f.alpha * 0.08;
           ctx.beginPath();
-          ctx.arc(x, f.y, f.r * 2.2, 0, Math.PI * 2);
+          ctx.arc(x, f.y, f.r * 1.75, 0, Math.PI * 2);
           ctx.fill();
         }
       }
+      ctx.restore();
+      ctx.globalAlpha = 1;
     }
     for (let i = winter.bursts.length - 1; i >= 0; i--) {
       const p = winter.bursts[i];
@@ -2797,6 +2882,8 @@
     const wr = wrap.getBoundingClientRect();
     let pr = null;
     let area = 0;
+    let owner = null;
+    const input = wrap.querySelector('textarea, input, [contenteditable="true"]');
     for (const child of wrap.children) {
       const r = child.getBoundingClientRect();
       if (r.width < wr.width * 0.5 || r.height < 36) continue;
@@ -2805,16 +2892,44 @@
         area = a;
         pr = r;
       }
+      if (input && child.contains(input)) owner = r;
     }
-    if (!pr) pr = { left: wr.left + 16, top: wr.top, width: Math.max(1, wr.width - 32) };
+    // Si le plus grand enfant ne contient pas le champ (plaque de verre), prends son panneau.
+    if (input && owner && pr) {
+      const fr = input.getBoundingClientRect();
+      if (fr.left < pr.left - 4 || fr.right > pr.right + 4 || fr.top < pr.top - 4 || fr.bottom > pr.bottom + 4) {
+        pr = owner;
+      }
+    } else if (input && owner && !pr) {
+      pr = owner;
+    }
+    if (!pr) {
+      pr = {
+        left: wr.left + 16,
+        top: wr.top,
+        right: wr.right - 16,
+        bottom: wr.bottom,
+        width: Math.max(1, wr.width - 32),
+        height: wr.height,
+      };
+    }
     if (pr.width < 40 || pr.top < 20) {
       off();
       return;
     }
     const scale = Math.min(1, pr.width / WINTER_W);
     winter.anchorX = pr.left + pr.width / 2;
-    winter.anchorY = pr.top + 10;
+    // Congère posée presque à fleur du bord supérieur du panneau (2 px pour la jointure).
+    winter.anchorY = pr.top + 2;
     winter.scale = scale;
+    winter.panel = {
+      left: pr.left,
+      top: pr.top,
+      right: pr.left + pr.width,
+      bottom: pr.top + (pr.height ?? (pr.bottom - pr.top)),
+    };
+    winterWatch(wrap);
+    winterMeasureMasks();
     winter.stage.style.left = `${Math.round(winter.anchorX)}px`;
     winter.stage.style.top = `${Math.round(winter.anchorY)}px`;
     winter.inner.style.transform = `scale(${scale.toFixed(3)})`;
@@ -2844,18 +2959,18 @@
       const ctx = canvas.getContext('2d');
       winter.ctx = ctx;
       if (ctx) ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      // Flocons épars, plus gros et plus doux que dans l'application d'origine.
-      const count = winter.reduce ? 0 : clamp(Math.round((width * height) / 19000), 48, 90);
+      // Flocons fin et discrets, sans gros halos : une neige propre dans la zone de conversation.
+      const count = winter.reduce ? 0 : clamp(Math.round((width * height) / 17000), 60, 100);
       winter.flakes = Array.from({ length: count }, () => ({
         x: Math.random() * width,
         y: Math.random() * height,
-        r: 1.7 + Math.random() * 2.5,
-        vy: 9 + Math.random() * 24,
-        vx: -7 + Math.random() * 14,
-        sway: 8 + Math.random() * 22,
+        r: 0.9 + Math.random() * 1.4,
+        vy: 8 + Math.random() * 14,
+        vx: -4 + Math.random() * 8,
+        sway: 5 + Math.random() * 12,
         phase: Math.random() * Math.PI * 2,
-        spin: 0.35 + Math.random() * 1,
-        alpha: 0.3 + Math.random() * 0.5,
+        spin: 0.3 + Math.random() * 0.8,
+        alpha: 0.35 + Math.random() * 0.5,
       }));
     }
     winterStart();
