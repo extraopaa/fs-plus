@@ -1,6 +1,8 @@
 //! Boutons de fenêtre Windows et zone de déplacement.
 
 use crate::desktop;
+use std::cell::Cell;
+use std::rc::Rc;
 use wasm_bindgen::{prelude::*, JsCast};
 use web_sys::{Document, Element, Event, EventTarget, MouseEvent};
 
@@ -95,12 +97,26 @@ pub fn start(doc: &Document) -> Result<(), JsValue> {
         desktop::action(if e.detail() == 2 { "zoom" } else { "drag" });
     })?;
 
+    // Taille de la page : repli tant que le composant natif n'a pas donné l'état réel.
     let root = html.clone();
-    let update = move || {
-        let _ = root.toggle_attribute_with_force("data-maximized", is_maximized());
+    let known = Rc::new(Cell::new(false));
+    let update = {
+        let root = root.clone();
+        let known = known.clone();
+        move || {
+            if !known.get() {
+                let _ = root.toggle_attribute_with_force("data-maximized", is_maximized());
+            }
+        }
     };
     update();
     listen(&window, "resize", move |_: Event| update())?;
+    // État réel de la fenêtre agrandie (Windows) : une fenêtre normale peut couvrir toute la
+    // zone de travail et la taille seule la confondrait avec une fenêtre agrandie.
+    desktop::on_maximized(move |on| {
+        known.set(true);
+        let _ = root.toggle_attribute_with_force("data-maximized", on);
+    });
 
     // Boutons estompés quand la fenêtre n'est pas active.
     for (event, active) in [("focus", true), ("blur", false)] {

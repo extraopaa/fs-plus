@@ -1,7 +1,7 @@
 //! Fenêtre de l'application : barre de titre retirée, verre, et messages de la page.
 
 use std::cell::RefCell;
-use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU8, Ordering::Relaxed};
 use std::sync::OnceLock;
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
 use webview2_com::{take_pwstr, WebMessageReceivedEventHandler};
@@ -22,6 +22,8 @@ const ORIGINS: [&str; 2] = ["http://tauri.localhost/", "https://tauri.localhost/
 const NO_BORDER: u32 = 0xFFFF_FFFE;
 
 static WINDOW: AtomicIsize = AtomicIsize::new(0);
+/// Dernier état « fenêtre agrandie » envoyé à la page (0 : inconnu, 1 : non, 2 : oui).
+static MAXIMIZED: AtomicU8 = AtomicU8::new(0);
 /// Fenêtre parente d'origine, transmise par l'application (navigateur du mode Work).
 static PARENT: AtomicIsize = AtomicIsize::new(0);
 
@@ -152,6 +154,7 @@ pub unsafe fn attach(controller: &ICoreWebView2Controller, parent: HWND) -> Resu
 
     let handle = window.0 as isize;
     WINDOW.store(handle, Relaxed);
+    MAXIMIZED.store(0, Relaxed);
     PARENT.store(parent.0 as isize, Relaxed);
     let mut token = 0;
     view.add_WebMessageReceived(
@@ -195,11 +198,22 @@ fn send(name: &str, value: &str) {
     });
 }
 
+/// État réel de la fenêtre agrandie (`IsZoomed`), envoyé quand il change : la taille de la page
+/// ne suffit pas, une fenêtre normale peut couvrir toute la zone de travail.
+unsafe fn maximized_push(window: HWND) {
+    let state = if IsZoomed(window).as_bool() { 2 } else { 1 };
+    if MAXIMIZED.swap(state, Relaxed) != state {
+        send("maximized", if state == 2 { "1" } else { "0" });
+    }
+}
+
 unsafe fn receive(window: HWND, name: &str, value: &str) {
     match name {
         "ready" => {
             crate::guard::ready();
             crate::control::begin();
+            MAXIMIZED.store(0, Relaxed);
+            maximized_push(window);
             crate::log::line("page prête");
         }
         "action" => action(window, value),
@@ -318,6 +332,7 @@ unsafe extern "system" fn proc(
         WM_NCACTIVATE => DefSubclassProc(hwnd, message, WPARAM(1), lparam),
         WM_WINDOWPOSCHANGED => {
             crate::live::wake();
+            maximized_push(hwnd);
             DefSubclassProc(hwnd, message, wparam, lparam)
         }
         // Ctrl+Alt+F : montrer ou cacher l'application.

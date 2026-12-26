@@ -94,6 +94,11 @@ pub fn control(command: &str) {
     let _ = post("control", command);
 }
 
+/// Fenêtre agrandie : `1` ou `0` (envoyé par le composant Windows, état réel `IsZoomed`).
+pub fn on_maximized(handler: impl Fn(bool) + 'static) {
+    on("maximized", move |v| handler(v == "1"));
+}
+
 /// Raccourci global : `1` quand il est actif, `0` sinon.
 pub fn on_hotkey(handler: impl Fn(&str) + 'static) {
     on("hotkey", handler);

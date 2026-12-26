@@ -11,6 +11,17 @@
 | `mac/` | Version macOS : `fsplus.dylib`, chargé par `DYLD_INSERT_LIBRARIES` dans une copie re-signée de l'application, lanceur et application `FS Plus.app`. |
 | `tools/` | Conversion, contrôle de la conversion et signature. |
 
+### Boutons de fenêtre
+
+`glass/src/chrome.rs` ajoute les boutons épingle, réduire, agrandir/restaurer et fermer
+(`#lg-controls`) et la bande de déplacement en haut (`#lg-top`). Windows envoie l'état réel de la
+fenêtre agrandie (`IsZoomed`) par le message `fsplus:maximized:1|0` (`loader/src/window.rs`, quand la
+page est prête et à chaque changement de taille). La taille seule ne suffit pas : une fenêtre
+normale qui occupe toute la zone de travail serait prise pour une fenêtre agrandie (icône
+« restaurer » au lieu d'« agrandir », boutons collés au coin arrondi). L'attribut
+`html[data-maximized]` règle leur place (`top` et `right` à 0, coins carrés pour le bouton fermer)
+et l'icône. Sur macOS, sans ce message, la taille de la page sert de repli.
+
 ### Contrôle du PC
 
 L'IA lance `fsplus …` avec `run_command`, un outil de l'application. `loader/src/pc.js` reconnaît cette
