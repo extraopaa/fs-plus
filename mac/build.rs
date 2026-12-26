@@ -1,22 +1,57 @@
-//! Assemble le script de la page : le module du verre, son chargeur et les ajouts macOS.
+//! Assemble le script de la page : contrôle du PC, suivi, mode Work, verre et ajouts macOS.
 
 use std::{env, fs, path::Path};
+
+/// Échappe un texte pour une chaîne JavaScript entre guillemets.
+fn escape(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 16);
+    for c in text.chars() {
+        match c {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            '\u{2028}' => out.push_str("\\u2028"),
+            '\u{2029}' => out.push_str("\\u2029"),
+            c => out.push(c),
+        }
+    }
+    out
+}
 
 fn main() {
     let pkg = Path::new("../glass/pkg");
     let (glue, module) = (pkg.join("glass.js"), pkg.join("glass_module.js"));
     println!("cargo:rerun-if-changed={}", glue.display());
     println!("cargo:rerun-if-changed={}", module.display());
-    println!("cargo:rerun-if-changed=../loader/src/page.js");
-    println!("cargo:rerun-if-changed=../loader/src/pc.js");
-    println!("cargo:rerun-if-changed=../loader/src/follow.js");
+    for file in ["page.js", "pc.js", "follow.js"] {
+        println!("cargo:rerun-if-changed=../loader/src/{file}");
+    }
+    let work_dir = Path::new("../loader/src/work");
+    for file in ["work.css", "logic.js", "ui.js", "app.js"] {
+        println!("cargo:rerun-if-changed={}", work_dir.join(file).display());
+    }
     println!("cargo:rerun-if-changed=src/shim.js");
     let read = |path: &Path| {
         fs::read_to_string(path).expect("construire d'abord le verre (glass/pkg), voir mac/build.sh")
     };
+    let mut work = String::new();
+    if work_dir.is_dir() {
+        let css = fs::read_to_string(work_dir.join("work.css")).unwrap_or_default();
+        work.push_str(&format!("window.__fspWorkCss = \"{}\";\n", escape(&css)));
+        for part in ["logic.js", "ui.js", "app.js"] {
+            if let Ok(source) = fs::read_to_string(work_dir.join(part)) {
+                work.push_str(&source);
+                work.push('\n');
+            }
+        }
+    }
     let page = read(Path::new("../loader/src/page.js"))
         .replace("/*PC*/", &read(Path::new("../loader/src/pc.js")))
         .replace("/*FOLLOW*/", &read(Path::new("../loader/src/follow.js")))
+        .replace("/*WORK*/", &work)
         .replace("/*MODULE*/", &read(&module))
         .replace("/*GLUE*/", &read(&glue));
     fs::write(

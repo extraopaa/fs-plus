@@ -23,6 +23,7 @@ retire quand tu veux.
 |---|---|
 | 🫧 **Liquid Glass** | L'interface devient du verre et déforme en direct ce qui se trouve derrière. Six styles (Regular, Frosted, Dome, Clair, Océan, Discret), 11 réglages et une apparence automatique (suivre Windows ou la nuit). Sur Mac, le verre en direct réfracte aussi ce qui se trouve derrière la fenêtre ; sans l'autorisation d'enregistrement de l'écran, il utilise une photo du fond d'écran. |
 | 🖱️ **Contrôle du PC** | Demande à l'IA d'agir sur ton PC : elle voit l'écran, bouge la souris et tape au clavier. Elle peut cliquer par nom, attendre un élément, lire le texte d'une fenêtre ou ne voir qu'une seule fenêtre. Un bandeau avec **Arrêter** suit le travail, et une option demande ton accord avant chaque clic. Désactivé par défaut. Sur Mac, autorise FS Plus dans **Réglages Système > Confidentialité et sécurité** (Accessibilité et Enregistrement de l'écran). |
+| 🛠️ **Mode Work** | Un espace de travail intégré à l'application : agents (Plan, Build, Équipe, Codeur, Reviewer, Testeur), fichiers modifiés, fichiers du projet, actions de l'IA avec annulation, terminal et sessions. La barre supérieure et le panneau de droite prennent leur place sans rien recouvrir. Détails ci-dessous. |
 | 🔗 **Styles à partager** | Ton réglage et ton thème tiennent dans un code : envoie-le, l'autre le colle. |
 | 📌 **Premier plan** | Une épingle garde l'application au-dessus des autres fenêtres. |
 | ⌨️ **Raccourci global** | `Ctrl+Alt+F` (`Ctrl+Option+F` sur Mac) montre ou cache l'application depuis n'importe où (à activer dans les réglages). |
@@ -45,8 +46,9 @@ Les réglages sont dans **Paramètres > Apparence**.
 3. Au premier lancement, fais un clic droit sur **FS Plus** puis **Ouvrir** (l'application n'est pas notariée). Si macOS refuse : **Réglages Système > Confidentialité et sécurité > Ouvrir quand même**.
 4. Ouvre ensuite **FS Plus** : il lance une copie de FranceStudent IA avec l'addon, sans modifier l'application installée.
 
-Sur Mac, FS Plus ajoute Liquid Glass (avec le verre en direct), le contrôle du PC, le premier plan, le
-suivi des générations, le raccourci `Ctrl+Option+F` et les mises à jour au choix.
+Sur Mac, FS Plus ajoute Liquid Glass (avec le verre en direct), le contrôle du PC, le mode Work (sans
+l'onglet Browse), le premier plan, le suivi des générations, le raccourci `Ctrl+Option+F` et les mises à
+jour au choix.
 
 Pour le verre en direct et le contrôle du PC, macOS demande des autorisations, à accorder une fois
 dans **Réglages Système > Confidentialité et sécurité** : **Enregistrement de l'écran** (captures,
@@ -74,6 +76,35 @@ Dans **Paramètres > Contrôle du PC**, l'option « Demander avant chaque clic e
   tes fichiers France Student, avec un effacement prévu après un jour.
 - Chaque commande compte comme un message dans ta limite du jour, et une réponse en contient 25 au plus.
 - FS Plus refuse d'écrire ou de cliquer dans les terminaux, la fenêtre Exécuter et l'éditeur du registre.
+
+## Le mode Work
+
+Le sélecteur **Chat | Work** en haut de l'application ouvre un espace de travail intégré. La barre
+supérieure et le panneau de droite réservent leur place : ils ne recouvrent ni le texte ni les boutons
+de l'application.
+
+- **Agents** : **Plan** lit seulement, **Build** peut tout faire, **Équipe** lance un orchestrateur qui
+distribue le travail (`fswork role codeur`, `testeur` ou `reviewer`), **Codeur** modifie les fichiers,
+**Reviewer** lit, **Testeur** lance les commandes. L'IA reste dans le dossier de travail choisi dans
+**Paramètres > Ordinateur**.
+- **Changes** : les fichiers modifiés du projet (avec Git : ajouts et retraits, diff coloré ; sinon
+  les modifications faites par l'IA).
+- **Files** : l'arborescence du projet, un filtre, l'aperçu d'un fichier avec ses numéros de ligne,
+  le bouton **Afficher dans l'explorateur** et **Copier le chemin**.
+- **Actions** : chaque outil utilisé par l'IA, avec son résultat et le bouton **Annuler** pour remettre
+  le fichier dans son état d'avant. L'annulation est refusée si le fichier a changé depuis.
+- **Terminal** : un lanceur de commandes dans le dossier du projet, avec **Stop**, le code de sortie et
+  la durée. L'IA n'écrit jamais dans ce terminal.
+- **Browse** (Windows seulement) : un navigateur intégré que l'IA peut lire, cliquer et remplir.
+- **Sessions** : des onglets pour passer d'une conversation Work à l'autre sans les fermer.
+
+**Stop** refuse les actions suivantes de l'IA jusqu'à ton prochain message. Tape `/` dans la zone de
+saisie pour voir les commandes, `@` pour citer un fichier, `Alt+W` pour passer de Chat à Work.
+
+Limites de l'alpha : sur Mac, l'onglet **Browse** n'existe pas encore ; le **Terminal** lance des
+commandes, ce n'est pas un terminal interactif (pas de programme qui attend une saisie) ; le mode
+Work ne s'applique qu'aux nouveaux messages et qu'aux conversations où les outils de l'ordinateur
+sont activés.
 
 ## Questions fréquentes
 

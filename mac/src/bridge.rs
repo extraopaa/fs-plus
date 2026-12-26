@@ -235,6 +235,8 @@ fn receive(name: &str, value: &str) {
             _ => crate::control::send_state(),
         },
         "pc" => crate::control::run(value),
+        "work" => crate::work::run(value),
+        "browse" => crate::work::browse(value),
         "report" => crate::log::line(&value.chars().take(400).collect::<String>()),
         _ => {}
     }

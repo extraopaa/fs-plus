@@ -13,6 +13,7 @@ mod log;
 mod native;
 mod objc;
 mod update;
+mod work;
 
 /// Point d'entrée du composant, exécuté au chargement de la bibliothèque.
 #[used]

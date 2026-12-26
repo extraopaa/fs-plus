@@ -6,9 +6,12 @@ on:
     paths:
       - "mac/**"
       - "glass/**"
+      - "work-core/**"
       - "loader/src/page.js"
       - "loader/src/pc.js"
       - "loader/src/follow.js"
+      - "loader/src/work/**"
+      - "tools/work.test.mjs"
       - "tools/convert.mjs"
       - ".github/workflows/mac.yml"
 
@@ -44,7 +47,10 @@ jobs:
           mac/build.sh
 
       - name: Tests
-        run: cargo test --manifest-path mac/Cargo.toml
+        run: |
+          cargo test --manifest-path work-core/Cargo.toml
+          node --test tools/work.test.mjs
+          cargo test --manifest-path mac/Cargo.toml
 
       - name: Vérifier les fichiers
         run: |

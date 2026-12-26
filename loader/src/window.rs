@@ -22,6 +22,8 @@ const ORIGINS: [&str; 2] = ["http://tauri.localhost/", "https://tauri.localhost/
 const NO_BORDER: u32 = 0xFFFF_FFFE;
 
 static WINDOW: AtomicIsize = AtomicIsize::new(0);
+/// Fenêtre parente d'origine, transmise par l'application (navigateur du mode Work).
+static PARENT: AtomicIsize = AtomicIsize::new(0);
 
 /// Raccourci global Ctrl+Alt+F : montrer ou cacher l'application.
 const HOTKEY_ID: i32 = 1;
@@ -94,9 +96,19 @@ fn update_message() -> u32 {
     *ID.get_or_init(|| unsafe { RegisterWindowMessageW(w!("FsPlusUpdate")) })
 }
 
+fn work_message() -> u32 {
+    static ID: OnceLock<u32> = OnceLock::new();
+    *ID.get_or_init(|| unsafe { RegisterWindowMessageW(w!("FsPlusWork")) })
+}
+
 /// Fenêtre de l'application, vide avant son ouverture.
 pub fn handle() -> HWND {
     HWND(WINDOW.load(Relaxed) as *mut _)
+}
+
+/// Fenêtre parente transmise par l'application (pour le navigateur du mode Work).
+pub fn parent() -> HWND {
+    HWND(PARENT.load(Relaxed) as *mut _)
 }
 
 fn tell(message: u32) {
@@ -119,6 +131,11 @@ pub fn pc_answered() {
     tell(pc_message());
 }
 
+/// Réponse du mode Work ou du navigateur à envoyer à la page.
+pub fn work_changed() {
+    tell(work_message());
+}
+
 /// Appelé sur le fil de la fenêtre, avant que l'application n'ouvre sa page.
 pub unsafe fn attach(controller: &ICoreWebView2Controller, parent: HWND) -> Result<()> {
     let window = GetAncestor(parent, GA_ROOT);
@@ -135,6 +152,7 @@ pub unsafe fn attach(controller: &ICoreWebView2Controller, parent: HWND) -> Resu
 
     let handle = window.0 as isize;
     WINDOW.store(handle, Relaxed);
+    PARENT.store(parent.0 as isize, Relaxed);
     let mut token = 0;
     view.add_WebMessageReceived(
         &WebMessageReceivedEventHandler::create(Box::new(move |_, args| {
@@ -225,6 +243,8 @@ unsafe fn receive(window: HWND, name: &str, value: &str) {
             "noconfirm" => crate::control::set_confirm(false),
             _ => control_changed(),
         },
+        "work" => crate::work::run(value),
+        "browse" => crate::browse::handle(value),
         "report" => crate::log::line(&value.chars().take(400).collect::<String>()),
         _ => {}
     }
@@ -332,6 +352,12 @@ unsafe extern "system" fn proc(
         }
         _ if message == live_message() => {
             send("live", if wparam.0 != 0 { "1" } else { "0" });
+            LRESULT(0)
+        }
+        _ if message == work_message() => {
+            for answer in crate::work::answers() {
+                send("work", &answer);
+            }
             LRESULT(0)
         }
         _ => DefSubclassProc(hwnd, message, wparam, lparam),

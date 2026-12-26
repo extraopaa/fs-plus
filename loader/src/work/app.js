@@ -1,0 +1,1989 @@
+// Mode Work de FS Plus : espace de travail intégré (agents, changes, files, actions,
+// terminal, sessions). S'appuie sur la logique pure de logic.js, les briques de ui.js
+// et le composant natif (fsplus:work / fsplus:browse).
+(() => {
+  if (window.top !== window || window.__fspWork) return;
+  window.__fspWork = true;
+  const L = window.fsWorkLogic;
+  const U = window.fsWorkUi;
+  if (!L || !U) return;
+
+  const lang = (document.documentElement.getAttribute('lang') || navigator.language || '').toLowerCase();
+  const FR = !lang.startsWith('en');
+  const t = (fr, en) => (FR ? fr : en);
+  const IS_MAC = /mac/i.test(navigator.platform || '') || /mac/i.test(navigator.userAgent || '');
+  const CHAT_ID = /[0-9a-f]{8}-[0-9a-f-]{27}/;
+  const LIMIT = 100;
+  const MAX_FILES = 5000;
+
+  // --- Stockage local --------------------------------------------------------------------------
+
+  const store = {
+    get(key, fallback) {
+      try {
+        const raw = localStorage.getItem(`fsp-work:${key}`);
+        return raw === null ? fallback : JSON.parse(raw);
+      } catch {
+        return fallback;
+      }
+    },
+    set(key, value) {
+      try {
+        localStorage.setItem(`fsp-work:${key}`, JSON.stringify(value));
+      } catch {
+        // Stockage plein ou absent : Work continue sans garder.
+      }
+    },
+  };
+  const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
+
+  // --- État -------------------------------------------------------------------------------------
+
+  const state = {
+    mode: 'off',
+    last: 'build',
+    role: 'orchestrateur',
+    stopped: false,
+    toolsMissing: false,
+    steps: [],
+    project: null,
+    tabs: [],
+    home: '/',
+    dockOpen: store.get('ui', {}).dockOpen !== false,
+    dockTab: store.get('ui', {}).dockTab || 'changes',
+    dockWidth: clamp(Number(store.get('ui', {}).dockWidth) || 400, 340, 560),
+    filesCache: null,
+    filesAt: 0,
+    changes: [],
+    browse: { url: '', title: '', back: false, forward: false, loading: false },
+  };
+  const savedMode = store.get('mode', 'off');
+  if (savedMode === 'off' || Object.hasOwn(L.AGENTS, savedMode)) state.mode = savedMode;
+  const savedLast = store.get('last', 'build');
+  if (Object.hasOwn(L.AGENTS, savedLast)) state.last = savedLast;
+  if (!state.mode) state.mode = 'off';
+  const validTabs = ['changes', 'files', 'actions', 'terminal'].concat(IS_MAC ? [] : ['browse']);
+  if (!validTabs.includes(state.dockTab)) state.dockTab = 'changes';
+
+  (function loadSteps() {
+    const list = store.get('steps', []);
+    if (!Array.isArray(list)) return;
+    state.steps = list
+      .filter((s) => s && typeof s.name === 'string' && s.args && typeof s.args === 'object')
+      .slice(-LIMIT)
+      .map((s) => ({
+        ...s,
+        old: true,
+        output: String(s.output ?? ''),
+        state: s.state === 'running' ? 'failed' : s.state,
+      }));
+  })();
+  (function loadTabs() {
+    const list = store.get('tabs', []);
+    if (!Array.isArray(list)) return;
+    state.tabs = list.filter((x) => x && typeof x.path === 'string' && x.path.startsWith('/') && !x.path.startsWith('//'));
+  })();
+
+  function saveMode() {
+    store.set('mode', state.mode);
+    store.set('last', state.last);
+  }
+  function saveUi() {
+    store.set('ui', { dockOpen: state.dockOpen, dockTab: state.dockTab, dockWidth: state.dockWidth });
+  }
+  function saveTabs() {
+    store.set('tabs', state.tabs);
+  }
+  function saveSteps() {
+    const list = state.steps.slice(-LIMIT).map((s) => ({
+      id: s.id,
+      name: s.name,
+      args: Object.fromEntries(
+        Object.entries(s.args ?? {}).map(([k, v]) => [k, typeof v === 'string' ? L.clip(v, 4000) : v]),
+      ),
+      agent: s.agent,
+      state: s.state === 'running' ? 'failed' : s.state,
+      output: L.clip(s.output ?? '', 1500),
+      snap: s.snap ?? null,
+      existed: s.existed,
+      before: typeof s.before === 'string' ? L.clip(s.before, 4000) : undefined,
+      problem: s.problem ?? '',
+      startedAt: s.startedAt,
+      endedAt: s.endedAt,
+      old: Boolean(s.old),
+    }));
+    store.set('steps', list);
+  }
+
+  let yielded = false;
+  const report = (e) => {
+    if (yielded) return;
+    yielded = true;
+    try {
+      window.chrome?.webview?.postMessage?.(`fsplus:report:mode Work : ${e?.stack ?? e}`);
+    } catch {
+      // Rien à faire.
+    }
+  };
+
+  // --- Pont natif ------------------------------------------------------------------------------
+
+  let serial = 0;
+  const waiting = new Map();
+  const runs = new Map();
+
+  const hasBridge = () =>
+    Boolean(window.chrome && window.chrome.webview && typeof window.chrome.webview.postMessage === 'function');
+
+  function native(op, data = {}, channel = 'work', fixedId = null, timeout = 20000) {
+    if (!hasBridge()) {
+      return Promise.reject(new Error(t('Pont FS Plus indisponible.', 'FS Plus bridge unavailable.')));
+    }
+    return new Promise((resolve, reject) => {
+      const id = fixedId ?? ++serial;
+      const timer = setTimeout(() => {
+        if (waiting.delete(id)) reject(new Error(t('Pas de réponse de FS Plus.', 'No answer from FS Plus.')));
+      }, timeout);
+      waiting.set(id, { resolve, reject, timer });
+      try {
+        window.chrome.webview.postMessage(`fsplus:${channel}:${JSON.stringify({ ...data, id, op })}`);
+      } catch (e) {
+        clearTimeout(timer);
+        waiting.delete(id);
+        reject(e instanceof Error ? e : new Error(String(e)));
+      }
+    });
+  }
+
+  /// Message sans réponse attendue (position du navigateur intégré).
+  function postFire(op, data = {}, channel = 'work') {
+    if (!hasBridge()) return;
+    try {
+      window.chrome.webview.postMessage(`fsplus:${channel}:${JSON.stringify({ ...data, op })}`);
+    } catch {
+      // Rien à faire.
+    }
+  }
+
+  function onBridgeMessage(event) {
+    const data = event?.data;
+    if (typeof data !== 'string') return;
+    let body;
+    if (data.startsWith('fsplus:work:')) body = data.slice('fsplus:work:'.length);
+    else if (data.startsWith('fsplus:browse:')) body = data.slice('fsplus:browse:'.length);
+    else return;
+    let msg;
+    try {
+      msg = JSON.parse(body);
+    } catch {
+      return;
+    }
+    if (!msg || typeof msg !== 'object') return;
+    if (msg.browse && typeof msg.browse === 'object') {
+      onBrowseState(msg.browse);
+      return;
+    }
+    if (msg.run !== undefined && msg.run !== null) {
+      onRunEvent(msg);
+      return;
+    }
+    if (msg.id !== undefined) {
+      const request = waiting.get(msg.id);
+      if (!request) return;
+      clearTimeout(request.timer);
+      waiting.delete(msg.id);
+      if (msg.ok) request.resolve(msg.value);
+      else request.reject(new Error(msg.error || t('Erreur FS Plus.', 'FS Plus error.')));
+    }
+  }
+
+  if (hasBridge() && typeof window.chrome.webview.addEventListener === 'function') {
+    window.chrome.webview.addEventListener('message', onBridgeMessage);
+  } else if (typeof window.addEventListener === 'function') {
+    // Le pont de macOS relaie les messages par MessageEvent sur window.
+    window.addEventListener('message', onBridgeMessage);
+  }
+
+  // --- Petites aides ---------------------------------------------------------------------------
+
+  const here = () => location.pathname + location.search + location.hash;
+  const projectName = () => state.project?.name ?? '';
+  const projectPath = () => state.project?.path ?? '';
+  const isWork = () => state.mode !== 'off';
+  const recentSteps = () => state.steps.filter((s) => !s.old);
+  const isRunning = () => state.steps.some((s) => s.state === 'running');
+  const undoable = (step) => step.state === 'done' && Boolean(step.snap);
+
+  function agentName() {
+    return L.agentLabel(state.mode, state.role);
+  }
+
+  async function copyText(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast(t('Copié', 'Copied'));
+      return true;
+    } catch {
+      try {
+        const area = document.createElement('textarea');
+        area.value = text;
+        area.style.position = 'fixed';
+        area.style.opacity = '0';
+        document.body.append(area);
+        area.select();
+        const ok = document.execCommand('copy');
+        area.remove();
+        toast(ok ? t('Copié', 'Copied') : t('Copie impossible', 'Copy failed'), ok ? 'ok' : 'error');
+        return ok;
+      } catch {
+        toast(t('Copie impossible', 'Copy failed'), 'error');
+        return false;
+      }
+    }
+  }
+
+  // --- Interface : éléments principaux ----------------------------------------------------------
+
+  let ui = null;
+  let mounted = false;
+
+  function toast(text, kind) {
+    if (!ui) return;
+    U.toast(ui.toasts, text, kind);
+  }
+
+  function labelOfStep(name) {
+    const labels = {
+      list_directory: t('Liste', 'List'),
+      read_file: t('Lecture', 'Read'),
+      search_files: t('Recherche', 'Search'),
+      edit_file: t('Modification', 'Edit'),
+      write_file: t('Écriture', 'Write'),
+      run_command: t('Commande', 'Command'),
+      role: t('Rôle', 'Role'),
+      work: 'Work',
+      browse: t('Navigateur', 'Browser'),
+    };
+    return labels[name] ?? name;
+  }
+
+  // --- Menus (agents, projet, / et @) ----------------------------------------------------------
+
+  let menu = null;
+
+  function closeMenu() {
+    if (menu) {
+      menu.node.remove();
+      menu = null;
+    }
+  }
+
+  function markMenu() {
+    if (!menu) return;
+    [...menu.node.children].forEach((n, i) => {
+      const on = i === menu.index;
+      n.setAttribute('aria-selected', String(on));
+      if (on) n.scrollIntoView({ block: 'nearest' });
+    });
+  }
+
+  function openMenu(items, kind, anchor) {
+    closeMenu();
+    if (!items.length || !document.body) return;
+    const node = U.el('div', 'fsw-menu');
+    node.id = 'fsw-menu';
+    node.setAttribute('role', 'listbox');
+    for (const item of items) {
+      const line = U.button('', 'fsw-menu-item', () => pick(item));
+      line.setAttribute('role', 'option');
+      if (item.active) line.dataset.active = 'true';
+      line.append(U.el('b', '', item.label));
+      if (item.hint) line.append(U.el('span', '', item.hint));
+      if (item.active) line.append(U.icon('check', 'fsw-menu-check'));
+      line.addEventListener('mousedown', (e) => e.preventDefault()); // le curseur reste dans le champ
+      node.append(line);
+    }
+    document.body.append(node);
+    const rect = anchor?.getBoundingClientRect ? anchor.getBoundingClientRect() : null;
+    const width = node.offsetWidth || 340;
+    const height = node.offsetHeight || 300;
+    if (kind === 'type') {
+      const box = ui?.composer?.getBoundingClientRect?.() ?? rect;
+      if (box) {
+        node.style.left = `${clamp(box.left + 14, 8, Math.max(8, innerWidth - width - 8))}px`;
+        node.style.bottom = `${clamp(innerHeight - box.top + 8, 8, innerHeight - 120)}px`;
+        node.style.maxHeight = `${clamp(box.top - 70, 140, 340)}px`;
+      }
+    } else if (rect) {
+      node.style.left = `${clamp(rect.left, 8, Math.max(8, innerWidth - width - 8))}px`;
+      const below = rect.bottom + 6;
+      if (below + height > innerHeight - 8 && rect.top - height - 6 > 8) node.style.top = `${rect.top - height - 6}px`;
+      else node.style.top = `${below}px`;
+    }
+    menu = { node, items, kind, index: 0, anchor };
+    markMenu();
+  }
+
+  function toggleMenu(items, kind, anchor) {
+    if (menu && menu.kind === kind && menu.anchor === anchor) closeMenu();
+    else openMenu(items, kind, anchor);
+  }
+
+  function pick(item) {
+    closeMenu();
+    item.run();
+  }
+
+  function menusKeys(e) {
+    if (!menu || e.isComposing) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      const step = e.key === 'ArrowDown' ? 1 : -1;
+      menu.index = (menu.index + step + menu.items.length) % menu.items.length;
+      markMenu();
+    } else if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') {
+      if (!e.isTrusted) return;
+      pick(menu.items[menu.index]);
+    } else if (e.key === 'Escape') {
+      closeMenu();
+    } else {
+      return;
+    }
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }
+
+  function agentItems() {
+    return L.AGENT_ORDER.map((id) => ({
+      label: L.AGENTS[id].label,
+      hint: FR ? L.AGENTS[id].hintFr : L.AGENTS[id].hintEn,
+      active: state.mode === id,
+      run: () => setMode(id),
+    }));
+  }
+
+  function projectItems() {
+    const items = [
+      {
+        label: t('Changer de dossier…', 'Change folder…'),
+        hint: projectPath() || t('Aucun dossier choisi', 'No folder chosen'),
+        run: () => pickFolder(),
+      },
+    ];
+    if (state.project) {
+      items.push(
+        { label: t("Afficher dans l'explorateur", 'Show in file manager'), hint: t('Dossier du projet', 'Project folder'), run: () => revealPath('.') },
+        { label: t('Copier le chemin', 'Copy path'), hint: projectPath(), run: () => copyText(projectPath()) },
+        {
+          label: t('Actualiser le projet', 'Refresh project'),
+          hint: t('Relire le dossier et ses changements', 'Reload folder and changes'),
+          run: () => refreshProject(true),
+        },
+      );
+    }
+    return items;
+  }
+
+  // --- Barre supérieure ------------------------------------------------------------------------
+
+  function buildTopbar() {
+    const bar = U.el('header', 'fsw-topbar');
+    bar.id = 'fsw-topbar';
+    bar.setAttribute('aria-label', t('Barre FS Plus', 'FS Plus bar'));
+
+    const brand = U.el('span', 'fsw-brand');
+    brand.title = 'FS Plus';
+    brand.setAttribute('aria-hidden', 'true');
+    brand.append(U.icon('work'));
+
+    const sw = U.el('div', 'fsw-switch');
+    sw.setAttribute('role', 'group');
+    sw.setAttribute('aria-label', t('Chat ou Work', 'Chat or Work'));
+    const chatBtn = U.button('Chat', 'fsw-switch-btn', () => setMode('off'));
+    chatBtn.id = 'fsw-mode-chat';
+    const workBtn = U.button('Work', 'fsw-switch-btn', () => activateWork());
+    workBtn.id = 'fsw-mode-work';
+    sw.append(chatBtn, workBtn);
+
+    const project = U.button('', 'fsw-chip fsw-project', () => toggleMenu(projectItems(), 'project', project));
+    project.setAttribute('aria-haspopup', 'listbox');
+    project.title = t("Dossier de travail de l'IA", "AI working folder");
+    const folderIcon = U.icon('folder');
+    const projectLabel = U.el('span', 'fsw-chip-label');
+    const caret = U.icon('chevron', 'fsw-caret');
+    project.append(folderIcon, projectLabel, caret);
+
+    const agent = U.button('', 'fsw-chip fsw-agent', () => toggleMenu(agentItems(), 'agent', agent));
+    agent.setAttribute('aria-haspopup', 'listbox');
+    agent.title = t("Choisir l'agent", 'Choose the agent');
+    const agentLabel = U.el('span', 'fsw-chip-label');
+    const agentCaret = U.icon('chevron', 'fsw-caret');
+    agent.append(agentLabel, agentCaret);
+
+    const tabs = U.el('div', 'fsw-tabs');
+    tabs.id = 'fsw-tabs';
+    tabs.setAttribute('role', 'tablist');
+    tabs.setAttribute('aria-label', t('Sessions Work', 'Work sessions'));
+
+    const status = U.el('div', 'fsw-status');
+    status.setAttribute('role', 'status');
+    const statusDot = U.el('i', 'fsw-status-dot');
+    const statusText = U.el('span', 'fsw-status-text');
+    status.append(statusDot, statusText);
+
+    const stop = U.button('Stop', 'fsw-stop', () => toggleStop());
+    stop.id = 'fsw-stop';
+
+    const dockBtn = U.iconButton('panel', t('Afficher ou masquer le panneau', 'Show or hide the panel'), () => setDock(!state.dockOpen), 'fsw-dock-toggle');
+    dockBtn.id = 'fsw-dock-toggle';
+    dockBtn.setAttribute('aria-controls', 'fsw-dock');
+
+    bar.append(brand, sw, project, agent, tabs, status, stop, dockBtn);
+    return { bar, chatBtn, workBtn, project, projectLabel, agent, agentLabel, tabs, status, statusDot, statusText, stop, dockBtn };
+  }
+
+  function drawTabs() {
+    if (!ui) return;
+    const path = here();
+    const sidebar = document.querySelector('[data-sidebar=sidebar]');
+    const linkFor = (id) => (id ? sidebar?.querySelector(`a[href*="${id}"]`) : null);
+    const nodes = state.tabs.map((tab) => {
+      const title = linkFor(CHAT_ID.exec(tab.path)?.[0])?.textContent?.trim();
+      if (title) tab.title = title;
+      const box = U.el('div', 'fsw-tab');
+      box.dataset.on = String(tab.path === path);
+      const open = U.button(tab.title || t('Session', 'Session'), 'fsw-tab-open', () => go(tab.path));
+      open.title = tab.title || tab.path;
+      const close = U.button('×', 'fsw-tab-close', () => {
+        state.tabs = state.tabs.filter((x) => x !== tab);
+        saveTabs();
+        drawTabs();
+      });
+      close.setAttribute('aria-label', t("Fermer l'onglet (la conversation est gardée)", 'Close tab (conversation is kept)'));
+      close.title = close.getAttribute('aria-label');
+      box.append(open, close);
+      return box;
+    });
+    const add = U.button('+', 'fsw-tab-new', () => go(state.home));
+    add.title = t('Nouvelle session', 'New session');
+    add.setAttribute('aria-label', add.title);
+    ui.tabs.replaceChildren(...nodes, add);
+  }
+
+  let lastHref = '';
+  function visit() {
+    const href = location.href;
+    if (href === lastHref) return;
+    lastHref = href;
+    if (!isWork()) return;
+    const path = here();
+    if (!CHAT_ID.test(path)) state.home = path;
+    else if (!state.tabs.some((x) => x.path === path)) {
+      state.tabs = [...state.tabs, { path, title: '' }].slice(-8);
+      saveTabs();
+    }
+    drawTabs();
+    clearTimeout(visit.timer);
+    visit.timer = setTimeout(() => isWork() && drawTabs(), 3000);
+  }
+
+  function go(path) {
+    if (path === here()) return;
+    const id = CHAT_ID.exec(path)?.[0];
+    const sidebar = document.querySelector('[data-sidebar=sidebar]');
+    const link = id
+      ? sidebar?.querySelector(`a[href*="${id}"]`)
+      : sidebar?.querySelector(`a[href="${CSS.escape(path)}"]`);
+    if (link) link.click();
+    else location.assign(path);
+  }
+
+  // --- Panneau latéral -------------------------------------------------------------------------
+
+  function tabDefs() {
+    const defs = [
+      { id: 'changes', label: 'Changes', icon: 'changes', title: t('Fichiers modifiés', 'Modified files') },
+      { id: 'files', label: 'Files', icon: 'files', title: t('Fichiers du projet', 'Project files') },
+      { id: 'actions', label: 'Actions', icon: 'actions', title: t("Actions de l'IA", 'AI actions') },
+      { id: 'terminal', label: 'Terminal', icon: 'terminal', title: t('Commandes du projet', 'Project commands') },
+    ];
+    if (!IS_MAC) defs.push({ id: 'browse', label: 'Browse', icon: 'browse', title: t('Navigateur intégré', 'Built-in browser') });
+    return defs;
+  }
+
+  function buildDock() {
+    const dock = U.el('aside', 'fsw-dock');
+    dock.id = 'fsw-dock';
+    dock.hidden = true;
+    dock.setAttribute('aria-label', t('Panneau Work', 'Work panel'));
+
+    const grip = U.el('div', 'fsw-grip');
+    grip.id = 'fsw-grip';
+    grip.title = t('Glisser pour élargir le panneau', 'Drag to resize the panel');
+    grip.setAttribute('role', 'separator');
+    grip.setAttribute('aria-orientation', 'vertical');
+    grip.setAttribute('aria-label', t('Largeur du panneau', 'Panel width'));
+    grip.tabIndex = 0;
+    grip.addEventListener('pointerdown', (e) => {
+      if (!e.isTrusted || e.button !== 0) return;
+      e.preventDefault();
+      grip.setPointerCapture(e.pointerId);
+      const startX = e.clientX;
+      const startW = state.dockWidth;
+      const move = (ev) => {
+        const next = clamp(startW + (startX - ev.clientX), 340, 560);
+        state.dockWidth = next;
+        applyDockWidth();
+      };
+      const up = (ev) => {
+        grip.releasePointerCapture?.(ev.pointerId);
+        grip.removeEventListener('pointermove', move);
+        grip.removeEventListener('pointerup', up);
+        grip.removeEventListener('pointercancel', up);
+        saveUi();
+      };
+      grip.addEventListener('pointermove', move);
+      grip.addEventListener('pointerup', up);
+      grip.addEventListener('pointercancel', up);
+    });
+    grip.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      if (!e.isTrusted) return;
+      state.dockWidth = clamp(state.dockWidth + (e.key === 'ArrowLeft' ? 20 : -20), 340, 560);
+      applyDockWidth();
+      saveUi();
+      e.preventDefault();
+    });
+
+    const head = U.el('div', 'fsw-dock-head');
+    const tabs = U.el('div', 'fsw-dock-tabs');
+    tabs.setAttribute('role', 'tablist');
+    tabs.setAttribute('aria-label', t('Panneau Work', 'Work panel'));
+    for (const def of tabDefs()) {
+      const btn = U.button('', 'fsw-dtab', () => setDock(true, def.id), { title: def.title });
+      btn.dataset.tab = def.id;
+      btn.setAttribute('role', 'tab');
+      btn.setAttribute('aria-selected', 'false');
+      btn.append(U.icon(def.icon), U.el('span', '', def.label));
+      const count = U.el('i', 'fsw-tab-count');
+      count.hidden = true;
+      btn.append(count);
+      tabs.append(btn);
+    }
+    const close = U.iconButton('close', t('Fermer le panneau', 'Close panel'), () => setDock(false));
+    head.append(tabs, close);
+
+    const body = U.el('div', 'fsw-dock-body');
+    const views = {};
+    for (const def of tabDefs()) {
+      const view = U.el('section', 'fsw-view');
+      view.id = `fsw-view-${def.id}`;
+      view.dataset.view = def.id;
+      view.setAttribute('role', 'tabpanel');
+      view.setAttribute('aria-label', def.title);
+      view.hidden = true;
+      views[def.id] = view;
+      body.append(view);
+    }
+
+    dock.append(grip, head, body);
+    return { dock, head, tabs, views, grip, body };
+  }
+
+  function applyDockWidth() {
+    document.documentElement.style.setProperty('--fsw-dock-w', `${state.dockWidth}px`);
+  }
+
+  // --- Changes ---------------------------------------------------------------------------------
+
+  let changesTurn = 0;
+  let changesLoading = false;
+
+  function aiEdits() {
+    const found = new Map();
+    for (const step of state.steps) {
+      if (step.state !== 'done' || !L.EDITORS.has(step.name)) continue;
+      const path = String(step.args.path ?? '').replaceAll('\\', '/');
+      if (!path) continue;
+      const lines = diffOfStep(step) ?? [];
+      const stats = L.diffStats(lines);
+      const item = found.get(path) ?? {
+        path,
+        state: step.existed === false ? 'U' : 'M',
+        added: 0,
+        removed: 0,
+        lines: [],
+        ai: true,
+      };
+      item.added += stats.added;
+      item.removed += stats.removed;
+      item.lines.push(...lines);
+      found.set(path, item);
+    }
+    return [...found.values()].map((item) => ({
+      ...item,
+      load: async () => ({ lines: item.lines }),
+    }));
+  }
+
+  function diffOfStep(step) {
+    if (step.name === 'edit_file') {
+      return L.diffLines(String(step.args.old_text ?? ''), String(step.args.new_text ?? ''));
+    }
+    if (step.name === 'write_file') {
+      if (step.existed !== false && typeof step.before !== 'string') return null;
+      return L.diffLines(typeof step.before === 'string' ? step.before : '', String(step.args.content ?? ''));
+    }
+    return null;
+  }
+
+  function stateLabel(code) {
+    const map = { M: t('modifié', 'modified'), U: t('nouveau', 'new'), A: t('ajouté', 'added'), D: t('supprimé', 'deleted'), R: t('renommé', 'renamed'), C: t('copié', 'copied') };
+    return map[code] ?? code;
+  }
+
+  function updateChangeBadges() {
+    if (!ui) return;
+    const btn = ui.dock.querySelector('.fsw-dtab[data-tab=changes] .fsw-tab-count');
+    if (btn) {
+      btn.textContent = state.changes.length ? String(state.changes.length) : '';
+      btn.hidden = !state.changes.length;
+    }
+    const abtn = ui.dock.querySelector('.fsw-dtab[data-tab=actions] .fsw-tab-count');
+    if (abtn) {
+      const n = recentSteps().length;
+      abtn.textContent = n ? String(n) : '';
+      abtn.hidden = !n;
+    }
+  }
+
+  async function showChanges() {
+    const view = ui?.views.changes;
+    if (!view) return;
+    if (!state.project) {
+      view.replaceChildren(
+        U.empty('changes', t('Aucun dossier de travail', 'No working folder'), t('Choisis un dossier de projet pour voir les fichiers modifiés.', 'Choose a project folder to see modified files.')),
+      );
+      state.changes = [];
+      updateChangeBadges();
+      return;
+    }
+    const mine = ++changesTurn;
+    changesLoading = true;
+    let items;
+    let warning = '';
+    try {
+      const res = await native('changes');
+      const list = Array.isArray(res) ? res : res && Array.isArray(res.files) ? res.files : null;
+      if (!list) throw new Error(res?.error || t('Réponse inattendue.', 'Unexpected answer.'));
+      items = list.map((i) => ({
+        path: String(i.path ?? ''),
+        state: L.stateFromChange(i.state),
+        added: Number.isFinite(i.added) ? i.added : 0,
+        removed: Number.isFinite(i.removed) ? i.removed : 0,
+        load: async () => {
+          const d = await native('diff', { path: i.path });
+          if (d && d.binary) return { binary: true };
+          let lines = null;
+          if (d && typeof d.diff === 'string') lines = L.patchLines(d.diff) ?? L.diffLines('', d.diff);
+          else if (typeof d === 'string') lines = L.patchLines(d) ?? L.diffLines('', d);
+          else if (d && (typeof d.before === 'string' || typeof d.after === 'string' || d.before === null || d.after === null)) {
+            lines = L.diffLines(d.before ?? '', d.after ?? '');
+          }
+          if (!lines) lines = L.diffLines('', '');
+          return { lines, truncated: Boolean(d?.truncated) };
+        },
+      }));
+    } catch (e) {
+      warning = t(
+        `Git indisponible (${e.message}). Seules les modifications de l'IA sont listées.`,
+        `Git unavailable (${e.message}). Only AI edits are listed.`,
+      );
+      items = aiEdits();
+    }
+    if (!ui || mine !== changesTurn) return;
+    changesLoading = false;
+    state.changes = items.map((i) => ({ path: i.path, state: i.state, added: i.added, removed: i.removed }));
+    updateChangeBadges();
+    if (state.dockTab === 'files' && state.filesCache) showFiles();
+    const opened = new Set([...view.querySelectorAll('details[open]')].map((d) => d.dataset.path));
+    const total = (key) => items.reduce((sum, i) => sum + (i[key] || 0), 0);
+    const head = U.el('div', 'fsw-view-head');
+    const title = U.el('b', '', t(`${items.length} fichier${items.length > 1 ? 's' : ''}`, `${items.length} file${items.length > 1 ? 's' : ''}`));
+    head.append(title, U.plusMinus(total('added'), total('removed')));
+    head.append(U.iconButton('reload', t('Actualiser', 'Refresh'), () => showChanges(), 'fsw-collapse'));
+    const frag = document.createDocumentFragment();
+    frag.append(head);
+    if (warning) frag.append(U.note(warning));
+    if (!items.length) {
+      frag.append(
+        warning
+          ? U.empty('changes', t("Aucune modification de l'IA", 'No AI edits yet'), t('Les modifications apparaîtront ici.', 'Edits will appear here.'))
+          : U.empty('changes', t('Aucun changement', 'No changes'), t('Le projet correspond au dernier commit.', 'The project matches the last commit.')),
+      );
+      view.replaceChildren(frag);
+      return;
+    }
+    for (const item of items) {
+      const box = U.el('details', 'fsw-change');
+      box.dataset.path = item.path;
+      const headLine = U.el('summary', 'fsw-change-head');
+      const badge = U.el('span', 'fsw-badge', item.state);
+      badge.dataset.state = item.state;
+      badge.title = stateLabel(item.state);
+      const name = item.path.slice(item.path.lastIndexOf('/') + 1);
+      const dir = item.path.slice(0, item.path.lastIndexOf('/') + 1);
+      headLine.append(badge, U.el('b', '', name), U.el('span', 'fsw-muted fsw-change-dir', dir), U.plusMinus(item.added, item.removed));
+      if (item.ai) headLine.append(U.el('em', 'fsw-chip-mini', t('IA', 'AI')));
+      headLine.title = item.path;
+      box.append(headLine);
+      const bodyBox = U.el('div', 'fsw-diff-wrap');
+      box.append(bodyBox);
+      box.addEventListener('toggle', async () => {
+        if (!box.open) return;
+        if (box.dataset.loaded === '1' || box.dataset.loading === '1') return;
+        box.dataset.loading = '1';
+        bodyBox.append(U.note(t('Chargement…', 'Loading…')));
+        try {
+          const result = await item.load();
+          bodyBox.replaceChildren();
+          if (result?.binary) bodyBox.append(U.note(t('Fichier binaire : aperçu impossible.', 'Binary file: no preview.')));
+          else {
+            bodyBox.append(
+              U.diffView(result?.lines ?? [], {
+                empty: t('Aucune différence.', 'No difference.'),
+                hidden: t('… {n} lignes masquées', '… {n} lines hidden'),
+              }),
+            );
+            if (result?.truncated) bodyBox.append(U.note(t('Fichier tronqué : seule une partie est affichée.', 'File truncated: only a part is shown.')));
+          }
+          box.dataset.loaded = '1';
+        } catch (e) {
+          bodyBox.replaceChildren(U.note(e.message, true));
+        }
+        box.dataset.loading = '0';
+      });
+      if (opened.has(item.path)) box.open = true;
+      frag.append(box);
+    }
+    view.replaceChildren(frag);
+  }
+
+  // --- Files -----------------------------------------------------------------------------------
+
+  async function loadFiles(force) {
+    if (!state.project) return [];
+    if (!force && state.filesCache && Date.now() - state.filesAt < 30000) return state.filesCache;
+    const list = await native('files');
+    const paths = Array.isArray(list) ? list.filter((p) => typeof p === 'string') : [];
+    state.filesCache = paths;
+    state.filesAt = Date.now();
+    return paths;
+  }
+
+  function buildTree(paths) {
+    const root = { folders: new Map(), files: [] };
+    for (const path of paths) {
+      let at = root;
+      const parts = path.split('/');
+      for (let i = 0; i < parts.length - 1; i++) {
+        if (!at.folders.has(parts[i])) at.folders.set(parts[i], { folders: new Map(), files: [] });
+        at = at.folders.get(parts[i]);
+      }
+      at.files.push(path);
+    }
+    return root;
+  }
+
+  function branch(tree, depth) {
+    const nodes = [];
+    const pad = 8 + depth * 14;
+    for (const [name, child] of [...tree.folders].sort((a, b) => a[0].localeCompare(b[0]))) {
+      const box = U.el('details', 'fsw-folder');
+      const head = U.el('summary', '', name);
+      head.style.paddingLeft = `${pad}px`;
+      box.append(head);
+      box.addEventListener('toggle', () => {
+        if (box.open && box.children.length === 1) box.append(...branch(child, depth + 1));
+      });
+      nodes.push(box);
+    }
+    for (const path of tree.files) {
+      const line = U.button('', 'fsw-file', () => openFile(path));
+      line.style.paddingLeft = `${pad + 14}px`;
+      line.title = path;
+      line.append(U.icon('file', 'fsw-file-icon'), U.el('span', '', path.slice(path.lastIndexOf('/') + 1)));
+      const info = state.changes.find((c) => c.path === path);
+      if (info) {
+        const badge = U.el('em', '', info.state);
+        badge.dataset.state = info.state;
+        badge.title = stateLabel(info.state);
+        line.append(badge);
+      }
+      nodes.push(line);
+    }
+    return nodes;
+  }
+
+  async function showFiles() {
+    const view = ui?.views.files;
+    if (!view) return;
+    if (!state.project) {
+      view.replaceChildren(U.empty('files', t('Aucun dossier de travail', 'No working folder'), t('Choisis un dossier pour parcourir ses fichiers.', 'Choose a folder to browse its files.')));
+      return;
+    }
+    const head = U.el('div', 'fsw-view-head');
+    head.append(U.el('b', '', state.project.name));
+    head.append(U.iconButton('reload', t('Actualiser', 'Refresh'), () => showFiles(), 'fsw-collapse'));
+    const filter = U.el('input', 'fsw-input fsw-filter');
+    filter.placeholder = t('Filtrer les fichiers…', 'Filter files…');
+    filter.setAttribute('aria-label', filter.placeholder);
+    filter.spellcheck = false;
+    const listBox = U.el('div', 'fsw-file-list');
+    view.replaceChildren(head, filter, listBox);
+    listBox.append(U.note(t('Chargement…', 'Loading…')));
+    let paths;
+    try {
+      paths = await loadFiles(false);
+    } catch (e) {
+      listBox.replaceChildren(U.note(e.message, true));
+      return;
+    }
+    if (!view.isConnected) return;
+    const tree = buildTree(paths);
+    const draw = () => {
+      const query = filter.value.trim().toLowerCase();
+      if (query) {
+        const hits = paths.filter((p) => p.toLowerCase().includes(query)).slice(0, 200);
+        const rows = hits.map((path) => {
+          const line = U.button('', 'fsw-file', () => openFile(path));
+          line.title = path;
+          line.append(U.icon('file', 'fsw-file-icon'), U.el('span', '', path));
+          listBox.append(line);
+          return line;
+        });
+        if (!rows.length) listBox.replaceChildren(U.note(t('Aucun fichier ne correspond.', 'No file matches.')));
+        else listBox.replaceChildren(...rows);
+      } else {
+        const nodes = branch(tree, 0);
+        if (!nodes.length) listBox.replaceChildren(U.empty('files', t('Dossier vide', 'Empty folder'), t('Aucun fichier lisible ici.', 'No readable file here.')));
+        else listBox.replaceChildren(...nodes);
+        if (paths.length >= MAX_FILES) listBox.append(U.note(t('Projet très grand : 5 000 fichiers affichés au plus.', 'Very large project: at most 5,000 files shown.')));
+      }
+    };
+    filter.addEventListener('input', draw);
+    draw();
+  }
+
+  async function openFile(path) {
+    const view = ui?.views.files;
+    if (!view) return;
+    const head = U.el('div', 'fsw-view-head fsw-file-preview-head');
+    const back = U.iconButton('back', t('Retour aux fichiers', 'Back to files'), () => showFiles(), 'fsw-collapse');
+    const title = U.el('b', 'fsw-path', path);
+    title.title = path;
+    head.append(back, title);
+    head.append(U.iconButton('copy', t('Copier le chemin', 'Copy path'), () => copyText(path), 'fsw-collapse'));
+    head.append(U.iconButton('external', t("Afficher dans l'explorateur", 'Show in file manager'), () => revealPath(path), 'fsw-collapse'));
+    const content = U.el('div', 'fsw-file-content');
+    view.replaceChildren(head, content);
+    content.append(U.note(t('Chargement…', 'Loading…')));
+    try {
+      const answer = await native('read', { path });
+      let text = null;
+      let binary = false;
+      let truncated = false;
+      if (typeof answer === 'string') text = answer;
+      else if (answer && typeof answer === 'object') {
+        text = typeof answer.text === 'string' ? answer.text : null;
+        binary = Boolean(answer.binary);
+        truncated = Boolean(answer.truncated);
+      }
+      if (binary || text === null) {
+        content.replaceChildren(
+          U.empty('file', t('Aperçu impossible', 'Cannot preview'), t("Ce fichier n'est pas du texte ou il est trop gros.", 'This file is not text or is too large.')),
+        );
+        return;
+      }
+      content.replaceChildren(
+        U.codeView(text, { hidden: t('… {n} lignes masquées', '… {n} lines hidden') }),
+      );
+      if (truncated) content.append(U.note(t('Fichier tronqué : seule une partie est affichée.', 'File truncated: only a part is shown.')));
+    } catch (e) {
+      content.replaceChildren(U.note(e.message, true));
+    }
+  }
+
+  function revealPath(path) {
+    if (!state.project) {
+      toast(t('Aucun dossier de travail.', 'No working folder.'), 'error');
+      return;
+    }
+    native('reveal', { path }).catch((e) => toast(e.message, 'error'));
+  }
+
+  // --- Actions ---------------------------------------------------------------------------------
+
+  let actionFilter = 'all';
+  const openSteps = new Set();
+  const stepLines = new Map();
+
+  function renderActions() {
+    const view = ui?.views.actions;
+    if (!view) return;
+    const list = U.el('div', 'fsw-actions-list');
+    const recent = recentSteps();
+    const all = state.steps;
+    const shown = all.filter((step) => {
+      if (actionFilter === 'files') return L.EDITORS.has(step.name);
+      if (actionFilter === 'problems') return ['failed', 'blocked'].includes(step.state) || Boolean(step.problem);
+      return true;
+    });
+    for (const step of [...shown].reverse()) {
+      const box = U.el('details', 'fsw-step');
+      box.dataset.state = step.state;
+      if (step.old) box.dataset.old = 'true';
+      if (openSteps.has(step.id)) box.open = true;
+      const head = U.el('summary', 'fsw-step-head');
+      head.append(U.icon(stepIcon(step), `fsw-step-icon fsw-icon-${step.state}`));
+      head.append(U.el('b', '', labelOfStep(step.name)));
+      const target = String(step.args?.command ?? step.args?.path ?? step.args?.query ?? step.args?.role ?? step.args?.text ?? '');
+      if (target) head.append(U.el('span', 'fsw-step-target', L.clip(target, 160)));
+      head.append(U.el('em', 'fsw-chip-mini', step.agent || 'Work'));
+      if (step.startedAt && step.endedAt) head.append(U.el('small', 'fsw-muted', L.formatDuration(step.endedAt - step.startedAt)));
+      box.append(head);
+      const body = U.el('div', 'fsw-step-body');
+      box.append(body);
+      if (step.problem) body.append(U.note(step.problem, true));
+      const lines = stepLines.get(step.id) ?? diffOfStep(step) ?? null;
+      if (lines) {
+        const stats = L.diffStats(lines);
+        const bar = U.el('div', 'fsw-step-meta');
+        bar.append(U.plusMinus(stats.added, stats.removed));
+        body.append(bar, U.diffView(lines, { empty: t('Aucune différence.', 'No difference.'), hidden: t('… {n} lignes masquées', '… {n} lines hidden') }));
+      } else if (L.EDITORS.has(step.name) && step.name === 'write_file') {
+        body.append(U.note(t('Contenu écrit (ancienne version non disponible).', 'Content written (previous version unavailable).')));
+      }
+      if (step.output) body.append(U.el('pre', 'fsw-output', L.clip(step.output, 6000)));
+      if (undoable(step)) {
+        const label = step.existed === false ? t('Annuler (supprime ce nouveau fichier)', 'Undo (deletes this new file)') : t('Annuler cette modification', 'Undo this edit');
+        const undoBtn = U.button(label, 'fsw-btn fsw-undo', () => undoStep(step));
+        body.append(undoBtn);
+      }
+      box.addEventListener('toggle', () => {
+        if (box.open) openSteps.add(step.id);
+        else openSteps.delete(step.id);
+      });
+      list.append(box);
+    }
+    const head = U.el('div', 'fsw-view-head');
+    head.append(U.el('b', '', t(`Actions (${recent.length})`, `Actions (${recent.length})`)));
+    const clear = U.iconButton('trash', t('Tout effacer', 'Clear all'), () => {
+      state.steps = state.steps.filter((s) => s.state === 'running');
+      stepLines.clear();
+      saveSteps();
+      renderActions();
+      refresh();
+    }, 'fsw-collapse');
+    clear.disabled = !all.some((s) => s.state !== 'running');
+    head.append(clear);
+    const filters = U.el('div', 'fsw-filters');
+    filters.setAttribute('role', 'group');
+    filters.setAttribute('aria-label', t('Filtrer les actions', 'Filter actions'));
+    for (const [id, label] of [
+      ['all', t('Tout', 'All')],
+      ['files', t('Fichiers', 'Files')],
+      ['problems', t('Problèmes', 'Problems')],
+    ]) {
+      const btn = U.button(label, 'fsw-filter-btn', () => {
+        actionFilter = id;
+        renderActions();
+      });
+      btn.setAttribute('aria-pressed', String(actionFilter === id));
+      btn.dataset.on = String(actionFilter === id);
+      filters.append(btn);
+    }
+    if (!shown.length) {
+      view.replaceChildren(
+        head,
+        filters,
+        U.empty(
+          'actions',
+          all.length ? t('Aucune action pour ce filtre', 'No action for this filter') : t("Aucune action pour l'instant", 'No action yet'),
+          t("Les actions de l'IA (lectures, modifications, commandes) s'afficheront ici.", "The AI's actions (reads, edits, commands) will appear here."),
+        ),
+      );
+      return;
+    }
+    view.replaceChildren(head, filters, list);
+  }
+
+  function stepIcon(step) {
+    if (step.state === 'done') return 'check';
+    if (step.state === 'failed') return 'alert';
+    if (step.state === 'blocked') return 'block';
+    if (step.state === 'undone') return 'undo';
+    return 'dot';
+  }
+
+  async function undoStep(step) {
+    if (!undoable(step)) return;
+    try {
+      await native('undo', { snap: step.snap });
+      step.state = 'undone';
+      step.snap = null;
+      step.problem = '';
+      toast(t('Modification annulée', 'Edit undone'));
+      saveSteps();
+      renderActions();
+      refresh();
+      if (state.dockOpen && state.dockTab === 'changes') showChanges();
+      if (state.dockOpen && state.dockTab === 'files') showFiles();
+    } catch (e) {
+      step.problem = e.message;
+      renderActions();
+    }
+  }
+
+  function undoLast() {
+    const step = [...state.steps].reverse().find(undoable);
+    if (!step) {
+      toast(t('Rien à annuler.', 'Nothing to undo.'));
+      return;
+    }
+    if (!state.dockOpen) setDock(true, 'actions');
+    undoStep(step);
+  }
+
+  // --- Terminal (lanceur de commandes) ---------------------------------------------------------
+
+  const term = {
+    out: null,
+    input: null,
+    prompt: null,
+    stopBtn: null,
+    clearBtn: null,
+    headerPath: null,
+    running: null,
+    blocks: new Map(),
+    history: store.get('term-history', []) || [],
+    histIndex: null,
+  };
+  if (!Array.isArray(term.history)) term.history = [];
+  term.history = term.history.filter((x) => typeof x === 'string').slice(-100);
+
+  function buildTerminalView() {
+    const view = U.el('div', 'fsw-term');
+    const toolbar = U.el('div', 'fsw-view-head fsw-term-toolbar');
+    const cwd = U.el('span', 'fsw-muted fsw-term-cwd', projectName() || t('Aucun dossier', 'No folder'));
+    cwd.title = projectPath();
+    term.headerPath = cwd;
+    const clear = U.iconButton('trash', t('Effacer la sortie', 'Clear output'), () => clearTerminal(), 'fsw-collapse');
+    const stop = U.button(t('Stop', 'Stop'), 'fsw-btn fsw-term-stop', () => stopRun());
+    stop.disabled = true;
+    term.clearBtn = clear;
+    term.stopBtn = stop;
+    toolbar.append(cwd, clear, stop);
+    const out = U.el('div', 'fsw-term-out');
+    out.tabIndex = 0;
+    out.setAttribute('role', 'log');
+    out.setAttribute('aria-live', 'polite');
+    out.dataset.empty = t("Tape une commande ci-dessous. La sortie s'affichera ici.", 'Type a command below. Output will appear here.');
+    const row = U.el('div', 'fsw-term-row');
+    const prompt = U.el('span', 'fsw-term-prompt', `${projectName() || 'projet'} ›`);
+    const input = U.el('input', 'fsw-term-input');
+    input.placeholder = t('Tape une commande, puis Entrée', 'Type a command, then Enter');
+    input.setAttribute('aria-label', t('Commande', 'Command'));
+    input.spellcheck = false;
+    input.autocomplete = 'off';
+    row.append(prompt, input);
+    view.append(toolbar, out, row);
+    term.out = out;
+    term.input = input;
+    term.prompt = prompt;
+    input.addEventListener('keydown', (e) => {
+      if (!e.isTrusted || e.isComposing) return;
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const command = input.value.trim();
+        if (!command) return;
+        input.value = '';
+        term.histIndex = null;
+        startRun(command);
+      } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        if (!term.history.length) return;
+        e.preventDefault();
+        if (e.key === 'ArrowUp') term.histIndex = term.histIndex === null ? term.history.length - 1 : Math.max(0, term.histIndex - 1);
+        else term.histIndex = term.histIndex === null ? term.history.length : Math.min(term.history.length, term.histIndex + 1);
+        input.value = term.histIndex !== null && term.histIndex < term.history.length ? term.history[term.histIndex] : '';
+      } else if (e.key === 'c' && e.ctrlKey && term.running) {
+        e.preventDefault();
+        stopRun();
+      } else if (e.key === 'l' && e.ctrlKey) {
+        e.preventDefault();
+        clearTerminal();
+      }
+    });
+    return view;
+  }
+
+  function terminalFocus() {
+    term.input?.focus();
+  }
+
+  function updateTerminalControls() {
+    if (!term.stopBtn) return;
+    term.stopBtn.disabled = !term.running;
+    term.stopBtn.textContent = term.running ? t('Arrêter', 'Stop') : t('Stop', 'Stop');
+    if (term.headerPath) {
+      term.headerPath.textContent = projectName() || t('Aucun dossier', 'No folder');
+      term.headerPath.title = projectPath();
+    }
+    if (term.prompt) term.prompt.textContent = `${projectName() || 'projet'} ›`;
+  }
+
+  function clearTerminal() {
+    term.blocks.clear();
+    term.out?.replaceChildren();
+  }
+
+  function appendBlock(command, id) {
+    const out = term.out;
+    if (!out) return null;
+    const block = U.el('div', 'fsw-term-block');
+    block.dataset.state = 'running';
+    const head = U.el('div', 'fsw-term-cmd');
+    head.append(U.el('span', 'fsw-term-prompt', `${projectName() || 'projet'} ›`), U.el('code', '', command));
+    const pre = U.el('pre', 'fsw-term-text');
+    const foot = U.el('div', 'fsw-term-foot', t('En cours…', 'Running…'));
+    block.append(head, pre, foot);
+    out.append(block);
+    // Garde la sortie bornée : on retire les plus anciens blocs terminés.
+    while (out.children.length > 40) {
+      const first = out.firstElementChild;
+      if (!first || first === block) break;
+      const oldId = first.dataset.run;
+      first.remove();
+      if (oldId) term.blocks.delete(oldId);
+      if (out.textContent.length <= 120000) break;
+    }
+    const entry = { command, text: '', node: block, pre, foot, id };
+    term.blocks.set(id, entry);
+    const nearBottom = out.scrollHeight - out.scrollTop - out.clientHeight < 60;
+    if (nearBottom) out.scrollTop = out.scrollHeight;
+    return entry;
+  }
+
+  function startRun(command) {
+    if (term.running) {
+      toast(t('Une commande tourne déjà : arrête-la d\'abord.', 'A command is already running: stop it first.'), 'error');
+      return;
+    }
+    if (!state.project) {
+      toast(t("Choisis d'abord un dossier de travail.", 'Choose a working folder first.'), 'error');
+      return;
+    }
+    if (!hasBridge()) {
+      toast(t('Pont FS Plus indisponible.', 'FS Plus bridge unavailable.'), 'error');
+      return;
+    }
+    const id = ++serial;
+    term.history = [...term.history, command].slice(-100);
+    store.set('term-history', term.history);
+    const entry = appendBlock(command, id);
+    if (!entry) return;
+    entry.node.dataset.run = String(id);
+    term.running = id;
+    updateTerminalControls();
+    runs.set(id, { entry, done: false });
+    native('run', { command }, 'work', id, 60000).catch((e) => {
+      finishRun(id, { code: null, killed: false, error: e.message });
+    });
+  }
+
+  function appendRun(id, data) {
+    const run = runs.get(id);
+    if (!run) return;
+    const text = L.cleanAnsi(data);
+    if (!text) return;
+    run.entry.text = L.clip(run.entry.text + text, 200000);
+    run.entry.pre.textContent = run.entry.text;
+    const out = term.out;
+    if (out && out.scrollHeight - out.scrollTop - out.clientHeight < 80) out.scrollTop = out.scrollHeight;
+  }
+
+  function finishRun(id, info) {
+    const run = runs.get(id);
+    if (!run || run.done) return;
+    run.done = true;
+    runs.delete(id);
+    const entry = run.entry;
+    const killed = Boolean(info.killed);
+    const code = info.code;
+    let failed = false;
+    if (info.error) {
+      entry.foot.textContent = info.error;
+      entry.foot.className = 'fsw-term-foot fsw-problem';
+      entry.node.dataset.state = 'failed';
+      failed = true;
+    } else if (killed) {
+      entry.foot.textContent = t('Arrêtée', 'Stopped');
+      entry.node.dataset.state = 'stopped';
+    } else if (code === 0) {
+      entry.foot.textContent = `${t('Terminé', 'Done')} · ${L.formatDuration(info.duration_ms)}`;
+      entry.node.dataset.state = 'done';
+    } else {
+      entry.foot.textContent = `${t('Code', 'Exit code')} ${code ?? '?'}${info.duration_ms ? ` · ${L.formatDuration(info.duration_ms)}` : ''}`;
+      entry.node.dataset.state = 'failed';
+      entry.foot.classList.add('fsw-problem');
+      failed = true;
+    }
+    if (term.running === id) term.running = null;
+    updateTerminalControls();
+    if (failed) toast(t('La commande a échoué.', 'Command failed.'), 'error');
+  }
+
+  function onRunEvent(msg) {
+    const id = msg.run;
+    if (msg.done === true) finishRun(id, msg);
+    else if (typeof msg.data === 'string') appendRun(id, msg.data);
+  }
+
+  function stopRun() {
+    if (!term.running) return;
+    const id = term.running;
+    native('kill', { run: id }).catch((e) => toast(e.message, 'error'));
+  }
+
+  // --- Browse (Windows seulement) --------------------------------------------------------------
+
+  let browseUi = null;
+  const browse = { placed: '', last: 0 };
+
+  function buildBrowseView() {
+    if (IS_MAC) return null;
+    const view = U.el('div', 'fsw-browse');
+    const bar = U.el('div', 'fsw-address');
+    const back = U.iconButton('back', t('Page précédente', 'Previous page'), () => browseAsk('back'), 'fsw-collapse');
+    const forward = U.iconButton('forward', t('Page suivante', 'Next page'), () => browseAsk('forward'), 'fsw-collapse');
+    const reload = U.iconButton('reload', t('Recharger', 'Reload'), () => browseAsk('reload'), 'fsw-collapse');
+    const address = U.el('input', 'fsw-input fsw-address-input');
+    address.placeholder = t('Rechercher ou saisir une adresse', 'Search or type an address');
+    address.setAttribute('aria-label', t('Adresse', 'Address'));
+    address.spellcheck = false;
+    const problem = U.note('', true);
+    problem.hidden = true;
+    const page = U.el('div', 'fsw-browse-page');
+    page.id = 'fsw-browse-page';
+    page.append(U.note(t("Les sites s'affichent ici, avec un profil séparé de FranceStudent.", 'Websites appear here, with a profile separate from FranceStudent.')));
+    bar.append(back, forward, reload, address);
+    view.append(bar, problem, page);
+    back.disabled = true;
+    forward.disabled = true;
+    reload.disabled = true;
+    address.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' || !e.isTrusted || e.isComposing) return;
+      const raw = address.value.trim();
+      if (!raw) return;
+      browseAsk('open', { url: toUrl(raw) });
+      address.blur();
+    });
+    browseUi = { view, back, forward, reload, address, problem, page };
+    return view;
+  }
+
+  function toUrl(text) {
+    if (/^https?:\/\//i.test(text)) return text;
+    if (/^(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(text)) return `http://${text}`;
+    if (/^[^\s/]+\.[a-z]{2,}(:\d+)?([/?#]|$)/i.test(text)) return `https://${text}`;
+    return `https://duckduckgo.com/?q=${encodeURIComponent(text)}`;
+  }
+
+  function onBrowseState(next) {
+    state.browse = {
+      url: typeof next.url === 'string' ? next.url : state.browse.url,
+      title: typeof next.title === 'string' ? next.title : state.browse.title,
+      back: Boolean(next.back),
+      forward: Boolean(next.forward),
+      loading: Boolean(next.loading),
+    };
+    if (!browseUi) return;
+    if (document.activeElement !== browseUi.address) {
+      browseUi.address.value = state.browse.url === 'about:blank' ? '' : state.browse.url;
+    }
+    browseUi.address.title = state.browse.title || '';
+    browseUi.back.disabled = !state.browse.back;
+    browseUi.forward.disabled = !state.browse.forward;
+    browseUi.reload.disabled = false;
+    browseUi.reload.dataset.busy = String(state.browse.loading);
+  }
+
+  async function browseAsk(op, data = {}) {
+    if (!browseUi) return;
+    browseUi.problem.hidden = true;
+    try {
+      await native(op, data, 'browse');
+      return await native('read', {}, 'browse').catch(() => null);
+    } catch (e) {
+      browseUi.problem.textContent = e.message;
+      browseUi.problem.hidden = false;
+      throw e;
+    }
+  }
+
+  async function readPage() {
+    const { url, title, text, items } = await native('read', {}, 'browse');
+    return [`URL: ${url}`, `Title: ${title}`, '', String(text ?? ''), '', 'Elements:', ...(items ?? [])].join('\n');
+  }
+
+  const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+
+  async function useBrowser(parsed) {
+    if (!browseUi) throw new Error('The built-in browser is not available.');
+    if (parsed.op === 'help') return parsed.text;
+    if (state.dockTab !== 'browse' || !state.dockOpen) setDock(true, 'browse');
+    const map = {
+      open: () => ({ op: 'open', data: { url: parsed.url } }),
+      read: () => ({ op: 'read', data: {} }),
+      click: () => ({ op: 'click', data: { index: parsed.index } }),
+      type: () => ({ op: 'type', data: { index: parsed.index, text: parsed.text } }),
+      scroll: () => ({ op: 'scroll', data: { up: parsed.up } }),
+      back: () => ({ op: 'back', data: {} }),
+      forward: () => ({ op: 'forward', data: {} }),
+      reload: () => ({ op: 'reload', data: {} }),
+    };
+    const chosen = map[parsed.op]?.();
+    if (!chosen) return L.BROWSE_HELP;
+    await browseAsk(chosen.op, chosen.data);
+    await pause(chosen.op === 'open' ? 900 : 700);
+    return readPage();
+  }
+
+  function placeBrowse() {
+    if (!browseUi) return;
+    const active =
+      isWork() && state.dockOpen && state.dockTab === 'browse' && !document.querySelector('[role=dialog]') && !menu;
+    const rect = browseUi.page.getBoundingClientRect();
+    const k = window.devicePixelRatio || 1;
+    const shown = active && rect.width > 8 && rect.height > 8;
+    const data = shown
+      ? { x: Math.round(rect.left * k), y: Math.round(rect.top * k), w: Math.round(rect.width * k), h: Math.round(rect.height * k), shown: true }
+      : { x: 0, y: 0, w: 0, h: 0, shown: false };
+    const key = JSON.stringify(data);
+    if (key !== browse.placed) {
+      browse.placed = key;
+      postFire('place', data, 'browse');
+    }
+  }
+
+  // --- Zone de saisie : barre intégrée, / et @ --------------------------------------------------
+
+  const FIELDS = 'textarea,[contenteditable=true]';
+
+  function findComposer() {
+    const fields = [...document.querySelectorAll(FIELDS)].filter((f) => !f.closest('[role=dialog]'));
+    const field = fields.find((f) => f.closest('.app-composer-bar')) ?? fields[0];
+    if (!field) return null;
+    let box = field.parentElement;
+    for (let i = 0; box && i < 6; i++, box = box.parentElement) {
+      if (parseFloat(getComputedStyle(box).borderTopLeftRadius) >= 16) return box;
+    }
+    return null;
+  }
+
+  function field() {
+    return ui?.composer?.querySelector(FIELDS) ?? null;
+  }
+
+  function textBefore(f) {
+    if (f instanceof HTMLTextAreaElement) return f.value.slice(0, f.selectionStart ?? 0);
+    const selection = getSelection();
+    if (!selection || !selection.isCollapsed || !f.contains(selection.anchorNode)) return '';
+    return (selection.anchorNode?.textContent ?? '').slice(0, selection.anchorOffset);
+  }
+
+  function typeText(removed, text) {
+    const f = field();
+    if (!f) return;
+    f.focus();
+    if (removed) {
+      if (f instanceof HTMLTextAreaElement) {
+        f.setSelectionRange(Math.max(0, (f.selectionStart ?? 0) - removed), f.selectionStart);
+      } else {
+        const selection = getSelection();
+        if (selection && selection.anchorNode) {
+          selection.setBaseAndExtent(selection.anchorNode, Math.max(0, selection.anchorOffset - removed), selection.anchorNode, selection.anchorOffset);
+        }
+      }
+    }
+    if (text) document.execCommand('insertText', false, text);
+    else if (removed) document.execCommand('delete');
+  }
+
+  const COMMANDS = [
+    { id: 'dossier', hintFr: 'Changer de dossier de travail', hintEn: 'Change working folder', run: () => pickFolder() },
+    { id: 'changes', hintFr: 'Voir les fichiers modifiés', hintEn: 'See modified files', run: () => setDock(true, 'changes') },
+    { id: 'files', hintFr: 'Voir les fichiers du projet', hintEn: 'See project files', run: () => setDock(true, 'files') },
+    { id: 'actions', hintFr: "Voir les actions de l'IA", hintEn: 'See AI actions', run: () => setDock(true, 'actions') },
+    { id: 'terminal', hintFr: 'Ouvrir le terminal du projet', hintEn: 'Open project terminal', run: () => setDock(true, 'terminal') },
+    { id: 'browse', hintFr: 'Ouvrir le navigateur intégré', hintEn: 'Open built-in browser', mac: false, run: () => setDock(true, 'browse') },
+    { id: 'annuler', hintFr: 'Annuler la dernière modification', hintEn: 'Undo the last edit', run: () => undoLast() },
+    { id: 'nouveau', hintFr: 'Nouvelle session', hintEn: 'New session', run: () => go(state.home) },
+    { id: 'commit', hintFr: 'Demander un commit', hintEn: 'Ask for a commit', text: 'Regarde les changements Git, propose un message, puis crée le commit après mon accord.' },
+    { id: 'tests', hintFr: 'Demander les tests', hintEn: 'Ask for tests', text: 'Lance les tests du projet et explique les échecs.' },
+    { id: 'explique', hintFr: 'Demander une présentation du projet', hintEn: 'Ask for a project overview', text: 'Explique la structure de ce projet et par où commencer.' },
+  ];
+
+  async function suggest() {
+    if (!ui || !isWork()) return;
+    const f = field();
+    if (!f || document.activeElement !== f) {
+      if (menu?.kind === 'type') closeMenu();
+      return;
+    }
+    const text = textBefore(f);
+    const command = /^\/([\p{L}]*)$/u.exec(text);
+    if (command) {
+      const wanted = command[1].toLowerCase();
+      const items = [
+        ...L.AGENT_ORDER.map((id) => ({
+          id,
+          hint: FR ? L.AGENTS[id].hintFr : L.AGENTS[id].hintEn,
+          run: () => setMode(id),
+        })),
+        ...COMMANDS.filter((c) => c.mac !== false || !IS_MAC),
+      ]
+        .filter((c) => c.id.startsWith(wanted))
+        .map((c) => ({
+          label: `/${c.id}`,
+          hint: c.hint ?? (c.hintFr ? (FR ? c.hintFr : c.hintEn) : ''),
+          run: () => {
+            typeText(text.length, c.text ?? '');
+            c.run?.();
+          },
+        }));
+      return openMenu(items, 'type');
+    }
+    const mention = /(?:^|\s)@([^\s@]*)$/.exec(text);
+    if (!mention) {
+      if (menu?.kind === 'type') closeMenu();
+      return;
+    }
+    if (!state.project) return;
+    const wanted = mention[1].toLowerCase();
+    let all = [];
+    try {
+      all = await loadFiles(false);
+    } catch {
+      return;
+    }
+    if (!field() || textBefore(field()) !== text) return; // la personne a continué à taper
+    const name = (p) => p.slice(p.lastIndexOf('/') + 1).toLowerCase();
+    const items = all
+      .filter((p) => p.toLowerCase().includes(wanted))
+      .sort((a, b) => Number(name(b).startsWith(wanted)) - Number(name(a).startsWith(wanted)) || a.length - b.length)
+      .slice(0, 30)
+      .map((p) => ({ label: name(p), hint: p, run: () => typeText(mention[1].length + 1, `\`${p}\` `) }));
+    if (!items.length) return openMenu([{ label: t('Aucun fichier ne correspond', 'No file matches'), hint: '', run: () => {} }], 'type');
+    return openMenu(items, 'type');
+  }
+
+  function buildComposerBar() {
+    const bar = U.el('div', 'fsw-composer-bar');
+    bar.id = 'fsw-composer-bar';
+    const agent = U.button('', 'fsw-cb-chip fsw-cb-agent', () => toggleMenu(agentItems(), 'agent', agent));
+    agent.title = t("Changer d'agent", 'Change agent');
+    const changed = U.button('', 'fsw-cb-chip', () => setDock(true, 'changes'));
+    changed.id = 'fsw-cb-changed';
+    const undo = U.button('', 'fsw-cb-chip', () => undoLast());
+    undo.id = 'fsw-cb-undo';
+    const hint = U.el('span', 'fsw-cb-hint', t('/ commandes · @ fichiers', '/ commands · @ files'));
+    bar.append(agent, changed, undo, hint);
+    return { bar, agent, changed, undo };
+  }
+
+  function syncComposer() {
+    if (!ui) return;
+    const want = isWork();
+    if (!want) {
+      ui.composerBar?.remove();
+      ui.composer = null;
+      return;
+    }
+    const composer = findComposer();
+    if (composer !== ui.composer || !ui.composerBar.isConnected) {
+      ui.composer = composer;
+      if (composer) composer.insertBefore(ui.composerBar, composer.firstChild);
+    }
+  }
+
+  // --- État global de l'interface --------------------------------------------------------------
+
+  function changedCount() {
+    const changed = new Set(
+      recentSteps()
+        .filter((s) => s.state === 'done' && L.EDITORS.has(s.name))
+        .map((s) => s.args?.path)
+        .filter(Boolean),
+    );
+    return changed.size;
+  }
+
+  function statusInfo() {
+    const recent = recentSteps();
+    if (state.stopped) return { text: t('Arrêté : les prochaines actions sont refusées.', 'Stopped: further actions are refused.'), kind: 'stopped' };
+    if (state.toolsMissing) return { text: t('Outils absents : Paramètres > Ordinateur.', 'Tools missing: Settings > Computer.'), kind: 'warn' };
+    if (recent.some((s) => s.state === 'running')) return { text: t("En cours ou en attente de ton accord…", 'Running or waiting for your approval…'), kind: 'running' };
+    const n = changedCount();
+    if (n) return { text: t(`${n} fichier${n > 1 ? 's' : ''} modifié${n > 1 ? 's' : ''}`, `${n} file${n > 1 ? 's' : ''} changed`), kind: 'done' };
+    return { text: '', kind: '' };
+  }
+
+  function applyDockState() {
+    const root = document.documentElement;
+    const open = isWork() && state.dockOpen;
+    if (open) root.setAttribute('data-fsp-dock', 'open');
+    else root.removeAttribute('data-fsp-dock');
+    if (!ui) return;
+    ui.dock.dock.hidden = !open;
+    if (open) {
+      for (const btn of ui.dock.tabs.querySelectorAll('.fsw-dtab')) {
+        const on = btn.dataset.tab === state.dockTab;
+        btn.setAttribute('aria-selected', String(on));
+        btn.dataset.on = String(on);
+      }
+      for (const [id, view] of Object.entries(ui.dock.views)) view.hidden = id !== state.dockTab;
+    }
+  }
+
+  function refresh() {
+    if (!ui) return;
+    const root = document.documentElement;
+    if (isWork()) root.setAttribute('data-fsp-work', 'work');
+    else root.removeAttribute('data-fsp-work');
+    applyDockWidth();
+    applyDockState();
+
+    const work = isWork();
+    ui.top.chatBtn.setAttribute('aria-pressed', String(!work));
+    ui.top.workBtn.setAttribute('aria-pressed', String(work));
+    ui.top.chatBtn.dataset.on = String(!work);
+    ui.top.workBtn.dataset.on = String(work);
+    ui.top.project.hidden = !work;
+    ui.top.agent.hidden = !work;
+    ui.top.tabs.hidden = !work;
+    ui.top.projectLabel.textContent = state.project ? state.project.name : t('Choisir un dossier', 'Choose folder');
+    ui.top.project.title = state.project ? state.project.path : t("Dossier de travail de l'IA", 'AI working folder');
+    const team = state.mode === 'equipe' && state.role !== 'orchestrateur' ? ` · ${L.ROLES[state.role]?.label ?? state.role}` : '';
+    const label = work ? `${agentName()}${team}` : '';
+    ui.top.agentLabel.textContent = work ? `${label} ▾` : '';
+    ui.top.agent.setAttribute('aria-label', t(`Agent : ${label}`, `Agent: ${label}`));
+    ui.top.dockBtn.setAttribute('aria-pressed', String(work && state.dockOpen));
+    ui.top.dockBtn.disabled = !work;
+
+    const st = statusInfo();
+    ui.top.statusDot.dataset.kind = st.kind;
+    ui.top.statusDot.hidden = !st.text;
+    ui.top.statusText.textContent = st.text;
+    ui.top.status.hidden = !work || !st.text;
+
+    const recent = recentSteps();
+    ui.top.stop.hidden = !work || !(state.stopped || recent.some((s) => s.state === 'running'));
+    ui.top.stop.textContent = state.stopped ? t('Reprendre', 'Resume') : 'Stop';
+    ui.top.stop.dataset.stopped = String(state.stopped);
+
+    if (ui.composerBar) {
+      ui.composerBar.agent.textContent = label;
+      const count = changedCount();
+      ui.composerBar.changed.textContent = count
+        ? t(`${count} fichier${count > 1 ? 's' : ''} modifié${count > 1 ? 's' : ''}`, `${count} file${count > 1 ? 's' : ''} changed`)
+        : t('Aucun fichier modifié', 'No file changed');
+      ui.composerBar.changed.disabled = !count;
+      const canUndo = state.steps.some(undoable);
+      ui.composerBar.undo.textContent = t('Annuler la dernière', 'Undo last');
+      ui.composerBar.undo.disabled = !canUndo;
+    }
+    updateChangeBadges();
+    if (work) drawTabs();
+    else closeMenu();
+  }
+
+  function setMode(value) {
+    state.mode = value;
+    if (value !== 'off') state.last = value;
+    state.role = 'orchestrateur';
+    state.stopped = false;
+    state.toolsMissing = false;
+    saveMode();
+    closeMenu();
+    syncComposer();
+    refresh();
+    if (isWork()) {
+      refreshProject(false);
+      if (state.dockOpen) activateDockTab();
+      visit();
+    }
+  }
+
+  function activateWork() {
+    setMode(Object.hasOwn(L.AGENTS, state.last) ? state.last : 'build');
+  }
+
+  function toggleStop() {
+    state.stopped = !state.stopped;
+    refresh();
+    if (state.stopped) toast(t('Arrêt demandé : les prochaines actions seront refusées.', 'Stop requested: further actions will be refused.'));
+  }
+
+  function setDock(open, tab) {
+    if (tab && validTabs.includes(tab)) state.dockTab = tab;
+    state.dockOpen = open;
+    saveUi();
+    refresh();
+    if (open && isWork()) activateDockTab();
+  }
+
+  function activateDockTab() {
+    if (!ui) return;
+    const tab = state.dockTab;
+    if (tab === 'changes') showChanges();
+    else if (tab === 'files') showFiles();
+    else if (tab === 'actions') renderActions();
+    else if (tab === 'terminal') updateTerminalControls();
+    else if (tab === 'browse') browse.placed = ''; // force la nouvelle géométrie
+  }
+
+  // --- Projet ----------------------------------------------------------------------------------
+
+  let projectTurn = 0;
+
+  async function refreshProject(notify) {
+    const mine = ++projectTurn;
+    let project = null;
+    try {
+      const value = await native('project');
+      if (value && typeof value === 'object' && typeof value.path === 'string') project = value;
+    } catch {
+      project = null;
+    }
+    if (mine !== projectTurn) return;
+    const moved = (project?.path ?? '') !== (state.project?.path ?? '');
+    state.project = project;
+    if (moved) {
+      state.filesCache = null;
+      state.filesAt = 0;
+      state.changes = [];
+      if (term.running) stopRun();
+      clearTerminal();
+      updateTerminalControls();
+    }
+    refresh();
+    if (isWork() && state.dockOpen) activateDockTab();
+    if (notify) toast(project ? t(`Dossier : ${project.name}`, `Folder: ${project.name}`) : t('Aucun dossier de travail choisi.', 'No working folder chosen.'));
+  }
+
+  async function pickFolder() {
+    if (isRunning()) {
+      toast(t("Attends la fin de l'action en cours.", 'Wait for the current action to finish.'), 'error');
+      return;
+    }
+    try {
+      await window.__TAURI_INTERNALS__.invoke('desktop_tools_pick_workspace');
+    } catch (e) {
+      toast(t('Choix impossible ici : Paramètres > Ordinateur.', 'Cannot choose here: Settings > Computer.'), 'error');
+      try {
+        window.chrome?.webview?.postMessage?.(`fsplus:report:choix du dossier : ${e?.message ?? e}`);
+      } catch {
+        // Rien à faire.
+      }
+    }
+    await refreshProject(true);
+  }
+
+  // --- Actions de l'IA : enregistrement, outils, messages ---------------------------------------
+
+  let stepSerial = 0;
+  let autoShown = false;
+  const newStepId = () => `${Date.now().toString(36)}-${++stepSerial}`;
+
+  function record(name, args) {
+    const step = {
+      id: newStepId(),
+      name,
+      args: args && typeof args === 'object' ? args : {},
+      agent: agentName(),
+      state: 'running',
+      output: '',
+      startedAt: Date.now(),
+    };
+    state.steps.push(step);
+    if (state.steps.length > LIMIT) state.steps.shift();
+    refresh();
+    if (ui && state.dockOpen && state.dockTab === 'actions') renderActions();
+    return step;
+  }
+
+  function finish(step, status, output) {
+    step.state = status;
+    step.output = L.clip(output ?? '', 6000);
+    step.endedAt = Date.now();
+    saveSteps();
+    if (ui) {
+      refresh();
+      if (state.dockOpen) {
+        if (state.dockTab === 'actions') renderActions();
+        else if (state.dockTab === 'changes' && status !== 'blocked' && !L.READERS.has(step.name)) showChanges();
+        else if (state.dockTab === 'files' && status === 'done' && L.EDITORS.has(step.name)) showFiles();
+      }
+      if (status === 'done' && L.EDITORS.has(step.name)) {
+        if (!autoShown) {
+          autoShown = true;
+          setDock(true, 'changes');
+        } else if (state.dockOpen && state.dockTab === 'changes') {
+          showChanges();
+        }
+      }
+    }
+  }
+
+  const reply = (output, isError) =>
+    new Response(JSON.stringify({ output, isError }), {
+      status: 200,
+      headers: { 'content-type': 'application/json', 'Tauri-Response': 'ok' },
+    });
+
+  function refuse(step, reason) {
+    finish(step, 'blocked', reason);
+    return reply(reason, true);
+  }
+
+  async function handleTool(input, options) {
+    const { name, args } = L.readCall(options);
+    const command = name === 'run_command' ? String(args.command ?? '').trim() : '';
+
+    if (L.isFswork(command)) {
+      const parsed = L.parseFswork(command, { browse: !IS_MAC });
+      if (!parsed) return reply('Unknown fswork command. See: fswork help', true);
+      if (parsed.kind === 'help') {
+        const step = record('role', { role: 'help' });
+        if (state.stopped) return refuse(step, L.STOP_MESSAGE);
+        finish(step, 'done', '');
+        return reply(parsed.text, false);
+      }
+      if (parsed.kind === 'role') {
+        const step = record('role', { role: parsed.role });
+        if (state.stopped) return refuse(step, L.STOP_MESSAGE);
+        if (state.mode !== 'equipe' || !Object.hasOwn(L.ROLES, parsed.role)) {
+          return refuse(step, `Roles exist only in Équipe mode: ${Object.keys(L.ROLES).join(', ')}.`);
+        }
+        state.role = parsed.role;
+        finish(step, 'done', '');
+        refresh();
+        return reply(L.ROLES[parsed.role].instruction, false);
+      }
+      if (parsed.kind === 'refuse') {
+        const step = record('browse', { command: command.replace(/^fswork\s+browse\s*/i, '') });
+        return refuse(step, parsed.message);
+      }
+      if (parsed.kind === 'browse') {
+        const step = record('browse', { command: command.replace(/^fswork\s+browse\s*/i, '') });
+        if (state.stopped) return refuse(step, L.STOP_MESSAGE);
+        if (!L.allowed(state.mode, state.role, 'run_command')) {
+          return refuse(step, L.refusal(state.mode, state.role, 'run_command'));
+        }
+        if (parsed.op === 'help') {
+          finish(step, 'done', '');
+          return reply(parsed.text, false);
+        }
+        try {
+          const output = await useBrowser(parsed);
+          finish(step, 'done', output);
+          return reply(output, false);
+        } catch (e) {
+          finish(step, 'failed', e.message);
+          return reply(e.message, true);
+        }
+      }
+      const step = record('role', { role: command });
+      if (state.stopped) return refuse(step, L.STOP_MESSAGE);
+      return refuse(step, parsed.message || 'Unknown fswork command. See: fswork help');
+    }
+
+    const step = record(name, args);
+    if (state.stopped) return refuse(step, L.STOP_MESSAGE);
+    if (!L.allowed(state.mode, state.role, name)) {
+      return refuse(step, L.refusal(state.mode, state.role, name));
+    }
+
+    let snap = null;
+    if (L.EDITORS.has(name) && typeof args.path === 'string') {
+      try {
+        const copy = await native('before', { path: args.path });
+        if (copy && typeof copy.snap === 'string') {
+          snap = copy.snap;
+          step.snap = snap;
+          step.existed = copy.existed;
+          if (name === 'write_file' && typeof copy.text === 'string') step.before = copy.text;
+        }
+      } catch (e) {
+        // Sans sauvegarde, l'action reste possible mais ne pourra pas être annulée.
+        step.problem = t(`Sauvegarde impossible : ${e.message}`, `Snapshot failed: ${e.message}`);
+      }
+      if (state.stopped) return refuse(step, L.STOP_MESSAGE);
+    }
+
+    try {
+      const response = await prevFetch.call(window, input, options);
+      response
+        .clone()
+        .json()
+        .then(async (result) => {
+          const parsed = L.toolResult(result);
+          const ok = response.ok && response.headers.get('Tauri-Response') !== 'error' && parsed.ok;
+          if (ok && snap) {
+            try {
+              await native('after', { snap });
+            } catch {
+              step.snap = null;
+            }
+          }
+          finish(step, ok ? 'done' : 'failed', parsed.output);
+        })
+        .catch(() => finish(step, response.ok ? 'done' : 'failed', ''));
+      return response;
+    } catch (e) {
+      finish(step, 'failed', String(e?.message ?? e));
+      throw e;
+    }
+  }
+
+  const told = new Map();
+
+  function prepareChat(options, target) {
+    const body = JSON.parse(options.body);
+    if (Array.isArray(body.toolResults) && body.toolResults.length) return options;
+    const fieldName = target.field;
+    if (typeof body[fieldName] !== 'string' || !body[fieldName]) return options;
+    // Nouveau message de la personne : la tâche reprend, le rôle repart de l'orchestrateur.
+    state.stopped = false;
+    state.role = 'orchestrateur';
+    state.toolsMissing = L.toolsMissingFor(state.mode, body);
+    if (isWork()) refreshProject(false);
+    refresh();
+    const previous = told.get(target.key) ?? 'off';
+    if (!L.shouldInject(state.mode, previous, state.toolsMissing)) return options;
+    told.set(target.key, state.mode);
+    body[fieldName] += L.NOTES[state.mode];
+    return { ...options, body: JSON.stringify(body) };
+  }
+
+  // --- Interception des appels de l'application ------------------------------------------------
+
+  const prevFetch = window.fetch;
+  window.fetch = function (input, options) {
+    const url = typeof input === 'string' ? input : (input?.href ?? input?.url ?? '');
+    if (options?.method === 'POST') {
+      if (isWork() && L.isToolsUrl(url)) {
+        return handleTool(input, options);
+      }
+      if (typeof options.body === 'string') {
+        const target = L.chatTarget(url);
+        if (target) {
+          let sent = options;
+          try {
+            sent = prepareChat(options, target);
+          } catch {
+            // Le message d'origine part tel quel.
+          }
+          return prevFetch.call(window, input, sent);
+        }
+      }
+    }
+    return prevFetch.apply(window, arguments);
+  };
+
+  // --- Montage ---------------------------------------------------------------------------------
+
+  function mount() {
+    if (!document.body) return;
+    if (window.__fspWorkCss && !document.getElementById('fsw-style')) {
+      const style = document.createElement('style');
+      style.id = 'fsw-style';
+      style.textContent = window.__fspWorkCss;
+      document.head.append(style);
+    }
+    const toasts = U.el('div', 'fsw-toasts');
+    toasts.setAttribute('aria-live', 'polite');
+    const top = buildTopbar();
+    const dock = buildDock();
+    const comp = buildComposerBar();
+    const termView = buildTerminalView();
+    dock.views.terminal.append(termView);
+    const browseView = buildBrowseView();
+    if (browseView) dock.views.browse.append(browseView);
+    document.body.append(toasts, top.bar, dock.dock);
+    ui = { toasts, top, dock, composerBar: comp.bar, composer: null };
+    mounted = true;
+    document.documentElement.setAttribute('data-fsp-top', '');
+    document.documentElement.style.setProperty('--fsw-top', '44px');
+    applyDockWidth();
+
+    document.addEventListener('input', (e) => {
+      if (isWork() && ui.composer && ui.composer.contains(e.target)) suggest();
+    });
+    document.addEventListener('mousedown', (e) => {
+      if (menu && !menu.node.contains(e.target) && !(menu.anchor && menu.anchor.contains?.(e.target))) closeMenu();
+    });
+    window.addEventListener('keydown', menusKeys, true);
+    window.addEventListener('keydown', (e) => {
+      if (!e.isTrusted || e.isComposing) return;
+      if (e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'w') {
+        e.preventDefault();
+        if (isWork()) setMode('off');
+        else activateWork();
+      }
+    });
+    window.addEventListener('resize', () => {
+      browse.placed = '';
+      closeMenu();
+    });
+
+    refresh();
+    if (isWork()) {
+      refreshProject(false);
+      if (state.dockOpen) activateDockTab();
+      visit();
+    }
+
+    // Suivi léger : barre de saisie, onglets de session et géométrie du navigateur intégré.
+    let ticks = 0;
+    const tick = () => {
+      try {
+        if (isWork()) {
+          if (++ticks % 20 === 0 || !ui.composerBar.isConnected) syncComposer();
+          visit();
+        }
+        // Hors Work aussi : le navigateur intégré doit se cacher quand on quitte Work.
+        placeBrowse();
+      } catch (e) {
+        report(e);
+      }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+
+  if (document.readyState === 'loading') addEventListener('DOMContentLoaded', () => {
+    try {
+      mount();
+    } catch (e) {
+      report(e);
+    }
+  });
+  else {
+    try {
+      mount();
+    } catch (e) {
+      report(e);
+    }
+  }
+})();

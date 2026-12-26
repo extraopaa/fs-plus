@@ -6,6 +6,7 @@
 |---|---|
 | `loader/` | `msimg32.dll`, chargé par l'application au démarrage. Transmet les appels au vrai composant Windows, se branche sur WebView2 et dessine le verre. |
 | `glass/` | Partie affichée dans la page, écrite en Rust puis convertie en JavaScript, car la page interdit le WebAssembly. |
+| `work-core/` | Socle du mode Work, partagé Windows/macOS : dossier de travail, fichiers, Git, sauvegardes/annulation, commandes et arrêt. |
 | `setup/` | Installateur. |
 | `mac/` | Version macOS : `fsplus.dylib`, chargé par `DYLD_INSERT_LIBRARIES` dans une copie re-signée de l'application, lanceur et application `FS Plus.app`. |
 | `tools/` | Conversion, contrôle de la conversion et signature. |
@@ -15,6 +16,27 @@
 L'IA lance `fsplus …` avec `run_command`, un outil de l'application. `loader/src/pc.js` reconnaît cette
 commande et la transmet à `loader/src/control/`, qui agit puis capture l'écran. La page envoie la capture
 dans les fichiers du compte et la joint au résultat. Aucun port n'est ouvert.
+
+### Mode Work
+
+Le mode Work vit dans la page (`loader/src/work/` : `logic.js` pour les règles, `ui.js` pour les briques
+d'affichage, `app.js` pour l'interface, `work.css` pour les styles). `loader/build.rs` et `mac/build.rs`
+assemblent ces fichiers dans `loader/src/page.js`, à la place de `/*WORK*/`.
+
+La page parle au natif par `window.chrome.webview` :
+
+- `fsplus:work:<json>` (demandes `project`, `files`, `read`, `changes`, `diff`, `before`, `after`,
+  `undo`, `reveal`, `run`, `kill`) ; réponses `{id, ok, value|error}`, flux des commandes
+  `{run, data}` puis `{run, done, code, duration_ms, killed}`. Côté Windows : `loader/src/work.rs` et
+  `loader/src/browse.rs` ; côté macOS : `mac/src/work.rs` (sans navigateur intégré). Toute la logique
+  commune est dans `work-core/`.
+- `fsplus:browse:<json>` (Windows seulement) : `loader/src/browse.rs` pilote une seconde WebView2 avec
+  un dossier de données séparé (`FS Plus/browse`).
+
+Les modifications de l'IA sont enregistrées avant/après (`work-core/src/snap.rs`) pour pouvoir être
+annulées seulement si le fichier n'a pas changé depuis. Tests : `cargo test --manifest-path
+work-core/Cargo.toml`, `cargo test --manifest-path loader/Cargo.toml` et `node --test
+tools/work.test.mjs`.
 
 Journal technique : `%LOCALAPPDATA%\FS Plus\fs-plus.log`.
 
@@ -41,7 +63,7 @@ mac/build.sh
 ```
 
 `dist/fsplus.dylib` (addon universel signé ad-hoc) et `dist/mac/FS-Plus-macOS.dmg` sont créés.
-Le workflow `.github/workflows/mac.yml` fait de même sur GitHub (macos-14).
+Le workflow `.github/workflows/mac.yml` fait de même sur GitHub (macos-15).
 
 FS Plus.app copie FranceStudent IA dans `~/Library/Application Support/FS Plus/App/`, y installe le
 lanceur (`francestudent-gpt`, le vrai binaire devient `francestudent-gpt.real`), re-signe la copie

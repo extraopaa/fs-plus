@@ -4,6 +4,7 @@
   window.__fsPlus = true;
   /*PC*/
   /*FOLLOW*/
+  /*WORK*/
   /*MODULE*/
   // La page interdit le WebAssembly. Le module est déjà converti en JavaScript :
   // ce remplaçant, visible ici seulement, le donne au chargeur de wasm-bindgen.
