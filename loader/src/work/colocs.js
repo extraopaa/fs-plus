@@ -1,4 +1,4 @@
-// Onglet Colocs : agents IA natifs de FS Plus (roster, conversations, approbations).
+// Onglet MausBot (Colocs) : agents IA natifs de FS Plus, portage adapté d'OpenMausBot.
 // S'appuie sur la logique pure de colocs-core.js (window.fsColocsCore) et sur l'API
 // FranceStudent IA avec le jeton de la session. Aucun HTML dynamique : tout est construit
 // avec createElement / textContent.
@@ -10,10 +10,15 @@
   if (!C) return;
 
   const API = 'https://api.francestudent.org';
-  const KEYS = { list: 'fsp-colocs:list', chats: 'fsp-colocs:chats', selected: 'fsp-colocs:selected' };
+  const KEYS = {
+    list: 'fsp-colocs:list',
+    chats: 'fsp-colocs:chats',
+    threads: 'fsp-colocs:threads',
+    active: 'fsp-colocs:active',
+    selected: 'fsp-colocs:selected',
+    chief: 'fsp-colocs:chief',
+  };
   const WORK_BASE = 910000000;
-  const TEAM_PRESETS = ['codeur', 'redacteur', 'chercheur', 'testeur', 'assistant'];
-  const SHOW_PRESETS = ['codeur', 'redacteur', 'chercheur', 'testeur'];
 
   // --- Langue et petits utilitaires -------------------------------------------------------------
 
@@ -71,6 +76,9 @@
     close: 'M6 6l12 12M18 6L6 18',
     users: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75',
     block: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M6 6l12 12',
+    crown: 'M4 18h16M5 8l4 4 3-6 3 6 4-4-1 8H6z',
+    chevron: 'M6 9l6 6 6-6',
+    history: 'M3 12a9 9 0 1 0 3-6.7M3 4v5h5M12 8v4l3 2',
   };
 
   function icon(name, className) {
@@ -127,7 +135,8 @@
   const state = {
     open: false,
     bots: [],
-    chats: {},
+    threads: {},
+    active: {},
     selected: '',
     filter: '',
     unread: new Set(),
@@ -136,6 +145,11 @@
     streaming: new Map(),
     errors: new Map(),
     cleared: new Map(),
+    delegations: new Map(),
+    modelMenu: '',
+    threadsMenu: '',
+    delegate: null,
+    presetCat: 'all',
     modal: null,
     confirm: null,
     focusComposer: false,
@@ -143,57 +157,178 @@
 
   let idSerial = 0;
   const newId = () => `${Date.now().toString(36)}-${++idSerial}`;
+  let threadSerial = 0;
+  const seenThreadIds = new Set();
+  const newThreadId = () => `t${Date.now().toString(36)}${(++threadSerial).toString(36)}${Math.random().toString(36).slice(2, 5)}`;
 
-  function loadState() {
-    const list = store.get(KEYS.list, []);
-    const seen = new Set();
-    if (Array.isArray(list)) {
-      for (const raw of list) {
-        if (!raw || typeof raw !== 'object' || !raw.id) continue;
-        const id = String(raw.id);
-        if (seen.has(id) || state.bots.length >= C.MAX_BOTS) continue;
-        seen.add(id);
-        const clean = C.normalizeProfile(raw);
-        state.bots.push({ id, ...clean, createdAt: Number(raw.createdAt) || Date.now() });
-      }
-    }
-    const chats = store.get(KEYS.chats, {});
-    if (chats && typeof chats === 'object') {
-      for (const bot of state.bots) {
-        const raw = Array.isArray(chats[bot.id]) ? chats[bot.id] : [];
-        state.chats[bot.id] = C.trimMessages(raw).map((m) =>
-          m.role === 'tool' && m.state === 'running' ? { ...m, state: 'failed' } : m,
-        );
-      }
-    } else {
-      for (const bot of state.bots) state.chats[bot.id] = [];
-    }
-    const saved = store.get(KEYS.selected, '');
-    state.selected = state.bots.some((b) => b.id === saved) ? saved : (state.bots[0]?.id || '');
+  const makeThread = () => {
+    const th = { id: newThreadId(), title: '', at: Date.now(), messages: [] };
+    seenThreadIds.add(th.id);
+    return th;
+  };
+
+  function normalizeThread(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    let id = typeof raw.id === 'string' && raw.id ? raw.id : newThreadId();
+    if (seenThreadIds.has(id)) id = newThreadId();
+    seenThreadIds.add(id);
+    const rawMessages = Array.isArray(raw.messages) ? raw.messages : [];
+    const messages = C.trimMessages(rawMessages).map((m) =>
+      (m.role === 'tool' && m.state === 'running') || (m.role === 'delegate' && m.state === 'running')
+        ? { ...m, state: 'failed' }
+        : m,
+    );
+    const title = String(raw.title || '').slice(0, 80);
+    const at = Number(raw.at) || (messages.length ? Number(messages[messages.length - 1].at) || Date.now() : Date.now());
+    return { id, title: C.threadTitle(messages) || title, at, messages };
   }
 
-  const saveList = () =>
+  function threadsOf(botId) {
+    if (!Array.isArray(state.threads[botId])) state.threads[botId] = [];
+    return state.threads[botId];
+  }
+
+  function activeThreadId(botId) {
+    const list = threadsOf(botId);
+    const want = state.active[botId];
+    if (want && list.some((th) => th.id === want)) return want;
+    if (!list.length) list.push(makeThread());
+    state.active[botId] = list[0].id;
+    return state.active[botId];
+  }
+
+  function activeThread(botId) {
+    const list = threadsOf(botId);
+    const id = activeThreadId(botId);
+    return list.find((th) => th.id === id) || list[0];
+  }
+
+  const messagesOf = (botId) => activeThread(botId).messages;
+  const threadById = (botId, threadId) => threadsOf(botId).find((th) => th.id === threadId) || null;
+  const selectedBot = () => state.bots.find((b) => b.id === state.selected) || null;
+
+  const threadHasRunningDelegate = (thread) =>
+    Boolean(thread && Array.isArray(thread.messages) && thread.messages.some((m) => m && m.role === 'delegate' && m.state === 'running'));
+
+  function botRunning(botId) {
+    const list = threadsOf(botId);
+    for (const th of list) {
+      if (state.running.has(th.id) || threadHasRunningDelegate(th)) return true;
+    }
+    return false;
+  }
+
+  function saveList() {
     store.set(
       KEYS.list,
       state.bots.map((b) => ({ id: b.id, ...C.normalizeProfile(b), createdAt: b.createdAt || Date.now() })),
     );
+  }
 
-  const saveChats = () => {
+  function saveThreads() {
     const out = {};
     for (const bot of state.bots) {
-      const list = state.chats[bot.id];
-      if (Array.isArray(list) && list.length) out[bot.id] = C.trimMessages(list);
+      const list = Array.isArray(state.threads[bot.id]) ? state.threads[bot.id] : [];
+      const activeId = state.active[bot.id];
+      const kept = list
+        .filter(
+          (th) =>
+            th &&
+            (th.messages.length > 0 ||
+              th.id === activeId ||
+              state.running.has(th.id) ||
+              threadHasRunningDelegate(th)),
+        )
+        .map((th) => ({
+          id: th.id,
+          title: C.threadTitle(th.messages) || th.title || '',
+          at: Number(th.at) || Date.now(),
+          messages: C.trimMessages(th.messages),
+        }));
+      if (kept.length) out[bot.id] = kept;
     }
-    store.set(KEYS.chats, out);
-  };
+    store.set(KEYS.threads, out);
+  }
 
+  const saveActive = () => store.set(KEYS.active, { ...state.active });
   const saveSelected = () => store.set(KEYS.selected, state.selected);
 
-  const messagesOf = (botId) => {
-    if (!Array.isArray(state.chats[botId])) state.chats[botId] = [];
-    return state.chats[botId];
-  };
-  const selectedBot = () => state.bots.find((b) => b.id === state.selected) || null;
+  function loadState() {
+    const list = store.get(KEYS.list, []);
+    if (Array.isArray(list)) {
+      for (const raw of list) {
+        if (!raw || typeof raw !== 'object' || !raw.id) continue;
+        const id = String(raw.id);
+        if (state.bots.some((b) => b.id === id) || state.bots.length >= C.MAX_BOTS) continue;
+        const clean = C.normalizeProfile(raw);
+        state.bots.push({ id, ...clean, createdAt: Number(raw.createdAt) || Date.now() });
+      }
+    }
+
+    // MausBot, Chief of Staff intégré : ajouté une seule fois, toujours en tête.
+    const seeded = store.get(KEYS.chief, false) === true;
+    let listDirty = false;
+    if (!state.bots.some((b) => C.isChief(b)) && !seeded) {
+      if (state.bots.length < C.MAX_BOTS) {
+        let chief = C.createChief();
+        if (state.bots.some((b) => b.id === chief.id)) chief = { ...chief, id: `chief-${Date.now().toString(36)}` };
+        state.bots.unshift(chief);
+        listDirty = true;
+      }
+      if (state.bots.some((b) => C.isChief(b))) store.set(KEYS.chief, true);
+    } else if (!seeded) {
+      store.set(KEYS.chief, true);
+    }
+    const chiefIndex = state.bots.findIndex((b) => C.isChief(b));
+    if (chiefIndex > 0) {
+      const [chief] = state.bots.splice(chiefIndex, 1);
+      state.bots.unshift(chief);
+      listDirty = true;
+    }
+
+    const rawThreads = store.get(KEYS.threads, null);
+    const legacy = store.get(KEYS.chats, null);
+    const rawActive = store.get(KEYS.active, {});
+    for (const bot of state.bots) {
+      const arr =
+        rawThreads && typeof rawThreads === 'object' && Array.isArray(rawThreads[bot.id]) ? rawThreads[bot.id] : [];
+      const threads = [];
+      for (const raw of arr) {
+        const th = normalizeThread(raw);
+        if (th) threads.push(th);
+      }
+      if (!threads.length) {
+        const legacyMsgs = legacy && typeof legacy === 'object' && Array.isArray(legacy[bot.id]) ? legacy[bot.id] : null;
+        if (legacyMsgs && legacyMsgs.length) {
+          const th = normalizeThread({
+            id: '',
+            title: '',
+            at: Number(legacyMsgs[legacyMsgs.length - 1]?.at) || Date.now(),
+            messages: legacyMsgs,
+          });
+          if (th) threads.push(th);
+        }
+        if (!threads.length) threads.push(makeThread());
+      }
+      state.threads[bot.id] = threads;
+      const want = rawActive && typeof rawActive === 'object' && typeof rawActive[bot.id] === 'string' ? rawActive[bot.id] : '';
+      state.active[bot.id] = threads.some((th) => th.id === want) ? want : threads[0].id;
+    }
+
+    const saved = store.get(KEYS.selected, '');
+    state.selected = state.bots.some((b) => b.id === saved) ? saved : state.bots[0]?.id || '';
+
+    if (listDirty) saveList();
+    saveThreads();
+    saveActive();
+    if (legacy !== null) {
+      try {
+        localStorage.removeItem(KEYS.chats);
+      } catch {
+        // Ancienne clé déjà absente.
+      }
+    }
+  }
 
   loadState();
 
@@ -213,6 +348,7 @@
   let streamBubble = null;
   let composerBotId = '';
   const streamTimers = new Map();
+  const delegateTimers = new Map();
 
   const TOOL_ICONS = { read: 'file', search: 'search', edit: 'edit', run: 'terminal', other: 'dot' };
 
@@ -237,6 +373,11 @@
       return '';
     }
   }
+
+  const providerLabel = (id) => {
+    const label = C.PROVIDER_LABELS?.[id] || id || '';
+    return !FR && label === 'Autres' ? 'Other' : label;
+  };
 
   // --- Rendu Markdown sûr -----------------------------------------------------------------------
 
@@ -321,15 +462,17 @@
     return headers;
   }
 
-  function modelId() {
+  function appModelId() {
     try {
       const value = Number(localStorage.getItem('fs.agentId'));
-      if (Number.isFinite(value) && value !== 0) return value;
+      if (C.modelById(value)) return value;
     } catch {
       // Stockage indisponible.
     }
-    return -1002;
+    return C.DEFAULT_MODEL;
   }
+
+  const effectiveModel = (bot) => C.resolveModel(bot?.model, appModelId());
 
   // Canal natif fsplus:work réservé à cet onglet : identifiants 910000000+.
   const bridge = window.chrome?.webview || null;
@@ -420,7 +563,7 @@
     return pending;
   }
 
-  async function executeTool(bot, name, args) {
+  async function executeTool(bot, name, args, threadId) {
     const profile = C.normalizeProfile(bot);
     if (!C.allowedTools(profile).includes(name)) {
       return {
@@ -428,8 +571,8 @@
         isError: true,
       };
     }
-    if (C.needsApproval(name)) {
-      const allowed = await askApproval(bot, name, args);
+    if (C.needsApproval(name, profile, args)) {
+      const allowed = await askApproval(threadId, bot, name, args);
       if (!allowed) {
         return {
           output: 'The user denied this action. Do not retry it; continue without it or ask how to proceed.',
@@ -469,23 +612,42 @@
     return t(`Autoriser ${name} ?`, `Allow ${name}?`);
   }
 
-  function askApproval(bot, name, args) {
+  function askApproval(threadId, bot, name, args) {
     return new Promise((resolve) => {
-      state.asks.set(bot.id, { name, args, resolve: (allowed) => resolve(allowed) });
-      renderMainIfSelected(bot.id, true);
+      state.asks.set(threadId, { botId: bot.id, name, args, resolve: (allowed) => resolve(allowed) });
+      renderMainIfSelected(bot.id, true, threadId);
     });
   }
 
-  function resolveAsk(botId, allowed) {
-    const ask = state.asks.get(botId);
+  function resolveAsk(threadId, choice) {
+    const ask = state.asks.get(threadId);
     if (!ask) return;
-    state.asks.delete(botId);
+    state.asks.delete(threadId);
+    let allowed = false;
+    if (choice === 'always') {
+      allowed = true;
+      const bot = state.bots.find((b) => b.id === ask.botId);
+      if (bot) {
+        bot.grants = C.addGrant(bot, ask.name, ask.args);
+        saveList();
+        if (ask.name === 'edit_file' || ask.name === 'write_file') {
+          toast(t('Modifications de fichiers toujours autorisées', 'File edits always allowed'));
+        } else if (ask.name === 'run_command') {
+          toast(t('Commande toujours autorisée', 'Command always allowed'));
+        } else {
+          toast(t('Action toujours autorisée', 'Action always allowed'));
+        }
+      }
+    } else {
+      allowed = Boolean(choice);
+    }
     try {
-      ask.resolve(Boolean(allowed));
+      ask.resolve(allowed);
     } catch {
       // Déjà résolue.
     }
-    renderMainIfSelected(botId, false);
+    const bot = state.bots.find((b) => b.id === ask.botId);
+    if (bot) renderMainIfSelected(bot.id, false, threadId);
   }
 
   // --- Rendu : liste des colocs -----------------------------------------------------------------
@@ -517,11 +679,17 @@
       item.append(avatar(bot));
       const main = el('span', 'fsw-cl-item-main');
       const top = el('span', 'fsw-cl-item-top');
+      if (C.isChief(bot)) {
+        const crown = el('span', 'fsw-cl-crown');
+        crown.title = 'Chief of Staff';
+        crown.append(icon('crown'));
+        top.append(crown);
+      }
       top.append(el('b', 'fsw-cl-item-name', bot.name), el('span', 'fsw-cl-item-role', bot.role));
-      const running = state.running.has(bot.id);
+      const running = botRunning(bot.id);
       const preview = running
         ? t('Travaille…', 'Working…')
-        : C.lastPreview(messagesOf(bot.id)) || t('Nouveau coloc', 'New Coloc');
+        : C.lastPreview(messagesOf(bot.id)) || t('Nouvelle conversation', 'New conversation');
       main.append(top, el('span', 'fsw-cl-item-preview', preview));
       item.append(main);
       if (running) {
@@ -550,49 +718,103 @@
     badge.append(icon('logo'));
     box.append(
       badge,
-      el('h2', '', t('Rencontre tes Colocs', 'Meet your Colocs')),
+      el('h2', '', t('Rencontre MausBot et tes Colocs', 'Meet MausBot and your Colocs')),
       el(
         'p',
         '',
         t(
-          "Des agents IA FranceStudent IA, chacun avec son prénom, sa personnalité, ses outils et sa propre conversation. Crée-en autant que tu veux : ils t'aident sur le code, les textes, les révisions… et te demandent ton accord avant chaque action.",
-          'FranceStudent IA agents, each with its own name, personality, tools and conversation. Create as many as you want: they help with code, writing, studying… and ask your approval before each action.',
+          "MausBot, ton Chief of Staff, et ses colocs sont des agents IA FranceStudent IA adaptés d'OpenMausBot : chacun a son prénom, son rôle, sa mémoire, son modèle et ses conversations. Choisis un modèle dans la galerie pour commencer.",
+          'MausBot, your Chief of Staff, and its Colocs are FranceStudent IA agents adapted from OpenMausBot: each has its own name, role, memory, model and conversations. Pick a template in the gallery to start.',
         ),
       ),
     );
-    const grid = el('div', 'fsw-cl-presets');
-    for (const id of SHOW_PRESETS) {
-      const preset = C.PRESETS.find((p) => p.id === id);
-      if (!preset) continue;
-      const card = button('fsw-cl-preset', '', () => createFromPreset(preset.id));
-      card.dataset.preset = preset.id;
-      card.append(el('span', '', preset.emoji), el('b', '', preset.label), el('small', '', preset.hint));
-      grid.append(card);
-    }
-    box.append(grid);
+    const actions = el('div', 'fsw-cl-hero-actions');
+    const add = button('fsw-cl-hero-add', '', () => openCreateModal());
+    add.append(icon('plus'), el('span', '', t('Ajouter un coloc', 'Add a Coloc')));
     const team = button('fsw-cl-team', '', () => createTeam());
     team.append(icon('users'), el('span', '', t("Créer l'équipe complète", 'Create the full team')));
-    box.append(team);
-    box.append(el('small', 'fsw-cl-credit', t("Inspiré d'OpenMausBot (open source, Apache 2.0)", 'Inspired by OpenMausBot (open source, Apache 2.0)')));
+    actions.append(add, team);
+    box.append(actions);
+    box.append(
+      el(
+        'small',
+        'fsw-cl-credit',
+        t("Adapté d'OpenMausBot (open source, Apache 2.0)", 'Adapted from OpenMausBot (open source, Apache 2.0)'),
+      ),
+    );
     return box;
   }
 
   function buildHero(bot) {
     const hero = el('div', 'fsw-cl-hero');
     hero.append(avatar(bot, 'fsw-cl-avatar-lg'));
-    hero.append(el('b', '', bot.name), el('small', '', bot.role));
-    hero.append(
-      el('p', '', (bot.instructions || t('Pose ta question ou confie-moi une tâche.', 'Ask a question or give me a task.')).slice(0, 400)),
-    );
+    const nameRow = el('div', 'fsw-cl-hero-name');
+    if (C.isChief(bot)) {
+      const crown = el('span', 'fsw-cl-crown');
+      crown.append(icon('crown'));
+      nameRow.append(crown);
+    }
+    nameRow.append(el('b', '', bot.name));
+    if (C.isChief(bot)) nameRow.append(el('span', 'fsw-cl-chief-tag', 'Chief of Staff'));
+    hero.append(nameRow);
+    hero.append(el('small', '', bot.role));
+
+    const preset = C.presetById(bot.presetId);
+    let description = '';
+    if (C.isChief(bot)) {
+      description = t(
+        "Ton Chief of Staff : il t'aide au quotidien, connaît toute l'équipe et te dit à quel coloc confier chaque demande. Utilise le bouton Déléguer pour confier une question à un coéquipier.",
+        'Your Chief of Staff: helps you day to day, knows the whole team and tells you which Coloc should handle each request. Use the Delegate button to hand a question to a teammate.',
+      );
+    } else if (preset && preset.hint) {
+      description = preset.hint;
+    } else {
+      description = (bot.instructions || t('Pose ta question ou confie-moi une tâche.', 'Ask a question or give me a task.')).slice(0, 400);
+    }
+    hero.append(el('p', '', description));
+
+    let suggestions = [];
+    if (C.isChief(bot)) {
+      suggestions = [
+        t('Que peuvent faire mes colocs ?', 'What can my Colocs do?'),
+        t("Présente-moi mon équipe", 'Introduce my team'),
+        t('Organise ma journée', 'Plan my day'),
+      ];
+    } else if (preset && Array.isArray(preset.tryAsking) && preset.tryAsking.length) {
+      suggestions = preset.tryAsking
+        .map((q) => (q && typeof q === 'object' ? q[FR ? 'fr' : 'en'] : String(q || '')))
+        .filter(Boolean)
+        .slice(0, 3);
+    }
+    if (!suggestions.length) {
+      suggestions = [
+        t('Présente-toi en une phrase', 'Introduce yourself in one sentence'),
+        t('Que peux-tu faire ?', 'What can you do?'),
+        t('Aide-moi sur ce projet', 'Help me with this project'),
+      ];
+    }
     const suggests = el('div', 'fsw-cl-suggests');
-    for (const text of [
-      t('Présente-toi en une phrase', 'Introduce yourself in one sentence'),
-      t('Que peux-tu faire ?', 'What can you do?'),
-      t('Aide-moi sur ce projet', 'Help me with this project'),
-    ]) {
+    for (const text of suggestions) {
       suggests.append(button('fsw-cl-suggest', text, () => sendMessage(bot, text)));
     }
     hero.append(suggests);
+
+    if (C.isChief(bot)) {
+      const actions = el('div', 'fsw-cl-hero-actions');
+      const add = button('fsw-cl-hero-add', '', () => openCreateModal());
+      add.append(icon('plus'), el('span', '', t('Ajouter un coloc', 'Add a Coloc')));
+      const team = button('fsw-cl-team', '', () => createTeam());
+      team.append(icon('users'), el('span', '', t("Créer l'équipe complète", 'Create the full team')));
+      actions.append(add, team);
+      hero.append(actions);
+      hero.append(
+        el(
+          'small',
+          'fsw-cl-credit',
+          t("Adapté d'OpenMausBot (open source, Apache 2.0)", 'Adapted from OpenMausBot (open source, Apache 2.0)'),
+        ),
+      );
+    }
     return hero;
   }
 
@@ -622,7 +844,7 @@
     return wrap;
   }
 
-  function buildAsk(bot, ask) {
+  function buildAsk(bot, ask, threadId) {
     const box = el('div', 'fsw-cl-ask');
     const head = el('div', 'fsw-cl-ask-head');
     head.append(icon('shield'), el('b', '', t('Autoriser cette action ?', 'Allow this action?')));
@@ -633,53 +855,167 @@
     }
     const actions = el('div', 'fsw-cl-ask-actions');
     actions.append(
-      button('fsw-cl-deny', t('Refuser', 'Deny'), () => resolveAsk(bot.id, false)),
-      button('fsw-cl-allow', t('Autoriser', 'Allow'), () => resolveAsk(bot.id, true)),
+      button('fsw-cl-deny', t('Refuser', 'Deny'), () => resolveAsk(threadId, false)),
+      button('fsw-cl-allow', t('Autoriser', 'Allow'), () => resolveAsk(threadId, true)),
+      button('fsw-cl-allow-always', t('Toujours autoriser', 'Always allow'), () => resolveAsk(threadId, 'always'), {
+        title: t('Ne plus demander pour cette action', 'Never ask again for this action'),
+      }),
     );
     box.append(actions);
     return box;
   }
 
+  function stopDelegation(messageId) {
+    const ctrl = state.delegations.get(messageId);
+    if (!ctrl) return;
+    ctrl.stopRequested = true;
+    try {
+      ctrl.controller.abort();
+    } catch {
+      // Déjà arrêtée.
+    }
+  }
+
+  function buildDelegate(bot, message) {
+    const stateName = ['running', 'done', 'failed'].includes(message.state) ? message.state : 'done';
+    const card = el('div', 'fsw-cl-delegate');
+    card.dataset.state = stateName;
+    const head = el('div', 'fsw-cl-delegate-head');
+    const ico = el('span', 'fsw-cl-delegate-ico');
+    ico.append(icon('users'));
+    head.append(
+      ico,
+      el('span', 'fsw-cl-delegate-who', `${bot.name} → ${message.toEmoji || '🤖'} ${message.toName || t('Coloc', 'Coloc')}`),
+      el('small', 'fsw-cl-delegate-time', clock(message.at)),
+    );
+    card.append(head);
+    card.append(el('div', 'fsw-cl-delegate-q', message.question || ''));
+    if (message.answer) {
+      const answer = el('div', 'fsw-cl-delegate-a fsw-cl-md');
+      renderMarkdownInto(answer, message.answer);
+      card.append(answer);
+    }
+    if (stateName === 'running') {
+      const row = el('div', 'fsw-cl-delegate-state');
+      row.append(
+        el('i', 'fsw-cl-spin'),
+        el('span', '', t(`${message.toName || 'Le coloc'} répond…`, `${message.toName || 'The Coloc'} is replying…`)),
+        button('fsw-cl-delegate-stop', t('Arrêter', 'Stop'), () => stopDelegation(message.id)),
+      );
+      card.append(row);
+    }
+    return card;
+  }
+
   function buildThread(bot) {
-    const thread = el('div', 'fsw-cl-thread');
+    const thread = activeThread(bot.id);
+    const threadId = thread.id;
+    const wrap = el('div', 'fsw-cl-thread');
     let bubble = null;
-    const messages = messagesOf(bot.id);
+    const messages = thread.messages;
     if (!messages.length) {
-      thread.append(buildHero(bot));
-      return { thread, bubble };
+      wrap.append(buildHero(bot));
+      return { thread: wrap, bubble };
     }
     for (const message of messages) {
       if (!message || typeof message !== 'object') continue;
       if (message.role === 'user') {
         const row = el('div', 'fsw-cl-msg fsw-cl-msg-user');
         row.append(el('div', 'fsw-cl-bubble', message.text || ''), el('small', 'fsw-cl-time', clock(message.at)));
-        thread.append(row);
+        wrap.append(row);
       } else if (message.role === 'assistant') {
         const row = el('div', 'fsw-cl-msg fsw-cl-msg-bot');
         row.append(avatar(bot, 'fsw-cl-avatar-sm'));
         const body = el('div', 'fsw-cl-bubble fsw-cl-md');
         renderMarkdownInto(body, message.text || '');
         row.append(body);
-        thread.append(row);
+        wrap.append(row);
       } else if (message.role === 'tool') {
-        thread.append(buildTool(message));
+        wrap.append(buildTool(message));
+      } else if (message.role === 'delegate') {
+        wrap.append(buildDelegate(bot, message));
       }
     }
-    const ask = state.asks.get(bot.id);
-    if (ask) thread.append(buildAsk(bot, ask));
-    const error = state.errors.get(bot.id);
-    if (error) thread.append(el('div', 'fsw-cl-error', error));
-    if (state.running.has(bot.id)) {
+    const ask = state.asks.get(threadId);
+    if (ask) wrap.append(buildAsk(bot, ask, threadId));
+    const error = state.errors.get(threadId);
+    if (error) wrap.append(el('div', 'fsw-cl-error', error));
+    if (state.running.has(threadId)) {
       const row = el('div', 'fsw-cl-msg fsw-cl-msg-bot');
       row.append(avatar(bot, 'fsw-cl-avatar-sm'));
       bubble = el('div', 'fsw-cl-bubble fsw-cl-md');
-      const streaming = state.streaming.get(bot.id);
+      const streaming = state.streaming.get(threadId);
       if (streaming && streaming.text) renderMarkdownInto(bubble, streaming.text);
       else bubble.append(el('i', 'fsw-cl-spin'));
       row.append(bubble);
-      thread.append(row);
+      wrap.append(row);
     }
-    return { thread, bubble };
+    return { thread: wrap, bubble };
+  }
+
+  function buildModelMenu(bot) {
+    const menu = el('div', 'fsw-cl-model-menu');
+    menu.setAttribute('role', 'menu');
+    menu.append(el('div', 'fsw-cl-menu-head', t(`Modèle de ${bot.name}`, `${bot.name}'s model`)));
+
+    const makeItem = (id, name, sub, tag, selected) => {
+      const item = button('fsw-cl-model-item', '', () => setBotModel(bot, id));
+      item.dataset.model = String(id);
+      item.dataset.on = String(selected);
+      item.setAttribute('role', 'menuitemradio');
+      item.setAttribute('aria-checked', String(selected));
+      item.append(el('span', 'fsw-cl-model-name', name));
+      if (tag) item.append(el('span', 'fsw-cl-model-tag', tag));
+      if (sub) item.append(el('span', 'fsw-cl-model-sub', sub));
+      if (selected) item.append(icon('check', 'fsw-cl-model-check'));
+      return item;
+    };
+
+    const defaultItem = makeItem(0, t("Modèle de l'application", 'App model'), C.modelLabel(appModelId()), '', bot.model === 0);
+    defaultItem.classList.add('fsw-cl-model-default');
+    menu.append(defaultItem, el('div', 'fsw-cl-model-sep'));
+
+    for (const group of C.modelGroups()) {
+      menu.append(el('div', 'fsw-cl-model-group', providerLabel(group.id)));
+      for (const model of group.models) {
+        menu.append(makeItem(model.id, model.label, '', providerLabel(model.provider), bot.model === model.id));
+      }
+    }
+    return menu;
+  }
+
+  function buildThreadsMenu(bot) {
+    const menu = el('div', 'fsw-cl-threads-menu');
+    menu.append(el('div', 'fsw-cl-menu-head', t('Conversations', 'Conversations')));
+    const activeId = activeThreadId(bot.id);
+    for (const thread of threadsOf(bot.id)) {
+      const item = el('div', 'fsw-cl-thread-item');
+      item.dataset.on = String(thread.id === activeId);
+      const open = button('fsw-cl-thread-open', '', () => switchThread(bot.id, thread.id));
+      open.dataset.thread = thread.id;
+      const title = C.threadTitle(thread.messages) || thread.title || t('Nouvelle conversation', 'New conversation');
+      open.append(
+        el('span', 'fsw-cl-thread-name', title),
+        el('span', 'fsw-cl-thread-preview', C.lastPreview(thread.messages) || t('Aucun message', 'No messages')),
+      );
+      const del = button(
+        'fsw-cl-thread-del',
+        '',
+        (e) => {
+          e.stopPropagation();
+          state.threadsMenu = '';
+          state.confirm = { kind: 'thread', botId: bot.id, threadId: thread.id };
+          renderMain();
+          renderModal();
+        },
+        { title: t('Supprimer la conversation', 'Delete conversation') },
+      );
+      del.dataset.thread = thread.id;
+      del.append(icon('trash'));
+      item.append(open, del);
+      menu.append(item);
+    }
+    return menu;
   }
 
   function buildHead(bot) {
@@ -689,25 +1025,53 @@
     info.append(el('b', '', bot.name), el('small', '', `${bot.role} · FranceStudent IA`));
     head.append(info);
     const actions = el('div', 'fsw-cl-head-actions');
-    if (state.running.has(bot.id)) {
+
+    const modelBtn = button('fsw-cl-model-btn', '', () => {
+      state.modelMenu = state.modelMenu === bot.id ? '' : bot.id;
+      state.threadsMenu = '';
+      renderMain();
+    }, { title: t('Choisir le modèle', 'Choose model') });
+    modelBtn.dataset.act = 'model';
+    modelBtn.setAttribute('aria-haspopup', 'menu');
+    modelBtn.setAttribute('aria-expanded', String(state.modelMenu === bot.id));
+    modelBtn.append(el('span', 'fsw-cl-model-btn-name', C.modelLabel(effectiveModel(bot))), icon('chevron', 'fsw-cl-chev'));
+    actions.append(modelBtn);
+
+    const threadId = activeThreadId(bot.id);
+    if (state.running.has(threadId)) {
       const stop = button('fsw-cl-stop', '', () => stopBot(bot.id), { title: t('Arrêter', 'Stop') });
       stop.append(icon('stop'), el('span', '', 'Stop'));
       actions.append(stop);
     }
-    const clear = iconButton('fsw-cl-act', 'undo', t('Nouvelle conversation', 'New conversation'), () => {
-      state.confirm = { kind: 'clear', botId: bot.id };
-      renderModal();
+
+    const threads = iconButton('fsw-cl-act', 'history', t('Conversations', 'Conversations'), () => {
+      state.threadsMenu = state.threadsMenu === bot.id ? '' : bot.id;
+      state.modelMenu = '';
+      renderMain();
     });
-    clear.dataset.act = 'clear';
+    threads.dataset.act = 'threads';
+    threads.setAttribute('aria-haspopup', 'menu');
+    threads.setAttribute('aria-expanded', String(state.threadsMenu === bot.id));
+
+    const fresh = iconButton('fsw-cl-act', 'plus', t('Nouvelle conversation', 'New conversation'), () => newThread(bot.id));
+    fresh.dataset.act = 'new';
+
     const edit = iconButton('fsw-cl-act', 'edit', t('Modifier le coloc', 'Edit Coloc'), () => openEditModal(bot));
     edit.dataset.act = 'edit';
+
     const remove = iconButton('fsw-cl-act', 'trash', t('Supprimer le coloc', 'Delete Coloc'), () => {
       state.confirm = { kind: 'delete', botId: bot.id };
       renderModal();
     });
     remove.dataset.act = 'delete';
-    actions.append(clear, edit, remove);
+    remove.hidden = C.isChief(bot);
+    if (C.isChief(bot)) remove.style.display = 'none';
+
+    actions.append(threads, fresh, edit, remove);
     head.append(actions);
+
+    if (state.modelMenu === bot.id) head.append(buildModelMenu(bot));
+    if (state.threadsMenu === bot.id) head.append(buildThreadsMenu(bot));
     return head;
   }
 
@@ -719,15 +1083,19 @@
 
   function syncComposer() {
     if (!inputEl || !sendBtn) return;
-    const running = Boolean(state.selected && state.running.has(state.selected));
+    const bot = selectedBot();
+    const running = Boolean(bot && state.running.has(activeThreadId(bot.id)));
     sendBtn.disabled = !inputEl.value.trim() || running;
-    if (stopInline) stopInline.hidden = !running;
+    if (stopInline) {
+      stopInline.hidden = !running;
+      stopInline.style.display = running ? '' : 'none';
+    }
   }
 
   function submitComposer() {
     const bot = selectedBot();
     if (!bot || !inputEl) return;
-    if (state.running.has(bot.id)) return;
+    if (state.running.has(activeThreadId(bot.id))) return;
     const text = inputEl.value;
     if (!text.trim()) return;
     inputEl.value = '';
@@ -736,8 +1104,95 @@
     sendMessage(bot, text);
   }
 
+  function othersOf(bot) {
+    return state.bots.filter((b) => b.id !== bot.id);
+  }
+
+  function toggleDelegate(bot) {
+    if (state.delegate && state.delegate.botId === bot.id) {
+      state.delegate = null;
+    } else {
+      const others = othersOf(bot);
+      if (!others.length) return;
+      const current = state.delegate && others.find((b) => b.id === state.delegate.to);
+      state.delegate = { botId: bot.id, to: (current || others[0]).id };
+    }
+    state.focusComposer = true;
+    renderMain();
+  }
+
+  function submitDelegation(fromBot) {
+    const others = othersOf(fromBot);
+    if (!state.delegate || state.delegate.botId !== fromBot.id) return;
+    const target = others.find((b) => b.id === state.delegate.to) || others[0];
+    if (!target) {
+      state.delegate = null;
+      renderMain();
+      return;
+    }
+    if (!inputEl) return;
+    const question = inputEl.value.trim();
+    if (!question) {
+      toast(t("Écris d'abord ta question.", 'Write your question first.'));
+      focusComposer();
+      return;
+    }
+    const thread = activeThread(fromBot.id);
+    if (state.running.has(thread.id)) {
+      toast(t('Attends la fin de la réponse en cours.', 'Wait for the current reply.'));
+      focusComposer();
+      return;
+    }
+    if (threadHasRunningDelegate(thread)) {
+      toast(t('Attends la fin de la délégation en cours.', 'Wait for the current delegation.'));
+      focusComposer();
+      return;
+    }
+    inputEl.value = '';
+    autoResize();
+    syncComposer();
+    state.delegate = null;
+    startDelegation(fromBot, target, question);
+  }
+
   function buildComposer(bot, draftValue) {
     const foot = el('footer', 'fsw-cl-compose');
+    const others = othersOf(bot);
+    let showDelegate = Boolean(others.length && state.delegate && state.delegate.botId === bot.id);
+    if (showDelegate) {
+      const target = others.find((b) => b.id === state.delegate.to) || others[0];
+      state.delegate.to = target.id;
+      const bar = el('div', 'fsw-cl-delegate-bar');
+      bar.append(el('span', 'fsw-cl-delegate-label', t('Déléguer à', 'Delegate to')));
+      const select = el('select', 'fsw-cl-delegate-select');
+      select.setAttribute('aria-label', t('Coloc à qui déléguer', 'Coloc to delegate to'));
+      for (const other of others) {
+        const opt = el('option', '', `${other.emoji || '🤖'} ${other.name}`);
+        opt.value = other.id;
+        if (other.id === target.id) opt.selected = true;
+        select.append(opt);
+      }
+      select.addEventListener('change', () => {
+        if (state.delegate && state.delegate.botId === bot.id) state.delegate.to = select.value;
+      });
+      const go = button('fsw-cl-delegate-go', t('Déléguer', 'Delegate'), () => submitDelegation(bot));
+      const cancel = button(
+        'fsw-cl-delegate-cancel',
+        '',
+        () => {
+          state.delegate = null;
+          state.focusComposer = true;
+          renderMain();
+        },
+        { title: t('Annuler', 'Cancel') },
+      );
+      cancel.append(icon('close'));
+      bar.append(select, go, cancel);
+      foot.append(bar);
+    } else {
+      showDelegate = false;
+    }
+
     const box = el('div', 'fsw-cl-compose-box');
     const area = el('textarea', 'fsw-cl-input');
     area.rows = 1;
@@ -754,14 +1209,28 @@
         submitComposer();
       }
     });
+
+    const delBtn = button('fsw-cl-delegate-btn', '', () => toggleDelegate(bot), {
+      title: t('Déléguer à un autre coloc', 'Delegate to another Coloc'),
+    });
+    delBtn.append(icon('users'));
+    delBtn.dataset.on = String(showDelegate);
+    delBtn.setAttribute('aria-pressed', String(showDelegate));
+    if (!others.length) {
+      delBtn.hidden = true;
+      delBtn.style.display = 'none';
+    }
+
     const send = button('fsw-cl-send', '', () => submitComposer(), { title: t('Envoyer', 'Send') });
     send.append(icon('send'));
     const stop = button('fsw-cl-stop-inline', '', () => stopBot(bot.id), { title: t('Arrêter', 'Stop') });
     stop.append(icon('stop'));
-    stop.hidden = !state.running.has(bot.id);
+    const isRunning = state.running.has(activeThreadId(bot.id));
+    stop.hidden = !isRunning;
+    if (!isRunning) stop.style.display = 'none';
     sendBtn = send;
     stopInline = stop;
-    box.append(area, send, stop);
+    box.append(area, delBtn, send, stop);
     foot.append(
       box,
       el('small', 'fsw-cl-hint', t('Entrée pour envoyer · Maj+Entrée pour une nouvelle ligne', 'Enter to send · Shift+Enter for a new line')),
@@ -776,9 +1245,10 @@
     const stick = !oldThread || oldThread.scrollHeight - oldThread.scrollTop - oldThread.clientHeight < 90;
     const prevValue = inputEl && mainEl.contains(inputEl) ? inputEl.value : '';
     const hadFocus = Boolean(inputEl && document.activeElement === inputEl);
-    const sameBot = composerBotId === (bot ? bot.id : '');
+    const composerKey = bot ? `${bot.id}:${activeThreadId(bot.id)}` : '';
+    const sameBot = composerBotId === composerKey;
     const draftValue = sameBot ? prevValue : '';
-    composerBotId = bot ? bot.id : '';
+    composerBotId = composerKey;
     threadEl = null;
     inputEl = null;
     sendBtn = null;
@@ -812,10 +1282,12 @@
     renderMain(forceScroll);
   }
 
-  function renderMainIfSelected(botId, forceScroll = false) {
+  function renderMainIfSelected(botId, forceScroll = false, threadId = '') {
     if (!state.open || !root) return;
     renderSide();
-    if (state.selected === botId) renderMain(forceScroll);
+    if (state.selected !== botId) return;
+    if (threadId && activeThreadId(botId) !== threadId) return;
+    renderMain(forceScroll);
   }
 
   function focusComposer() {
@@ -829,15 +1301,15 @@
     }
   }
 
-  function scheduleStreamRender(botId) {
+  function scheduleStreamRender(threadId, botId) {
     if (!state.open || botId !== state.selected) return;
-    if (streamTimers.has(botId)) return;
+    if (streamTimers.has(threadId)) return;
     streamTimers.set(
-      botId,
+      threadId,
       setTimeout(() => {
-        streamTimers.delete(botId);
-        if (!state.open || botId !== state.selected) return;
-        const current = state.streaming.get(botId);
+        streamTimers.delete(threadId);
+        if (!state.open || botId !== state.selected || activeThreadId(botId) !== threadId) return;
+        const current = state.streaming.get(threadId);
         if (!current) return;
         if (streamBubble && streamBubble.isConnected) {
           renderMarkdownInto(streamBubble, current.text);
@@ -851,27 +1323,59 @@
     );
   }
 
+  function scheduleThreadRender(botId, threadId) {
+    if (!state.open || botId !== state.selected || activeThreadId(botId) !== threadId) return;
+    if (delegateTimers.has(threadId)) return;
+    delegateTimers.set(
+      threadId,
+      setTimeout(() => {
+        delegateTimers.delete(threadId);
+        if (!state.open || botId !== state.selected || activeThreadId(botId) !== threadId) return;
+        if (!threadById(botId, threadId)) return;
+        renderMain(false);
+      }, 100),
+    );
+  }
+
+  function closePopovers() {
+    state.modelMenu = '';
+    state.threadsMenu = '';
+    if (!mainEl) return;
+    for (const node of mainEl.querySelectorAll('.fsw-cl-model-menu, .fsw-cl-threads-menu')) node.remove();
+    for (const btn of mainEl.querySelectorAll('.fsw-cl-model-btn')) btn.setAttribute('aria-expanded', 'false');
+    for (const btn of mainEl.querySelectorAll('.fsw-cl-act[data-act="threads"]')) btn.setAttribute('aria-expanded', 'false');
+  }
+
   // --- Modale (création, édition, confirmations) ------------------------------------------------
 
   function closeModal() {
     state.modal = null;
     state.confirm = null;
     renderModal();
+    if (state.open && root) renderAll();
   }
 
   function openCreateModal() {
-    const base = C.PRESETS.find((p) => p.id === 'assistant') || C.PRESETS[0];
+    const base = C.presetById('assistant') || C.PRESETS[0];
     state.confirm = null;
+    state.presetCat = 'all';
+    state.threadsMenu = '';
+    state.modelMenu = '';
     state.modal = {
       mode: 'create',
-      presetId: base.id,
+      presetId: base ? base.id : '',
       draft: {
         name: C.randomName(state.bots),
-        role: base.role,
-        emoji: base.emoji,
-        tone: base.tone,
-        instructions: base.instructions,
-        tools: { edit: Boolean(base.tools?.edit), run: Boolean(base.tools?.run) },
+        role: base?.role || '',
+        emoji: base?.emoji || '🤖',
+        tone: base?.tone || 'teal',
+        instructions: base?.instructions || '',
+        tools: { edit: Boolean(base?.tools?.edit), run: Boolean(base?.tools?.run) },
+        model: 0,
+        memory: '',
+        access: 'ask',
+        grants: [],
+        presetId: base?.id || '',
       },
     };
     renderModal();
@@ -879,6 +1383,8 @@
 
   function openEditModal(bot) {
     state.confirm = null;
+    state.threadsMenu = '';
+    state.modelMenu = '';
     state.modal = {
       mode: 'edit',
       botId: bot.id,
@@ -889,6 +1395,11 @@
         tone: bot.tone,
         instructions: bot.instructions || '',
         tools: { edit: Boolean(bot.tools?.edit), run: Boolean(bot.tools?.run) },
+        model: C.modelById(bot.model) ? bot.model : 0,
+        memory: bot.memory || '',
+        access: bot.access === 'full' ? 'full' : 'ask',
+        grants: [...(bot.grants || [])],
+        presetId: bot.presetId || '',
       },
     };
     renderModal();
@@ -897,14 +1408,16 @@
   function applyPreset(presetId) {
     const modal = state.modal;
     if (!modal || modal.mode !== 'create') return;
-    const preset = C.PRESETS.find((p) => p.id === presetId);
+    const preset = C.presetById(presetId);
     if (!preset) return;
     modal.presetId = preset.id;
+    modal.draft.name = preset.label;
     modal.draft.role = preset.role;
     modal.draft.emoji = preset.emoji;
     modal.draft.tone = preset.tone;
     modal.draft.instructions = preset.instructions;
     modal.draft.tools = { edit: Boolean(preset.tools?.edit), run: Boolean(preset.tools?.run) };
+    modal.draft.presetId = preset.id;
     renderModal();
   }
 
@@ -916,7 +1429,7 @@
       const bot = state.bots.find((b) => b.id === modal.botId);
       if (bot) {
         const name = String(draft.name || '').trim() || bot.name;
-        Object.assign(bot, C.normalizeProfile({ ...draft, name }));
+        Object.assign(bot, C.normalizeProfile({ ...bot, ...draft, name }));
         saveList();
         toast(t('Coloc enregistré', 'Coloc saved'));
       }
@@ -930,12 +1443,15 @@
     }
     const profile = C.createProfile({ ...draft, name: String(draft.name || '').trim() }, state.bots);
     state.bots.push(profile);
-    state.chats[profile.id] = [];
+    const th = makeThread();
+    state.threads[profile.id] = [th];
+    state.active[profile.id] = th.id;
     state.selected = profile.id;
     state.unread.delete(profile.id);
-    state.errors.delete(profile.id);
+    state.delegate = null;
     saveList();
-    saveChats();
+    saveThreads();
+    saveActive();
     saveSelected();
     closeModal();
     state.focusComposer = true;
@@ -951,6 +1467,12 @@
     return wrap;
   }
 
+  function grantLabel(key) {
+    if (key === 'edit_files') return t('Modifications de fichiers', 'File edits');
+    if (key.startsWith('run:')) return t(`Commande : ${key.slice(4)}`, `Command: ${key.slice(4)}`);
+    return key;
+  }
+
   function buildForm(dialog, modal) {
     FR = !readLang().startsWith('en');
     const draft = modal.draft;
@@ -960,9 +1482,29 @@
     dialog.append(head);
 
     if (modal.mode === 'create') {
+      const cats = el('div', 'fsw-cl-preset-cats');
+      const all = button('fsw-cl-preset-cat', t('Tous', 'All'), () => {
+        state.presetCat = 'all';
+        renderModal();
+      });
+      all.dataset.cat = 'all';
+      all.dataset.on = String(state.presetCat === 'all');
+      cats.append(all);
+      for (const cat of C.CATEGORIES) {
+        const chip = button('fsw-cl-preset-cat', FR ? cat.label : cat.labelEn, () => {
+          state.presetCat = cat.id;
+          renderModal();
+        });
+        chip.dataset.cat = cat.id;
+        chip.dataset.on = String(state.presetCat === cat.id);
+        cats.append(chip);
+      }
+      dialog.append(field(t('Modèles OpenMausBot', 'OpenMausBot templates'), cats, t('Choisis un bot prêt à l’emploi, adapté d’OpenMausBot, puis personnalise-le.', 'Pick a ready-made bot adapted from OpenMausBot, then customize it.')));
       const row = el('div', 'fsw-cl-preset-row');
-      for (const preset of C.PRESETS) {
-        const chip = button('fsw-cl-preset-chip', `${preset.emoji} ${preset.label}`, () => applyPreset(preset.id));
+      for (const preset of C.presetsIn(state.presetCat)) {
+        const chip = button('fsw-cl-preset-chip', `${preset.emoji} ${preset.label}`, () => applyPreset(preset.id), {
+          title: `${preset.role} — ${preset.hint}`,
+        });
         chip.dataset.preset = preset.id;
         chip.dataset.on = String(modal.presetId === preset.id);
         row.append(chip);
@@ -1020,6 +1562,32 @@
     }
     dialog.append(field(t('Couleur', 'Color'), tones));
 
+    const modelSelect = el('select', 'fsw-cl-f-model');
+    const appOpt = el('option', '', t(`Modèle de l'application (${C.modelLabel(appModelId())})`, `App model (${C.modelLabel(appModelId())})`));
+    appOpt.value = '0';
+    modelSelect.append(appOpt);
+    for (const group of C.modelGroups()) {
+      const og = el('optgroup');
+      og.label = providerLabel(group.id);
+      for (const model of group.models) {
+        const opt = el('option', '', model.label);
+        opt.value = String(model.id);
+        og.append(opt);
+      }
+      modelSelect.append(og);
+    }
+    modelSelect.value = String(C.modelById(draft.model) ? draft.model : 0);
+    modelSelect.addEventListener('change', () => {
+      draft.model = Number(modelSelect.value) || 0;
+    });
+    dialog.append(
+      field(
+        t('Modèle', 'Model'),
+        modelSelect,
+        t("Modèle utilisé par ce coloc. « Modèle de l'application » suit le modèle choisi dans l'application.", 'Model used by this Coloc. "App model" follows the model selected in the app.'),
+      ),
+    );
+
     const instructions = el('textarea', 'fsw-cl-f-instructions');
     instructions.value = draft.instructions || '';
     instructions.placeholder = t('Sa personnalité, sa façon de travailler…', 'Its personality, how it works…');
@@ -1027,6 +1595,21 @@
       draft.instructions = instructions.value;
     });
     dialog.append(field(t('Instructions', 'Instructions'), instructions));
+
+    const memory = el('textarea', 'fsw-cl-f-memory');
+    memory.value = draft.memory || '';
+    memory.maxLength = C.MAX_MEMORY;
+    memory.placeholder = t('Ce que ce coloc doit retenir : préférences, contexte, règles…', 'What this Coloc should remember: preferences, context, rules…');
+    memory.addEventListener('input', () => {
+      draft.memory = memory.value;
+    });
+    dialog.append(
+      field(
+        t('Mémoire', 'Memory'),
+        memory,
+        t('Gardée sur ce PC et rappelée à chaque conversation. Le coloc peut aussi y ajouter des notes utiles.', 'Kept on this PC and recalled in every conversation. The Coloc can also add useful notes to it.'),
+      ),
+    );
 
     const toggles = el('div', 'fsw-cl-toggles');
     const editToggle = el('label', 'fsw-cl-toggle');
@@ -1047,8 +1630,43 @@
     runToggle.append(runBox, el('span', '', `${t('Lancer des commandes', 'Run commands')} · ${t('après ton accord', 'with your approval')}`));
     toggles.append(editToggle, runToggle);
     dialog.append(
-      field(t('Outils', 'Tools'), toggles, t('Lire les fichiers est toujours permis.', 'Reading files is always allowed.')),
+      field(
+        t('Outils', 'Tools'),
+        toggles,
+        t("Lire les fichiers est toujours permis. Les modifications et commandes demandent ton accord, sauf accès complet.", 'Reading files is always allowed. Edits and commands ask for your approval, unless full access is on.'),
+      ),
     );
+
+    const accessSelect = el('select', 'fsw-cl-f-access');
+    const askOpt = el('option', '', t("Demander avant d'agir", 'Ask before acting'));
+    askOpt.value = 'ask';
+    const fullOpt = el('option', '', t('Accès complet', 'Full access'));
+    fullOpt.value = 'full';
+    accessSelect.append(askOpt, fullOpt);
+    accessSelect.value = draft.access === 'full' ? 'full' : 'ask';
+    accessSelect.addEventListener('change', () => {
+      draft.access = accessSelect.value === 'full' ? 'full' : 'ask';
+    });
+    dialog.append(
+      field(
+        t('Accès', 'Access'),
+        accessSelect,
+        t("« Accès complet » lance les modifications et commandes sans demander d'accord. À utiliser avec prudence.", '"Full access" runs edits and commands without asking. Use with care.'),
+      ),
+    );
+
+    if (Array.isArray(draft.grants) && draft.grants.length) {
+      const grants = el('div', 'fsw-cl-grants');
+      const list = el('div', 'fsw-cl-grants-list');
+      for (const key of draft.grants) list.append(el('span', 'fsw-cl-grants-item', grantLabel(key)));
+      grants.append(list);
+      const reset = button('fsw-cl-f-reset-grants', t('Réinitialiser les autorisations', 'Reset permissions'), () => {
+        draft.grants = [];
+        renderModal();
+      });
+      grants.append(reset);
+      dialog.append(field(t('Autorisations mémorisées', 'Remembered permissions'), grants));
+    }
 
     const foot = el('div', 'fsw-cl-dialog-foot');
     foot.append(
@@ -1062,12 +1680,18 @@
     FR = !readLang().startsWith('en');
     const bot = state.bots.find((b) => b.id === confirm.botId);
     if (!bot) {
-      closeModal();
+      state.confirm = null;
       return;
     }
     const isDelete = confirm.kind === 'delete';
+    const thread = !isDelete ? threadById(bot.id, confirm.threadId) : null;
+    if (!isDelete && !thread) {
+      state.confirm = null;
+      return;
+    }
+    const threadName = thread ? C.threadTitle(thread.messages) || thread.title || t('Nouvelle conversation', 'New conversation') : '';
     const head = el('div', 'fsw-cl-dialog-head');
-    head.append(el('b', '', isDelete ? t('Supprimer le coloc ?', 'Delete the Coloc?') : t('Effacer la conversation ?', 'Clear the conversation?')));
+    head.append(el('b', '', isDelete ? t('Supprimer le coloc ?', 'Delete the Coloc?') : t('Supprimer la conversation ?', 'Delete conversation?')));
     head.append(iconButton('fsw-cl-x', 'close', t('Fermer', 'Close'), () => closeModal()));
     dialog.append(head);
     dialog.append(
@@ -1076,10 +1700,13 @@
         'fsw-cl-confirm',
         isDelete
           ? t(
-              `Supprimer ${bot.name} ? Son profil et sa conversation seront effacés de ce PC.`,
-              `Delete ${bot.name}? Its profile and conversation will be removed from this PC.`,
+              `Supprimer ${bot.name} ? Son profil, sa mémoire et ses conversations seront effacés de ce PC.`,
+              `Delete ${bot.name}? Its profile, memory and conversations will be removed from this PC.`,
             )
-          : t(`Effacer toute la conversation avec ${bot.name} ?`, `Clear the whole conversation with ${bot.name}?`),
+          : t(
+              `Supprimer « ${threadName} » ? Les messages de cette conversation seront effacés de ce PC.`,
+              `Delete "${threadName}"? The messages in this conversation will be removed from this PC.`,
+            ),
       ),
     );
     const foot = el('div', 'fsw-cl-dialog-foot');
@@ -1087,7 +1714,7 @@
       button('fsw-cl-btn', t('Annuler', 'Cancel'), () => closeModal()),
       button('fsw-cl-btn fsw-cl-btn-primary', t('Confirmer', 'Confirm'), () => {
         if (isDelete) deleteBot(bot.id);
-        else clearConversation(bot.id);
+        else deleteThread(bot.id, thread.id);
       }),
     );
     dialog.append(foot);
@@ -1107,8 +1734,14 @@
     const dialog = el('div', 'fsw-cl-dialog');
     dialog.setAttribute('role', 'dialog');
     dialog.setAttribute('aria-modal', 'true');
-    if (confirm) buildConfirm(dialog, confirm);
-    else buildForm(dialog, modal);
+    if (confirm) {
+      buildConfirm(dialog, confirm);
+      if (!state.confirm) {
+        modalEl.hidden = true;
+        modalEl.replaceChildren();
+        return;
+      }
+    } else buildForm(dialog, modal);
     modalEl.append(dialog);
   }
 
@@ -1116,9 +1749,10 @@
 
   function selectBot(id) {
     if (!state.bots.some((b) => b.id === id)) return;
+    state.modelMenu = '';
+    state.threadsMenu = '';
     if (state.selected !== id) {
       state.selected = id;
-      state.errors.delete(id);
       state.focusComposer = true;
     }
     state.unread.delete(id);
@@ -1126,71 +1760,68 @@
     renderAll();
   }
 
-  function addFromPreset(preset) {
-    if (state.bots.length >= C.MAX_BOTS) {
-      toast(t(`Limite de ${C.MAX_BOTS} colocs atteinte.`, `Limit of ${C.MAX_BOTS} Colocs reached.`));
-      return null;
-    }
-    const profile = C.createProfile(
-      {
-        role: preset.role,
-        emoji: preset.emoji,
-        tone: preset.tone,
-        instructions: preset.instructions,
-        tools: { edit: Boolean(preset.tools?.edit), run: Boolean(preset.tools?.run) },
-      },
-      state.bots,
-    );
-    state.bots.push(profile);
-    state.chats[profile.id] = [];
+  function setBotModel(bot, id) {
+    const model = C.modelById(id);
+    bot.model = model ? model.id : 0;
     saveList();
-    saveChats();
-    return profile;
-  }
-
-  function createFromPreset(presetId) {
-    const preset = C.PRESETS.find((p) => p.id === presetId);
-    if (!preset) return;
-    const profile = addFromPreset(preset);
-    if (!profile) return;
-    state.selected = profile.id;
-    state.unread.delete(profile.id);
-    state.errors.delete(profile.id);
-    saveSelected();
-    state.focusComposer = true;
+    state.modelMenu = '';
+    state.threadsMenu = '';
+    toast(t(`Modèle : ${C.modelLabel(effectiveModel(bot))}`, `Model: ${C.modelLabel(effectiveModel(bot))}`));
     renderAll();
-    toast(t(`${profile.name} a rejoint tes colocs`, `${profile.name} joined your Colocs`));
   }
 
-  function createTeam() {
-    const added = [];
-    for (const id of TEAM_PRESETS) {
-      if (state.bots.length >= C.MAX_BOTS) break;
-      const preset = C.PRESETS.find((p) => p.id === id);
-      if (!preset) continue;
-      const profile = addFromPreset(preset);
-      if (profile) added.push(profile);
+  function switchThread(botId, threadId) {
+    const thread = threadById(botId, threadId);
+    if (!thread) return;
+    state.active[botId] = threadId;
+    state.threadsMenu = '';
+    state.modelMenu = '';
+    state.unread.delete(botId);
+    state.focusComposer = true;
+    saveActive();
+    renderAll(true);
+  }
+
+  function newThread(botId) {
+    const current = activeThread(botId);
+    state.threadsMenu = '';
+    state.modelMenu = '';
+    if (!current.messages.length && !state.running.has(current.id) && !threadHasRunningDelegate(current)) {
+      state.focusComposer = true;
+      renderMain(true);
+      focusComposer();
+      return;
     }
-    if (!added.length) return;
-    state.selected = added[0].id;
-    state.unread.delete(added[0].id);
-    saveSelected();
+    const th = makeThread();
+    threadsOf(botId).unshift(th);
+    state.active[botId] = th.id;
+    state.delegate = null;
+    state.unread.delete(botId);
     state.focusComposer = true;
-    renderAll();
-    toast(t(`Équipe prête : ${added.map((p) => p.name).join(', ')}`, `Team ready: ${added.map((p) => p.name).join(', ')}`));
+    saveActive();
+    saveThreads();
+    renderAll(true);
+    focusComposer();
   }
 
-  function stopBot(botId) {
-    const run = state.running.get(botId);
-    const ask = state.asks.get(botId);
+  function stopDelegationsInThread(thread) {
+    if (!thread) return;
+    for (const m of thread.messages) {
+      if (m && m.role === 'delegate' && m.state === 'running') stopDelegation(m.id);
+    }
+  }
+
+  function stopThreadRuntime(threadId) {
+    const ask = state.asks.get(threadId);
     if (ask) {
-      state.asks.delete(botId);
+      state.asks.delete(threadId);
       try {
         ask.resolve(false);
       } catch {
         // Déjà résolue.
       }
     }
+    const run = state.running.get(threadId);
     if (run) {
       run.stopRequested = true;
       try {
@@ -1199,46 +1830,147 @@
         // Déjà arrêté.
       }
     }
+  }
+
+  function deleteThread(botId, threadId) {
+    const list = threadsOf(botId);
+    const index = list.findIndex((th) => th.id === threadId);
+    if (index < 0) return;
+    const thread = list[index];
+    stopDelegationsInThread(thread);
+    stopThreadRuntime(threadId);
+    state.cleared.set(threadId, (state.cleared.get(threadId) || 0) + 1);
+    list.splice(index, 1);
+    if (!list.length) list.push(makeThread());
+    if (state.active[botId] === threadId) state.active[botId] = list[0].id;
+    state.running.delete(threadId);
+    state.asks.delete(threadId);
+    state.streaming.delete(threadId);
+    state.errors.delete(threadId);
+    const stillOpen = list.some((th) => th.id === state.active[botId]);
+    if (!stillOpen) state.active[botId] = list[0].id;
+    saveThreads();
+    saveActive();
+    state.focusComposer = true;
+    closeModal();
+    renderAll(true);
+    toast(t('Conversation supprimée', 'Conversation deleted'));
+  }
+
+  function stopBot(botId) {
+    const thread = activeThread(botId);
+    if (!thread) return;
+    stopDelegationsInThread(thread);
+    stopThreadRuntime(thread.id);
     if (state.open) renderAll();
   }
 
-  function clearConversation(botId) {
-    stopBot(botId);
-    state.cleared.set(botId, (state.cleared.get(botId) || 0) + 1);
-    state.chats[botId] = [];
-    state.errors.delete(botId);
-    state.streaming.delete(botId);
-    saveChats();
-    closeModal();
-    renderAll();
+  function addFromPreset(preset) {
+    if (!preset) return null;
+    if (state.bots.length >= C.MAX_BOTS) {
+      toast(t(`Limite de ${C.MAX_BOTS} colocs atteinte.`, `Limit of ${C.MAX_BOTS} Colocs reached.`));
+      return null;
+    }
+    if (preset.id && state.bots.some((b) => b.presetId === preset.id)) return null;
+    const profile = C.createProfile(
+      {
+        name: preset.label,
+        role: preset.role,
+        emoji: preset.emoji,
+        tone: preset.tone,
+        instructions: preset.instructions,
+        tools: { edit: Boolean(preset.tools?.edit), run: Boolean(preset.tools?.run) },
+        presetId: preset.id,
+      },
+      state.bots,
+    );
+    state.bots.push(profile);
+    const th = makeThread();
+    state.threads[profile.id] = [th];
+    state.active[profile.id] = th.id;
+    saveList();
+    saveThreads();
+    saveActive();
+    return profile;
+  }
+
+  function createFromPreset(presetId) {
+    const preset = C.presetById(presetId);
+    if (!preset) return;
+    const existing = state.bots.find((b) => b.presetId === preset.id);
+    if (existing) {
+      selectBot(existing.id);
+      return;
+    }
+    const profile = addFromPreset(preset);
+    if (!profile) return;
+    state.selected = profile.id;
+    state.unread.delete(profile.id);
+    state.delegate = null;
     state.focusComposer = true;
-    focusComposer();
-    toast(t('Conversation effacée', 'Conversation cleared'));
+    saveSelected();
+    renderAll();
+    toast(t(`${profile.name} a rejoint tes colocs`, `${profile.name} joined your Colocs`));
+  }
+
+  function createTeam() {
+    const added = [];
+    const limit = C.MAX_BOTS;
+    for (const id of C.TEAM_PRESETS) {
+      if (state.bots.length >= limit) break;
+      const preset = C.presetById(id);
+      if (!preset) continue;
+      const profile = addFromPreset(preset);
+      if (profile) added.push(profile);
+    }
+    if (!added.length) {
+      toast(t("L'équipe est déjà au complet.", 'The team is already complete.'));
+      return;
+    }
+    state.selected = added[0].id;
+    state.unread.delete(added[0].id);
+    state.delegate = null;
+    state.focusComposer = true;
+    saveSelected();
+    renderAll();
+    toast(t(`Équipe prête : ${added.map((p) => p.name).join(', ')}`, `Team ready: ${added.map((p) => p.name).join(', ')}`));
   }
 
   function deleteBot(botId) {
-    stopBot(botId);
-    state.cleared.set(botId, (state.cleared.get(botId) || 0) + 1);
     const index = state.bots.findIndex((b) => b.id === botId);
     if (index < 0) return;
-    const [removed] = state.bots.splice(index, 1);
-    delete state.chats[botId];
-    state.running.delete(botId);
-    state.asks.delete(botId);
-    state.streaming.delete(botId);
-    state.errors.delete(botId);
+    const bot = state.bots[index];
+    if (C.isChief(bot)) {
+      toast(t('MausBot ne peut pas être supprimé.', 'MausBot cannot be deleted.'));
+      return;
+    }
+    const owned = [...threadsOf(botId)];
+    for (const th of owned) {
+      stopDelegationsInThread(th);
+      stopThreadRuntime(th.id);
+      state.cleared.set(th.id, (state.cleared.get(th.id) || 0) + 1);
+      state.running.delete(th.id);
+      state.asks.delete(th.id);
+      state.streaming.delete(th.id);
+      state.errors.delete(th.id);
+    }
+    state.bots.splice(index, 1);
+    delete state.threads[botId];
+    delete state.active[botId];
+    if (state.delegate && state.delegate.botId === botId) state.delegate = null;
     state.unread.delete(botId);
     if (state.selected === botId) {
       const next = state.bots[index] || state.bots[index - 1] || state.bots[0] || null;
       state.selected = next ? next.id : '';
     }
     saveList();
-    saveChats();
+    saveThreads();
+    saveActive();
     saveSelected();
-    closeModal();
     state.focusComposer = true;
+    closeModal();
     renderAll();
-    if (removed) toast(t(`${removed.name} supprimé`, `${removed.name} deleted`));
+    toast(t(`${bot.name} supprimé`, `${bot.name} deleted`));
   }
 
   // --- Flux SSE de l'API ------------------------------------------------------------------------
@@ -1293,8 +2025,7 @@
       if (buffer.trim()) handle(buffer);
     }
     if (failure) throw new Error(failure);
-    const content =
-      typeof message?.content === 'string' && message.content.trim() ? message.content : text;
+    const content = typeof message?.content === 'string' && message.content.trim() ? message.content : text;
     return {
       content,
       toolCalls: Array.isArray(message?.toolCalls) ? message.toolCalls : [],
@@ -1319,33 +2050,72 @@
 
   function sendMessage(bot, rawText) {
     const text = String(rawText ?? '').trim();
-    if (!text || state.running.has(bot.id)) return;
-    const messages = messagesOf(bot.id);
-    const history = C.historyText(messages);
-    messages.push({ id: newId(), role: 'user', text, at: Date.now() });
+    if (!text) return;
+    const thread = activeThread(bot.id);
+    if (state.running.has(thread.id)) return;
+    const history = C.historyText(thread.messages);
+    thread.messages.push({ id: newId(), role: 'user', text, at: Date.now() });
+    if (!thread.title) thread.title = C.threadTitle(thread.messages);
+    thread.at = Date.now();
     state.unread.delete(bot.id);
-    state.errors.delete(bot.id);
-    saveChats();
+    state.errors.delete(thread.id);
+    saveThreads();
     const run = { controller: new AbortController(), stopRequested: false };
-    state.running.set(bot.id, run);
-    state.streaming.delete(bot.id);
+    state.running.set(thread.id, run);
+    state.streaming.delete(thread.id);
     if (state.selected !== bot.id) {
       state.selected = bot.id;
       saveSelected();
     }
+    state.delegate = null;
+    state.modelMenu = '';
+    state.threadsMenu = '';
     renderAll(true);
-    void runTurn(bot, run, text, history);
+    void runTurn(bot, run, thread, text, history);
   }
 
-  async function runTurn(bot, run, userText, history) {
+  async function runTurn(bot, run, thread, userText, history) {
     const botId = bot.id;
-    const epoch = state.cleared.get(botId) || 0;
+    const threadId = thread.id;
+    const epoch = state.cleared.get(threadId) || 0;
     const alive = () =>
-      !run.stopRequested && (state.cleared.get(botId) || 0) === epoch && state.bots.some((b) => b.id === botId);
+      !run.stopRequested &&
+      (state.cleared.get(threadId) || 0) === epoch &&
+      state.bots.some((b) => b.id === botId) &&
+      Boolean(threadById(botId, threadId));
     const chatId = crypto.randomUUID();
-    const model = modelId();
-    const tools = C.allowedTools(bot);
+    const model = effectiveModel(bot);
+    const tools = C.toolsFor(bot, model);
+    const colocs = state.bots.filter((b) => b.id !== botId).map((b) => ({ name: b.name, role: b.role }));
     let completed = false;
+    let memoryToast = false;
+    const absorb = (raw) => {
+      const result = C.extractMemory(String(raw ?? ''));
+      if (result.notes.length) {
+        const before = bot.memory || '';
+        const next = C.appendMemory(before, result.notes);
+        if (next && next !== before) {
+          bot.memory = next;
+          saveList();
+          if (!memoryToast) {
+            memoryToast = true;
+            toast(t('Mémoire mise à jour', 'Memory updated'));
+          }
+        }
+      }
+      return result.text;
+    };
+    const pushAssistant = (raw) => {
+      const clean = absorb(raw).trim();
+      thread.messages.push({
+        id: newId(),
+        role: 'assistant',
+        text: clean || t('(aucune réponse)', '(no answer)'),
+        at: Date.now(),
+      });
+      thread.at = Date.now();
+      saveThreads();
+    };
     try {
       if (!projectDone) {
         ensureProject();
@@ -1359,8 +2129,8 @@
           chatId,
           enableCanvas: false,
           enableWebSearch: false,
-          clientTools: tools,
-          initialContent: C.buildPrompt(bot, history, userText, projectPath),
+          ...(tools.length ? { clientTools: tools } : {}),
+          initialContent: C.buildPrompt(bot, history, userText, projectPath, { colocs, tools }),
           isIncognito: false,
           isPrivate: true,
         },
@@ -1369,8 +2139,8 @@
         if (!alive()) break;
         const onDelta = (text) => {
           if (!alive()) return;
-          state.streaming.set(botId, { text });
-          scheduleStreamRender(botId);
+          state.streaming.set(threadId, { text });
+          scheduleStreamRender(threadId, botId);
         };
         const res = await fetchApi(request.url, {
           method: 'POST',
@@ -1380,23 +2150,16 @@
         });
         const { content, toolCalls } = await readStream(res, onDelta);
         if (!alive()) break;
-        state.streaming.delete(botId);
+        state.streaming.delete(threadId);
         const full = String(content ?? '').trim();
         if (!toolCalls.length) {
-          messagesOf(botId).push({
-            id: newId(),
-            role: 'assistant',
-            text: full || t('(aucune réponse)', '(no answer)'),
-            at: Date.now(),
-          });
-          saveChats();
+          pushAssistant(full);
           completed = true;
           break;
         }
         if (full) {
-          messagesOf(botId).push({ id: newId(), role: 'assistant', text: full, at: Date.now() });
-          saveChats();
-          renderMainIfSelected(botId, true);
+          pushAssistant(full);
+          renderMainIfSelected(botId, true, threadId);
         }
         const results = [];
         for (const call of toolCalls) {
@@ -1413,14 +2176,15 @@
             output: '',
             at: Date.now(),
           };
-          messagesOf(botId).push(entry);
-          renderMainIfSelected(botId, true);
-          const outcome = await executeTool(bot, name, args);
+          thread.messages.push(entry);
+          renderMainIfSelected(botId, true, threadId);
+          const outcome = await executeTool(bot, name, args, threadId);
           entry.state = outcome.denied ? 'denied' : outcome.isError ? 'failed' : 'done';
           entry.output = clipText(outcome.output ?? '', C.MAX_TOOL_OUTPUT);
           delete entry.args;
-          saveChats();
-          renderMainIfSelected(botId, true);
+          thread.at = Date.now();
+          saveThreads();
+          renderMainIfSelected(botId, true, threadId);
           results.push({
             callId: call.callId,
             output: clipText(String(outcome.output ?? ''), 24000),
@@ -1436,36 +2200,130 @@
             enableCanvas: false,
             enableWebSearch: false,
             agentId: model,
-            clientTools: tools,
+            ...(tools.length ? { clientTools: tools } : {}),
             toolResults: results,
           },
         };
       }
-      if (!completed && alive() && !state.errors.has(botId)) {
-        state.errors.set(botId, t('Arrêté après 12 étapes (limite).', 'Stopped after 12 steps (limit).'));
+      if (!completed && alive() && !state.errors.has(threadId)) {
+        state.errors.set(threadId, t('Arrêté après 12 étapes (limite).', 'Stopped after 12 steps (limit).'));
       }
     } catch (e) {
       if (run.stopRequested || e?.name === 'AbortError') {
         // Arrêt volontaire : rien à signaler.
       } else if (alive()) {
-        state.errors.set(botId, String(e?.message ?? e));
+        state.errors.set(threadId, String(e?.message ?? e));
       }
     } finally {
-      state.streaming.delete(botId);
-      const ask = state.asks.get(botId);
+      state.streaming.delete(threadId);
+      const ask = state.asks.get(threadId);
       if (ask) {
-        state.asks.delete(botId);
+        state.asks.delete(threadId);
         try {
           ask.resolve(false);
         } catch {
           // Déjà résolue.
         }
       }
-      state.running.delete(botId);
-      const stillThere = (state.cleared.get(botId) || 0) === epoch && state.bots.some((b) => b.id === botId);
+      if (state.running.get(threadId) === run) state.running.delete(threadId);
+      const stillThere =
+        (state.cleared.get(threadId) || 0) === epoch &&
+        state.bots.some((b) => b.id === botId) &&
+        Boolean(threadById(botId, threadId));
       if (stillThere) {
-        saveChats();
-        if (state.selected !== botId) state.unread.add(botId);
+        saveThreads();
+        const shown = state.open && state.selected === botId && activeThreadId(botId) === threadId;
+        if (!shown) state.unread.add(botId);
+      }
+      void cleanupChat(chatId);
+      if (state.open) renderAll();
+    }
+  }
+
+  // --- Délégation entre colocs ------------------------------------------------------------------
+
+  function startDelegation(fromBot, target, question) {
+    const thread = activeThread(fromBot.id);
+    const entry = {
+      id: newId(),
+      role: 'delegate',
+      to: target.id,
+      toName: target.name,
+      toEmoji: target.emoji || '🤖',
+      question,
+      answer: '',
+      state: 'running',
+      at: Date.now(),
+    };
+    thread.messages.push(entry);
+    if (!thread.title) thread.title = C.threadTitle([{ role: 'user', text: question }]);
+    thread.at = Date.now();
+    saveThreads();
+    renderAll(true);
+    void runDelegation(fromBot, target, thread, entry);
+  }
+
+  async function runDelegation(fromBot, target, thread, entry) {
+    const botId = fromBot.id;
+    const threadId = thread.id;
+    const ctrl = { controller: new AbortController(), stopRequested: false };
+    state.delegations.set(entry.id, ctrl);
+    const inThread = () => thread.messages.includes(entry);
+    const stillAttached = () =>
+      state.bots.some((b) => b.id === botId) && threadById(botId, threadId) === thread && inThread();
+    const alive = () => !ctrl.stopRequested && stillAttached();
+    const chatId = crypto.randomUUID();
+    try {
+      if (!projectDone) {
+        ensureProject();
+        await Promise.race([projectPromise.catch(() => {}), new Promise((resolve) => setTimeout(resolve, 1000))]);
+      }
+      if (!alive()) return;
+      const headers = await authHeaders(true);
+      const model = effectiveModel(target);
+      const body = {
+        agentId: model,
+        chatId,
+        enableCanvas: false,
+        enableWebSearch: false,
+        initialContent: C.buildPrompt(target, '', entry.question, projectPath, { colocs: [], tools: [], delegated: true }),
+        isIncognito: false,
+        isPrivate: true,
+      };
+      const res = await fetchApi(`${API}/chats/stream`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(body),
+        signal: ctrl.controller.signal,
+      });
+      const { content } = await readStream(res, (text) => {
+        if (!alive()) return;
+        entry.answer = text;
+        scheduleThreadRender(botId, threadId);
+      });
+      if (!alive()) return;
+      const clean = String(content ?? '').trim();
+      entry.answer = clean || t('(aucune réponse)', '(no answer)');
+      entry.state = 'done';
+    } catch (e) {
+      if (stillAttached()) {
+        if (ctrl.stopRequested || e?.name === 'AbortError') {
+          entry.state = 'failed';
+          if (!entry.answer) entry.answer = t('Délégation arrêtée.', 'Delegation stopped.');
+        } else {
+          entry.state = 'failed';
+          const message = String(e?.message ?? e);
+          entry.answer = entry.answer ? `${entry.answer}\n\n${message}` : message;
+        }
+      }
+    } finally {
+      state.delegations.delete(entry.id);
+      if (stillAttached()) {
+        if (entry.state === 'running') entry.state = 'failed';
+        thread.at = Date.now();
+        saveThreads();
+        const shown = state.open && state.selected === botId && activeThreadId(botId) === threadId;
+        if (!shown) state.unread.add(botId);
       }
       void cleanupChat(chatId);
       if (state.open) renderAll();
@@ -1475,13 +2333,10 @@
   // --- Montage et visibilité --------------------------------------------------------------------
 
   // L'effet de verre de l'application (data-lg) ne doit pas s'appliquer au panneau Colocs.
+  // On retire seulement le filtre `backdrop-filter` (url(#lg-…)) : effacer aussi data-lg / data-lg-key
+  // ferait recalculer le filtre à chaque passage du moteur de verre (boucle sans fin).
   function stripGlass(node) {
     if (!node || node.nodeType !== 1) return;
-    if (node.hasAttribute('data-lg') || node.hasAttribute('data-lg-id') || node.hasAttribute('data-lg-key')) {
-      node.removeAttribute('data-lg');
-      node.removeAttribute('data-lg-id');
-      node.removeAttribute('data-lg-key');
-    }
     if (node.style && node.style.backdropFilter && node.style.backdropFilter.includes('url(')) {
       node.style.removeProperty('backdrop-filter');
       node.style.removeProperty('-webkit-backdrop-filter');
@@ -1520,7 +2375,9 @@
     const logo = el('span', 'fsw-cl-logo');
     logo.append(icon('logo'));
     const brand = el('div', 'fsw-cl-brand');
-    brand.append(el('b', '', 'Colocs'), el('small', '', t('Tes agents IA', 'Your AI agents')));
+    const sub = el('small', '', 'OpenMausBot');
+    sub.title = 'Colocs · OpenMausBot';
+    brand.append(el('b', '', 'MausBot'), sub);
     const newBtn = button('fsw-cl-new', '', () => openCreateModal(), { title: t('Nouveau coloc', 'New Coloc') });
     newBtn.append(icon('plus'), el('span', '', t('Nouveau', 'New')));
     head.append(logo, brand, newBtn);
@@ -1538,7 +2395,8 @@
     sideList = el('div', 'fsw-cl-list');
     sideList.setAttribute('role', 'listbox');
     sideFoot = el('div', 'fsw-cl-side-foot');
-    side.append(head, search, sideList, sideFoot);
+    const credit = el('div', 'fsw-cl-side-credit', t("Adapté d'OpenMausBot · Apache 2.0", 'Adapted from OpenMausBot · Apache 2.0'));
+    side.append(head, search, sideList, sideFoot, credit);
     mainEl = el('section', 'fsw-cl-main');
     toastsEl = el('div', 'fsw-cl-toasts');
     toastsEl.id = 'fsw-cl-toasts';
@@ -1583,6 +2441,8 @@
       return;
     }
     state.open = false;
+    state.modelMenu = '';
+    state.threadsMenu = '';
     if (state.modal || state.confirm) {
       state.modal = null;
       state.confirm = null;
@@ -1604,10 +2464,23 @@
   }
 
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && (state.modal || state.confirm)) {
+    if (e.key !== 'Escape') return;
+    if (state.modal || state.confirm) {
       e.preventDefault();
       closeModal();
+      return;
     }
+    if (state.modelMenu || state.threadsMenu) {
+      e.preventDefault();
+      closePopovers();
+    }
+  });
+
+  document.addEventListener('mousedown', (e) => {
+    if (!state.modelMenu && !state.threadsMenu) return;
+    const target = e.target;
+    if (target && target.closest && target.closest('.fsw-cl-model-menu, .fsw-cl-model-btn, .fsw-cl-threads-menu, [data-act="threads"]')) return;
+    closePopovers();
   });
 
   window.fsWorkColocs = { open, close, toggle, isOpen };

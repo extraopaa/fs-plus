@@ -1430,3 +1430,766 @@ html[data-lg-on] #fsw-colocs {
     transition: none !important;
   }
 }
+
+/* ============================================================================================
+   MausBot / OpenMausBot : modèle par coloc, conversations, mémoire, approbations, délégation.
+   ============================================================================================ */
+
+/* --- Marque et pied de la barre latérale ------------------------------------------------------ */
+
+.fsw-cl-side-head {
+  padding: 12px 10px 8px;
+  gap: 6px;
+}
+
+.fsw-cl-brand small {
+  font-size: 10px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fsw-cl-side-credit {
+  font-size: 10.5px;
+  line-height: 1.35;
+  color: var(--muted-foreground, #8b909a);
+  padding: 0 12px 10px;
+  flex: none;
+}
+
+.fsw-cl-crown {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 13px;
+  height: 13px;
+  flex: none;
+  color: #fbbf24;
+}
+
+.fsw-cl-crown svg {
+  width: 100%;
+  height: 100%;
+}
+
+/* --- En-tête : sélecteur de modèle et menus absolus --------------------------------------------- */
+
+.fsw-cl-head {
+  position: relative;
+  z-index: 6;
+  overflow: visible;
+}
+
+.fsw-cl-head-actions {
+  gap: 4px;
+}
+
+.fsw-cl-model-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  max-width: 190px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .06);
+  border: 1px solid rgba(255, 255, 255, .10);
+  color: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+  transition: background-color .12s, border-color .12s;
+}
+
+.fsw-cl-model-btn:hover {
+  background: rgba(255, 255, 255, .10);
+}
+
+.fsw-cl-model-btn[aria-expanded="true"] {
+  background: rgba(59, 140, 255, .20);
+  border-color: rgba(59, 140, 255, .45);
+  color: #dbe9ff;
+}
+
+.fsw-cl-model-btn-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fsw-cl-chev {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  opacity: .7;
+}
+
+.fsw-cl-model-menu,
+.fsw-cl-threads-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 12px;
+  z-index: 30;
+  width: 272px;
+  max-height: 400px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 6px;
+  border-radius: 12px;
+  background: #11151d;
+  border: 1px solid rgba(255, 255, 255, .12);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, .5);
+  color: var(--foreground, #f3f4f7);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.fsw-cl-threads-menu {
+  width: 300px;
+  max-height: 380px;
+}
+
+.fsw-cl-menu-head {
+  padding: 6px 8px 4px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--muted-foreground, #9aa1ad);
+}
+
+.fsw-cl-model-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  flex: none;
+  padding: 7px 8px;
+  border-radius: 8px;
+  text-align: left;
+  font-size: 12px;
+  color: var(--foreground, #e5e7eb);
+  transition: background-color .12s;
+}
+
+.fsw-cl-model-item:hover {
+  background: rgba(255, 255, 255, .07);
+}
+
+.fsw-cl-model-item[data-on="true"] {
+  background: rgba(59, 140, 255, .18);
+  color: #dbe9ff;
+}
+
+.fsw-cl-model-item:focus-visible {
+  outline: 2px solid var(--ring, #3b8cff);
+  outline-offset: -2px;
+}
+
+.fsw-cl-model-default {
+  flex-wrap: wrap;
+  row-gap: 4px;
+  margin-bottom: 2px;
+  background: rgba(255, 255, 255, .035);
+}
+
+.fsw-cl-model-default:hover {
+  background: rgba(255, 255, 255, .08);
+}
+
+.fsw-cl-model-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fsw-cl-model-sub {
+  flex: 0 0 100%;
+  order: 4;
+  padding-left: 1px;
+  max-width: none;
+  font-size: 10.5px;
+  color: var(--muted-foreground, #9aa1ad);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fsw-cl-model-tag {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .07);
+  color: var(--muted-foreground, #9aa1ad);
+  font-size: 10px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.fsw-cl-model-check {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  color: #7fb3ff;
+}
+
+.fsw-cl-model-group {
+  padding: 8px 8px 3px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--muted-foreground, #9aa1ad);
+}
+
+.fsw-cl-model-sep {
+  height: 1px;
+  flex: none;
+  margin: 4px 2px;
+  background: rgba(255, 255, 255, .08);
+}
+
+/* --- Menu des conversations ------------------------------------------------------------------- */
+
+.fsw-cl-thread-item {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  padding: 2px;
+  border-radius: 8px;
+  transition: background-color .12s;
+}
+
+.fsw-cl-thread-item:hover {
+  background: rgba(255, 255, 255, .06);
+}
+
+.fsw-cl-thread-item[data-on="true"] {
+  background: rgba(59, 140, 255, .16);
+}
+
+.fsw-cl-thread-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 6px 7px;
+  text-align: left;
+  border-radius: 6px;
+}
+
+.fsw-cl-thread-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--foreground, #e5e7eb);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fsw-cl-thread-preview {
+  font-size: 11px;
+  color: var(--muted-foreground, #9aa1ad);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fsw-cl-thread-del {
+  width: 26px;
+  height: 26px;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 7px;
+  color: var(--muted-foreground, #9aa1ad);
+  transition: background-color .12s, color .12s;
+}
+
+.fsw-cl-thread-del svg {
+  width: 13px;
+  height: 13px;
+}
+
+.fsw-cl-thread-del:hover {
+  background: rgba(248, 113, 113, .16);
+  color: #fca5a5;
+}
+
+/* --- Héros : MausBot Chief of Staff -------------------------------------------------------------- */
+
+.fsw-cl-hero-name {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.fsw-cl-chief-tag {
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  background: rgba(251, 191, 36, .14);
+  color: #fcd34d;
+  border: 1px solid rgba(251, 191, 36, .3);
+}
+
+.fsw-cl-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+  margin-top: 4px;
+}
+
+.fsw-cl-hero-add {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--foreground, #e5e7eb);
+  background: rgba(255, 255, 255, .06);
+  border: 1px solid rgba(255, 255, 255, .12);
+  transition: background-color .12s;
+}
+
+.fsw-cl-hero-add:hover {
+  background: rgba(255, 255, 255, .10);
+}
+
+.fsw-cl-hero-add svg {
+  width: 13px;
+  height: 13px;
+}
+
+.fsw-cl-hero .fsw-cl-credit {
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--muted-foreground, #8b909a);
+}
+
+/* --- Modale : sélecteurs, mémoire, autorisations ------------------------------------------------- */
+
+:where(#fsw-colocs, .fsw-cl-modal) select {
+  appearance: none;
+  -webkit-appearance: none;
+  margin: 0;
+  outline: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+:is(#fsw-colocs, .fsw-cl-modal) select:focus-visible {
+  outline: 2px solid var(--ring, #3b8cff);
+  outline-offset: -2px;
+}
+
+.fsw-cl-field select {
+  width: 100%;
+  border-radius: 9px;
+  color: var(--foreground, #f3f4f7);
+  font: inherit;
+  font-size: 12.5px;
+  transition: border-color .12s;
+}
+
+.fsw-cl-f-model,
+.fsw-cl-f-access {
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, .05);
+  border: 1px solid rgba(255, 255, 255, .10);
+  color: var(--foreground, #f3f4f7);
+  color-scheme: dark;
+}
+
+.fsw-cl-f-model:focus,
+.fsw-cl-f-access:focus {
+  border-color: color-mix(in srgb, var(--ring, #3b8cff) 60%, transparent);
+}
+
+.fsw-cl-f-memory {
+  width: 100%;
+  min-height: 78px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  resize: vertical;
+  background: rgba(255, 255, 255, .05);
+  border: 1px solid rgba(255, 255, 255, .10);
+  color: var(--foreground, #f3f4f7);
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.4;
+  transition: border-color .12s;
+}
+
+.fsw-cl-f-memory:focus {
+  border-color: color-mix(in srgb, var(--ring, #3b8cff) 60%, transparent);
+}
+
+.fsw-cl-f-memory::placeholder {
+  color: var(--muted-foreground, #8b909a);
+  opacity: .8;
+}
+
+#fsw-colocs select option,
+#fsw-colocs select optgroup,
+.fsw-cl-modal select option,
+.fsw-cl-modal select optgroup {
+  background: #11151d;
+  color: #f3f4f7;
+}
+
+.fsw-cl-preset-cats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 2px;
+}
+
+.fsw-cl-preset-cat {
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted-foreground, #a1a1aa);
+  background: rgba(255, 255, 255, .05);
+  border: 1px solid rgba(255, 255, 255, .09);
+  transition: background-color .12s, border-color .12s, color .12s;
+}
+
+.fsw-cl-preset-cat:hover {
+  background: rgba(255, 255, 255, .10);
+}
+
+.fsw-cl-preset-cat[data-on="true"] {
+  background: rgba(59, 140, 255, .2);
+  border-color: rgba(59, 140, 255, .45);
+  color: #dbe9ff;
+}
+
+.fsw-cl-preset-row {
+  flex: none;
+  min-height: 34px;
+  max-height: 132px;
+  overflow-y: auto;
+  padding-right: 2px;
+  align-content: flex-start;
+}
+
+.fsw-cl-preset-chip {
+  flex: none;
+  white-space: nowrap;
+}
+
+.fsw-cl-grants {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, .035);
+  border: 1px solid rgba(255, 255, 255, .08);
+}
+
+.fsw-cl-grants-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--muted-foreground, #a1a1aa);
+  word-break: break-word;
+}
+
+.fsw-cl-grants-item {
+  overflow-wrap: anywhere;
+}
+
+.fsw-cl-f-reset-grants {
+  align-self: flex-start;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #fca5a5;
+}
+
+.fsw-cl-f-reset-grants:hover {
+  text-decoration: underline;
+}
+
+/* --- Approbations : Autoriser / Toujours autoriser ---------------------------------------------- */
+
+.fsw-cl-ask-actions {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.fsw-cl-allow-always {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, .07);
+  border: 1px solid rgba(255, 255, 255, .14);
+  color: var(--foreground, #f3f4f7);
+  font-size: 12px;
+  font-weight: 600;
+  transition: background-color .12s, border-color .12s;
+}
+
+.fsw-cl-allow-always:hover {
+  background: rgba(59, 140, 255, .2);
+  border-color: rgba(59, 140, 255, .4);
+}
+
+.fsw-cl-allow,
+.fsw-cl-deny {
+  height: 30px;
+}
+
+/* --- Délégation entre colocs -------------------------------------------------------------------- */
+
+.fsw-cl-delegate-btn {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 10px;
+  color: var(--muted-foreground, #b0b5bf);
+  transition: background-color .12s, color .12s;
+}
+
+.fsw-cl-delegate-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+.fsw-cl-delegate-btn:hover {
+  background: rgba(255, 255, 255, .08);
+  color: var(--foreground, #f3f4f7);
+}
+
+.fsw-cl-delegate-btn[data-on="true"] {
+  background: rgba(59, 140, 255, .22);
+  color: #dbe9ff;
+}
+
+.fsw-cl-delegate-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, .045);
+  border: 1px solid rgba(255, 255, 255, .09);
+  font-size: 12px;
+}
+
+.fsw-cl-delegate-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--muted-foreground, #a1a1aa);
+}
+
+.fsw-cl-delegate-select {
+  height: 30px;
+  max-width: 220px;
+  padding: 0 8px;
+  border-radius: 8px;
+  background: #141922;
+  border: 1px solid rgba(255, 255, 255, .12);
+  color: var(--foreground, #f3f4f7);
+  font-size: 12px;
+  color-scheme: dark;
+}
+
+.fsw-cl-delegate-select:focus-visible {
+  outline: 2px solid var(--ring, #3b8cff);
+  outline-offset: -2px;
+}
+
+.fsw-cl-delegate-go {
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 8px;
+  background: #3b8cff;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  transition: background-color .12s;
+}
+
+.fsw-cl-delegate-go:hover:not(:disabled) {
+  background: #4b97ff;
+}
+
+.fsw-cl-delegate-go:disabled {
+  opacity: .45;
+  cursor: default;
+}
+
+.fsw-cl-delegate-cancel {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 7px;
+  color: var(--muted-foreground, #a1a1aa);
+}
+
+.fsw-cl-delegate-cancel svg {
+  width: 13px;
+  height: 13px;
+}
+
+.fsw-cl-delegate-cancel:hover {
+  background: rgba(255, 255, 255, .08);
+  color: var(--foreground, #f3f4f7);
+}
+
+.fsw-cl-delegate {
+  align-self: flex-start;
+  max-width: 92%;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(59, 140, 255, .07);
+  border: 1px solid rgba(59, 140, 255, .22);
+}
+
+.fsw-cl-delegate[data-state="failed"] {
+  background: rgba(248, 113, 113, .10);
+  border-color: rgba(248, 113, 113, .3);
+}
+
+.fsw-cl-delegate-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #b9d6ff;
+  min-width: 0;
+}
+
+.fsw-cl-delegate-ico {
+  display: inline-flex;
+  flex: none;
+  color: #7fb3ff;
+}
+
+.fsw-cl-delegate-ico svg {
+  width: 13px;
+  height: 13px;
+}
+
+.fsw-cl-delegate-time {
+  margin-left: auto;
+  flex: none;
+  font-size: 10.5px;
+  font-weight: 400;
+  color: var(--muted-foreground, #a1a1aa);
+}
+
+.fsw-cl-delegate-q {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--foreground, #f3f4f7);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.fsw-cl-delegate-a {
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, .08);
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--foreground, #e5e7eb);
+  overflow-wrap: anywhere;
+}
+
+.fsw-cl-delegate-state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--muted-foreground, #a1a1aa);
+}
+
+.fsw-cl-delegate-stop {
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, .08);
+  color: var(--foreground, #f3f4f7);
+  font-size: 11.5px;
+  font-weight: 600;
+  transition: background-color .12s;
+}
+
+.fsw-cl-delegate-stop:hover {
+  background: rgba(248, 113, 113, .2);
+}
+
+@media (max-width: 640px) {
+  .fsw-cl-head-actions {
+    gap: 2px;
+  }
+
+  .fsw-cl-model-btn {
+    max-width: 120px;
+    padding: 0 7px;
+  }
+
+  .fsw-cl-model-btn-name {
+    max-width: 76px;
+  }
+
+  .fsw-cl-model-menu,
+  .fsw-cl-threads-menu {
+    width: min(280px, calc(100vw - 40px));
+    right: 8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fsw-cl-model-btn,
+  .fsw-cl-model-item,
+  .fsw-cl-thread-item,
+  .fsw-cl-thread-del,
+  .fsw-cl-hero-add,
+  .fsw-cl-preset-cat,
+  .fsw-cl-allow-always,
+  .fsw-cl-delegate-btn,
+  .fsw-cl-delegate-go,
+  .fsw-cl-delegate-stop,
+  .fsw-cl-f-model,
+  .fsw-cl-f-access,
+  .fsw-cl-f-memory {
+    transition: none !important;
+  }
+}

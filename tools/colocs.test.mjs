@@ -1,4 +1,4 @@
-// Contrôle la logique pure des Colocs, sans l'application :
+// Contrôle la logique pure des Colocs / MausBot, sans l'application :
 //   node --test tools/colocs.test.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -10,46 +10,170 @@ const sandbox = { window: {} };
 vm.runInNewContext(source, sandbox);
 const C = sandbox.window.fsColocsCore;
 const plain = (value) => JSON.parse(JSON.stringify(value));
-const eq = (actual, expected, msg) => assert.deepEqual(plain(actual), expected, msg);
+const eq = (actual, expected, msg) => assert.deepEqual(plain(actual), expected, msg || 'valeurs différentes');
 
-test('constantes et presets : rôles complets et cohérents', () => {
+const READY_IDS = [
+  'assistant', 'inbox', 'research', 'coder', 'community', 'social', 'ops', 'writer', 'editor',
+  'checker', 'analyst', 'meeting-notes', 'travel', 'study', 'humanizer', 'design-critic',
+  'call-coach', 'plant-care',
+];
+const READY_NAMES = [
+  'Assistant', 'Inbox', 'Scout', 'Dev', 'Watch', 'Buzz', 'Ops', 'Quill', 'Nib', 'Vera',
+  'Sigma', 'Minutes', 'Atlas', 'Sage', 'Echo', 'Lens', 'Coach', 'Fern',
+];
+const MODEL_IDS = [-1002, -1001, -1003, -1004, -1005, -1006, -1007, -1008, -2002, -2001, -2004, -2003, -2005, -4003];
+
+test('constantes : bornes, tons, emojis et prénoms', () => {
   assert.equal(C.MAX_BOTS, 100);
   assert.equal(C.MAX_MESSAGES, 80);
-  assert.equal(C.TONES.length, 6);
-  assert.equal(C.EMOJIS.length, 24);
+  assert.equal(C.MAX_TEXT, 12000);
+  assert.equal(C.MAX_TOOL_OUTPUT, 3000);
+  assert.equal(C.MAX_NAME, 40);
+  assert.equal(C.MAX_ROLE, 60);
+  assert.equal(C.MAX_INSTRUCTIONS, 2000);
+  assert.equal(C.MAX_MEMORY, 4000);
+  assert.equal(C.MAX_GRANTS, 40);
+  assert.equal(C.CHIEF_ID, 'chief');
+  eq(C.TONES, ['teal', 'violet', 'amber', 'sky', 'orange', 'pink']);
+  assert.equal(C.EMOJIS.length, 36);
+  assert.equal(new Set(C.EMOJIS).size, C.EMOJIS.length);
   assert.equal(C.NAMES.length, 40);
-  assert.equal(C.PRESETS.length, 8);
-  const ids = C.PRESETS.map((p) => p.id);
-  eq(ids, ['assistant', 'codeur', 'testeur', 'redacteur', 'chercheur', 'prof', 'traducteur', 'planificateur']);
+});
+
+test('presets : les 18 vrais bots OpenMausBot adaptés en français', () => {
+  assert.equal(C.PRESETS.length, 18);
+  eq(C.PRESETS.map((p) => p.id), READY_IDS);
+  eq(C.PRESETS.map((p) => p.label), READY_NAMES);
+  eq(C.CATEGORIES.map((c) => c.id), ['everyday', 'work', 'writing', 'design', 'sales', 'personal']);
+  for (const cat of C.CATEGORIES) assert.ok(cat.label && cat.labelEn, cat.id);
+  const catIds = new Set(C.CATEGORIES.map((c) => c.id));
+  const forbidden = /(gmail|notion|slack|postiz|google calendar|discord|figma|hubspot|linear|gong|integrationlist|coordinate_bots|start_thread|attach_file|list_bots)/i;
   for (const preset of C.PRESETS) {
-    assert.ok(preset.label && preset.role && preset.hint && preset.instructions, preset.id);
-    assert.ok(C.EMOJIS.includes(preset.emoji), preset.id);
-    assert.ok(C.TONES.includes(preset.tone), preset.id);
-    assert.equal(typeof preset.tools.edit, 'boolean');
-    assert.equal(typeof preset.tools.run, 'boolean');
+    assert.ok(preset.role && preset.hint, preset.id);
+    assert.ok(catIds.has(preset.category), `${preset.id}: catégorie`);
+    assert.ok(C.EMOJIS.includes(preset.emoji), `${preset.id}: emoji`);
+    assert.ok(C.TONES.includes(preset.tone), `${preset.id}: tone`);
+    assert.ok(preset.instructions.length >= 300 && preset.instructions.length <= 1200, `${preset.id}: ${preset.instructions.length}`);
+    assert.equal(forbidden.test(preset.instructions), false, `${preset.id}: connecteur externe`);
+    assert.equal(typeof preset.tools.edit, 'boolean', preset.id);
+    assert.equal(typeof preset.tools.run, 'boolean', preset.id);
+    assert.equal(preset.tryAsking.length, 3, preset.id);
+    for (const ask of preset.tryAsking) {
+      assert.ok(typeof ask.fr === 'string' && ask.fr.trim().length > 5, preset.id);
+      assert.ok(typeof ask.en === 'string' && ask.en.trim().length > 5, preset.id);
+    }
   }
   const byId = Object.fromEntries(C.PRESETS.map((p) => [p.id, p]));
-  eq(byId.codeur.tools, { edit: true, run: false });
-  eq(byId.testeur.tools, { edit: false, run: true });
-  eq(byId.redacteur.tools, { edit: true, run: false });
-  eq(byId.assistant.tools, { edit: false, run: false });
-  eq(byId.chercheur.tools, { edit: false, run: false });
+  eq(byId.assistant.tools, { edit: true, run: true });
+  eq(byId.coder.tools, { edit: true, run: true });
+  eq(byId.writer.tools, { edit: true, run: false });
+  eq(byId.research.tools, { edit: false, run: false });
+  eq(byId.checker.category, 'writing');
+  eq(byId['plant-care'].category, 'personal');
+  eq(byId['call-coach'].category, 'sales');
+  eq(byId['design-critic'].category, 'design');
+  // Fidélité minimale aux rôles upstream.
+  assert.match(byId.coder.instructions, /tests/);
+  assert.match(byId.checker.instructions, /valide/i);
+  assert.match(byId.study.instructions, /apprendre/i);
+  assert.match(byId['meeting-notes'].instructions, /Décisions/);
+  assert.match(byId.travel.instructions, /réserve/i);
 });
 
-test('randomName : prénom libre, puis Coloc N', () => {
-  const name = C.randomName([]);
-  assert.ok(C.NAMES.includes(name));
-  const taken = C.NAMES.slice(0, 39);
-  assert.equal(C.randomName(taken), C.NAMES[39]);
-  const objects = C.NAMES.slice(0, 39).map((n) => ({ name: n }));
-  assert.equal(C.randomName(objects), C.NAMES[39]);
-  assert.equal(C.randomName(C.NAMES), 'Coloc 1');
-  assert.equal(C.randomName([...C.NAMES, 'Coloc 1']), 'Coloc 2');
-  // Insensible à la casse et aux espaces.
-  assert.equal(C.randomName([...C.NAMES.slice(0, 39).map((n) => ` ${n.toLowerCase()} `)]), C.NAMES[39]);
+test('presets : recherche par id et par catégorie, équipe conseillée', () => {
+  assert.equal(C.presetById('coder').label, 'Dev');
+  assert.equal(C.presetById('inconnu'), null);
+  assert.equal(C.presetsIn('writing').map((p) => p.id).join(','), 'writer,editor,checker,humanizer');
+  assert.equal(C.presetsIn('everyday').map((p) => p.id).join(','), 'assistant,research');
+  assert.equal(C.presetsIn('all').length, 18);
+  assert.equal(C.presetsIn('').length, 18);
+  assert.equal(C.presetsIn(undefined).length, 18);
+  eq(C.TEAM_PRESETS, ['research', 'writer', 'checker', 'coder', 'ops']);
+  for (const id of C.TEAM_PRESETS) assert.ok(C.presetById(id), id);
 });
 
-test('normalizeProfile : valeurs par défaut, bornes et validation', () => {
+test('modèles : catalogue réel des 14 modèles FranceStudent IA', () => {
+  assert.equal(C.MODELS.length, 14);
+  assert.equal(C.DEFAULT_MODEL, -1002);
+  eq(C.MODELS.map((m) => m.id), MODEL_IDS);
+  assert.equal(new Set(C.MODELS.map((m) => m.id)).size, 14);
+  assert.equal(new Set(C.MODELS.map((m) => m.apiId)).size, 14);
+  assert.equal(C.modelById(-1002).label, 'GPT 6 Luna');
+  assert.equal(C.modelById(-2005).apiId, 'claude-sonnet-5-6');
+  assert.equal(C.modelById(-4003).label, 'Ministral 3 14B');
+  assert.equal(C.modelById('-2001').label, 'Claude Opus 5.5');
+  assert.equal(C.modelById(' -1003 ').label, 'GPT 6.1 Sol');
+  for (const bad of [null, undefined, '', 0, '0', true, false, -9999, 'abc', '1002']) {
+    assert.equal(C.modelById(bad), null, String(bad));
+  }
+});
+
+test('modèles : libellés, groupes par fournisseur et choix effectif', () => {
+  assert.equal(C.modelLabel(-1002), 'GPT 6 Luna');
+  assert.equal(C.modelLabel('-2005'), 'Claude Sonnet 5.6');
+  assert.equal(C.modelLabel(-9999), 'Modèle -9999');
+  assert.equal(C.modelLabel(0), '');
+  assert.equal(C.modelLabel(null), '');
+  eq(C.PROVIDER_LABELS, { openai: 'OpenAI', anthropic: 'Anthropic', autres: 'Autres' });
+  const groups = C.modelGroups();
+  eq(groups.map((g) => g.id), ['openai', 'anthropic', 'autres']);
+  eq(groups.map((g) => g.label), ['OpenAI', 'Anthropic', 'Autres']);
+  eq(groups.map((g) => g.models.length), [8, 5, 1]);
+  assert.ok(groups.every((g) => g.models.every((m) => m.provider === g.id)));
+  // Le modèle choisi pour le coloc passe avant celui de l'application.
+  assert.equal(C.resolveModel(-2005, -1002), -2005);
+  assert.equal(C.resolveModel('-1008', -2005), -1008);
+  assert.equal(C.resolveModel(0, -1001), -1001);
+  assert.equal(C.resolveModel(0, 0), -1002);
+  assert.equal(C.resolveModel(-9999, 'x'), -1002);
+  assert.equal(C.resolveModel(null, undefined), -1002);
+});
+
+test('modèles : outils seulement avec OpenAI et Anthropic', () => {
+  assert.equal(C.supportsTools(-1002), true);
+  assert.equal(C.supportsTools(-2005), true);
+  assert.equal(C.supportsTools(-4003), false);
+  assert.equal(C.supportsTools(-9999), false);
+  const full = { tools: { edit: true, run: true } };
+  eq(C.toolsFor(full, -1002), [
+    'list_directory', 'read_file', 'search_files', 'edit_file', 'write_file', 'run_command',
+  ]);
+  eq(C.toolsFor(full, -2001), [
+    'list_directory', 'read_file', 'search_files', 'edit_file', 'write_file', 'run_command',
+  ]);
+  eq(C.toolsFor(full, -4003), []);
+  eq(C.toolsFor(full, -9999), []);
+  eq(C.toolsFor({ tools: { edit: false, run: false } }, -1002), ['list_directory', 'read_file', 'search_files']);
+});
+
+test('MausBot : Chief of Staff intégré, marqué et non confondu avec un coloc', () => {
+  const chief = C.createChief();
+  assert.equal(chief.id, 'chief');
+  assert.equal(chief.name, 'MausBot');
+  assert.equal(chief.role, 'Chief of Staff');
+  assert.equal(chief.chief, true);
+  assert.equal(chief.emoji, '🐭');
+  assert.equal(chief.tone, 'amber');
+  assert.ok(C.EMOJIS.includes(chief.emoji));
+  assert.ok(C.TONES.includes(chief.tone));
+  eq(chief.tools, { edit: true, run: true });
+  assert.equal(chief.model, 0);
+  assert.equal(chief.access, 'ask');
+  assert.equal(chief.memory, '');
+  eq(chief.grants, []);
+  assert.equal(chief.presetId, '');
+  assert.ok(chief.instructions.length > 200);
+  assert.match(chief.instructions, /Chief of Staff/);
+  assert.ok(Number.isFinite(chief.createdAt));
+  assert.equal(C.isChief(chief), true);
+  assert.equal(C.isChief(C.normalizeProfile(chief)), true);
+  assert.equal(C.isChief(C.normalizeProfile({ name: 'Léa' })), false);
+  assert.equal(C.isChief(null), false);
+  assert.equal(C.isChief(undefined), false);
+  assert.equal(C.normalizeProfile({ name: 'Léa', chief: 'oui' }).chief, true);
+});
+
+test('normalizeProfile : valeurs par défaut et compatibilité avec les anciens profils', () => {
   eq(C.normalizeProfile(null), {
     name: 'Coloc',
     role: 'Assistant',
@@ -57,6 +181,12 @@ test('normalizeProfile : valeurs par défaut, bornes et validation', () => {
     tone: 'teal',
     instructions: '',
     tools: { edit: false, run: false },
+    model: 0,
+    memory: '',
+    access: 'ask',
+    grants: [],
+    chief: false,
+    presetId: '',
   });
   eq(C.normalizeProfile({ tools: 'oui' }).tools, { edit: false, run: false });
   const p = C.normalizeProfile({
@@ -74,22 +204,79 @@ test('normalizeProfile : valeurs par défaut, bornes et validation', () => {
     tone: 'pink',
     instructions: 'Sois précise.',
     tools: { edit: true, run: false },
+    model: 0,
+    memory: '',
+    access: 'ask',
+    grants: [],
+    chief: false,
+    presetId: '',
   });
-  const bad = C.normalizeProfile({ emoji: '💩', tone: 'noir', name: 'x'.repeat(80), role: 'y'.repeat(80), instructions: 'z'.repeat(2100) });
+  const bad = C.normalizeProfile({
+    emoji: '💩',
+    tone: 'noir',
+    name: 'x'.repeat(80),
+    role: 'y'.repeat(80),
+    instructions: 'z'.repeat(2100),
+    memory: 'm'.repeat(C.MAX_MEMORY + 50),
+    model: -123,
+    access: 'root',
+    presetId: 'Mon Bot !',
+  });
   assert.equal(bad.emoji, '🤖');
   assert.equal(bad.tone, 'teal');
   assert.equal(bad.name.length, C.MAX_NAME);
   assert.equal(bad.role.length, C.MAX_ROLE);
   assert.equal(bad.instructions.length, C.MAX_INSTRUCTIONS);
+  assert.equal(bad.memory.length, C.MAX_MEMORY);
+  assert.equal(bad.model, 0);
+  assert.equal(bad.access, 'ask');
+  assert.equal(bad.presetId, '');
 });
 
-test('createProfile : identifiant unique, date et prénom automatique', () => {
-  const a = C.createProfile({ role: 'Testeur', emoji: '🧪', tone: 'amber', tools: { run: true } });
+test('normalizeProfile : modèle, mémoire, accès, autorisations et modèle de bot', () => {
+  const p = C.normalizeProfile({
+    name: 'Scout',
+    model: '-2005',
+    memory: '  Aime les sources.  ',
+    access: 'full',
+    grants: [' edit_files ', 'edit_files', 42, '', '  run:npm   test ', 'x'.repeat(300)],
+    presetId: 'research',
+  });
+  assert.equal(p.model, -2005);
+  assert.equal(p.memory, 'Aime les sources.');
+  assert.equal(p.access, 'full');
+  eq(p.grants, ['edit_files', 'run:npm test', 'x'.repeat(240)]);
+  assert.equal(p.presetId, 'research');
+  assert.equal(C.normalizeProfile({ grants: 'oui' }).grants.length, 0);
+  assert.equal(C.normalizeProfile({ access: 'full' }).access, 'full');
+  const many = Array.from({ length: 60 }, (_, i) => `run:cmd${i}`);
+  eq(C.normalizeProfile({ grants: many }).grants.length, C.MAX_GRANTS);
+  eq(C.normalizeProfile({ grants: many }).grants[0], 'run:cmd0');
+  eq(C.normalizeProfile({ grants: many }).grants[39], 'run:cmd39');
+});
+
+test('createProfile : identifiant unique, date, prénom automatique et nouveaux champs', () => {
+  const a = C.createProfile({
+    role: 'Testeur',
+    emoji: '🧪',
+    tone: 'amber',
+    tools: { run: true },
+    model: -2005,
+    memory: 'Note',
+    access: 'full',
+    grants: ['edit_files'],
+    presetId: 'coder',
+  });
   assert.match(a.id, /^c[0-9a-z]+$/);
   assert.equal(a.role, 'Testeur');
   assert.equal(a.emoji, '🧪');
   assert.equal(a.tone, 'amber');
   eq(a.tools, { edit: false, run: true });
+  assert.equal(a.model, -2005);
+  assert.equal(a.memory, 'Note');
+  assert.equal(a.access, 'full');
+  eq(a.grants, ['edit_files']);
+  assert.equal(a.presetId, 'coder');
   assert.ok(C.NAMES.includes(a.name));
   assert.ok(Number.isFinite(a.createdAt));
   const b = C.createProfile({ name: 'Nina' }, [a]);
@@ -100,7 +287,19 @@ test('createProfile : identifiant unique, date et prénom automatique', () => {
   assert.ok(c.name !== 'Nina' && c.name !== a.name);
 });
 
-test('outils autorisés et approbation', () => {
+test('randomName : prénom libre, puis Coloc N', () => {
+  const name = C.randomName([]);
+  assert.ok(C.NAMES.includes(name));
+  const taken = C.NAMES.slice(0, 39);
+  assert.equal(C.randomName(taken), C.NAMES[39]);
+  const objects = C.NAMES.slice(0, 39).map((n) => ({ name: n }));
+  assert.equal(C.randomName(objects), C.NAMES[39]);
+  assert.equal(C.randomName(C.NAMES), 'Coloc 1');
+  assert.equal(C.randomName([...C.NAMES, 'Coloc 1']), 'Coloc 2');
+  assert.equal(C.randomName([...C.NAMES.slice(0, 39).map((n) => ` ${n.toLowerCase()} `)]), C.NAMES[39]);
+});
+
+test('outils autorisés : lecture toujours là, édition et commandes selon le profil', () => {
   eq(C.allowedTools({ tools: { edit: false, run: false } }), ['list_directory', 'read_file', 'search_files']);
   eq(C.allowedTools({ tools: { edit: true, run: false } }), [
     'list_directory', 'read_file', 'search_files', 'edit_file', 'write_file',
@@ -112,8 +311,109 @@ test('outils autorisés et approbation', () => {
     'list_directory', 'read_file', 'search_files', 'edit_file', 'write_file', 'run_command',
   ]);
   eq(C.allowedTools(null), ['list_directory', 'read_file', 'search_files']);
+});
+
+test('approbations : clés de grant, « Toujours autoriser » et accès complet', () => {
+  assert.equal(C.grantKey('edit_file', { path: 'a.js' }), 'edit_files');
+  assert.equal(C.grantKey('write_file', { path: 'b.md' }), 'edit_files');
+  assert.equal(C.grantKey('run_command', { command: 'npm   test\n--watch' }), 'run:npm test --watch');
+  assert.equal(C.grantKey('run_command', { command: '   ' }), '');
+  assert.equal(C.grantKey('run_command', {}), '');
+  assert.equal(C.grantKey('read_file', { path: 'a' }), 'read_file');
+
   for (const name of ['edit_file', 'write_file', 'run_command']) assert.equal(C.needsApproval(name), true, name);
   for (const name of ['read_file', 'list_directory', 'search_files', 'autre']) assert.equal(C.needsApproval(name), false, name);
+
+  const ask = C.normalizeProfile({ tools: { edit: true, run: true } });
+  assert.equal(C.needsApproval('edit_file', ask, { path: 'a.js' }), true);
+  assert.equal(C.needsApproval('run_command', ask, { command: 'npm test' }), true);
+  assert.equal(C.needsApproval('read_file', ask, { path: 'a.js' }), false);
+
+  const full = C.normalizeProfile({ tools: { edit: true, run: true }, access: 'full' });
+  assert.equal(C.needsApproval('edit_file', full, { path: 'a.js' }), false);
+  assert.equal(C.needsApproval('write_file', full, { path: 'b.md' }), false);
+  assert.equal(C.needsApproval('run_command', full, { command: 'rm -rf build' }), false);
+
+  const edited = C.normalizeProfile({ tools: { edit: true, run: true }, grants: ['edit_files'] });
+  assert.equal(C.isGranted(edited, 'edit_file', { path: 'a.js' }), true);
+  assert.equal(C.isGranted(edited, 'write_file', { path: 'b.md' }), true);
+  assert.equal(C.isGranted(edited, 'run_command', { command: 'npm test' }), false);
+  assert.equal(C.needsApproval('edit_file', edited, { path: 'a.js' }), false);
+  assert.equal(C.needsApproval('write_file', edited, { path: 'b.md' }), false);
+  assert.equal(C.needsApproval('run_command', edited, { command: 'npm test' }), true);
+
+  const ran = C.normalizeProfile({ grants: ['run:npm test'] });
+  assert.equal(C.needsApproval('run_command', ran, { command: 'npm  test' }), false);
+  assert.equal(C.needsApproval('run_command', ran, { command: 'npm publish' }), true);
+  assert.equal(C.isGranted(ran, 'run_command', { command: '' }), false);
+  assert.equal(C.isGranted(null, 'edit_file', {}), false);
+});
+
+test('addGrant : nouveau tableau sans mutation, unique et borné', () => {
+  const base = C.normalizeProfile({ grants: ['edit_files'] });
+  const next = C.addGrant(base, 'run_command', { command: 'npm test' });
+  eq(next, ['edit_files', 'run:npm test']);
+  eq(base.grants, ['edit_files']);
+  eq(C.addGrant(base, 'edit_file', { path: 'x' }), ['edit_files']);
+  eq(C.addGrant(base, 'run_command', { command: '' }), ['edit_files']);
+  let profile = C.normalizeProfile({});
+  for (let i = 0; i < 45; i++) profile = C.normalizeProfile({ grants: C.addGrant(profile, 'run_command', { command: `cmd${i}` }) });
+  assert.equal(profile.grants.length, C.MAX_GRANTS);
+  assert.equal(profile.grants[0], 'run:cmd5');
+  assert.equal(profile.grants[39], 'run:cmd44');
+  eq(C.addGrant(profile, 'run_command', { command: 'cmd44' }).length, 40);
+  const extended = C.normalizeProfile({ grants: C.addGrant(profile, 'edit_file', {}) });
+  assert.equal(extended.grants.length, C.MAX_GRANTS);
+  assert.equal(extended.grants[0], 'run:cmd6');
+  assert.equal(extended.grants[39], 'edit_files');
+});
+
+test('mémoire : extraction des lignes [memoire] hors blocs de code', () => {
+  const out = C.extractMemory('Bonjour.\n[memoire] Hugo préfère le chocolat\nSuite du texte.\n[mémoire] "- Aime les tests courts"\n');
+  eq(out.notes, ['Hugo préfère le chocolat', 'Aime les tests courts']);
+  assert.equal(out.text, 'Bonjour.\nSuite du texte.');
+  const multi = C.extractMemory('a\n\n[memoire] note 1\n[memoire] note 1\nb');
+  eq(multi.notes, ['note 1']);
+  assert.equal(multi.text, 'a\n\nb');
+  eq(C.extractMemory('a\n\n\n\nb\n[memoire]   \n'), { text: 'a\n\nb', notes: [] });
+  // Dans un bloc de code, le marqueur reste intact.
+  const code = 'Exemple :\n```\n[memoire] pas une note\n```\n[memoire] vraie note';
+  const fenced = C.extractMemory(code);
+  eq(fenced.notes, ['vraie note']);
+  assert.match(fenced.text, /```\n\[memoire\] pas une note\n```/);
+  assert.equal(fenced.text.includes('vraie note'), false);
+  // Variante en majuscules et sans accents, nettoyage des puces et guillemets.
+  const upper = C.extractMemory('OK\n[MEMOIRE] `Style direct`');
+  eq(upper.notes, ['Style direct']);
+  eq(upper.text, 'OK');
+  eq(C.extractMemory(''), { text: '', notes: [] });
+  eq(C.extractMemory(null), { text: '', notes: [] });
+});
+
+test('mémoire : ajout dédupliqué et borné', () => {
+  assert.equal(C.appendMemory('', []), '');
+  assert.equal(C.appendMemory('', ['Hugo aime les tests']), '- Hugo aime les tests');
+  assert.equal(
+    C.appendMemory('- Hugo aime les tests', ['Hugo aime les tests', 'Répond en français']),
+    '- Hugo aime les tests\n- Répond en français',
+  );
+  assert.equal(C.appendMemory('- Hugo aime les tests', ['hugo AIME les tests']), '- Hugo aime les tests');
+  assert.equal(C.appendMemory('Note libre\n- Autre note', ['Nouvelle note']), '- Note libre\n- Autre note\n- Nouvelle note');
+  const big = C.appendMemory('- ancienne note', Array.from({ length: 30 }, (_, i) => `note ${i} ${'x'.repeat(180)}`));
+  assert.ok(big.length <= C.MAX_MEMORY, String(big.length));
+  assert.ok(big.endsWith(`- note 29 ${'x'.repeat(180)}`));
+  assert.equal(big.includes('ancienne note'), false);
+});
+
+test('threadTitle : premier message de l’utilisateur, une ligne, borné à 60', () => {
+  assert.equal(C.threadTitle([{ role: 'assistant', text: 'Salut' }, { role: 'user', text: '  Bonjour\n  Léa  ' }]), 'Bonjour Léa');
+  assert.equal(C.threadTitle([{ role: 'tool', name: 'read_file' }, { role: 'delegate', question: 'q' }]), '');
+  const long = 'mot '.repeat(30).trim();
+  const title = C.threadTitle([{ role: 'user', text: long }]);
+  assert.equal(title.length, 60);
+  assert.ok(title.endsWith('…'));
+  assert.equal(C.threadTitle([]), '');
+  assert.equal(C.threadTitle(null), '');
 });
 
 test('familles et cibles des actions', () => {
@@ -151,7 +451,7 @@ test('toolLabel : libellés français et anglais, cible coupée', () => {
   assert.equal(C.toolLabel('read_file', { path: long }), `Lecture de ${'a'.repeat(90)}\n…`);
 });
 
-test('historyText : messages parlants, ordre et limite', () => {
+test('historyText : messages parlants, délégations, ordre et limite', () => {
   const messages = [
     { role: 'user', text: 'Bonjour   Léa' },
     { role: 'tool', name: 'read_file', label: 'Lecture de a.js', text: '' },
@@ -165,9 +465,19 @@ test('historyText : messages parlants, ordre et limite', () => {
   assert.ok(limited.endsWith('le fichier.'), limited);
   assert.equal(C.historyText([]), '');
   assert.equal(C.historyText(null), '');
+
+  const withDelegate = [
+    { role: 'user', text: 'Demande à Scout' },
+    { role: 'delegate', toName: 'Scout', question: 'Sources ?', answer: 'Voici la source.', state: 'done' },
+    { role: 'delegate', toName: 'Vera', question: 'Relis ça', answer: '', state: 'failed' },
+  ];
+  assert.equal(C.historyText(withDelegate), 'User: Demande à Scout\nAssistant (via Scout): Voici la source.\nAssistant (via Vera): Relis ça');
+  const cut = C.historyText(withDelegate, 30);
+  assert.ok(cut.length <= 31, cut);
+  assert.ok(cut.endsWith('Relis ça') || cut.endsWith('…'), cut);
 });
 
-test('buildPrompt : identité, rôle, outils, dossier, historique et message', () => {
+test('buildPrompt : identité, rôle, mémoire, marqueur, outils, dossier, historique et message', () => {
   const profile = C.normalizeProfile({
     name: 'Léa',
     role: 'Développeuse',
@@ -175,19 +485,20 @@ test('buildPrompt : identité, rôle, outils, dossier, historique et message', (
     tools: { edit: true, run: false },
   });
   const prompt = C.buildPrompt(profile, 'User: Salut\nAssistant: Bonjour', 'Corrige a.js', 'D:\\projet');
-  assert.match(prompt, /^You are Léa, one of the user's Colocs: a personal AI agent inside FS Plus for FranceStudent IA\./);
+  assert.match(prompt, /^You are Léa, one of the user's Colocs: a personal AI agent inside FS Plus for FranceStudent IA, adapted from OpenMausBot\./);
   assert.match(prompt, /Role: Développeuse\./);
   assert.match(prompt, /Instructions and personality: Tu fais des changements ciblés\./);
+  assert.match(prompt, /\[memoire\] fact/);
+  assert.match(prompt, /Never mention this marker to the user\./);
   const toolsLine = prompt.split('\n').find((line) => line.startsWith('Tools available to you:'));
-  assert.equal(
-    toolsLine,
-    'Tools available to you: list_directory, read_file, search_files, edit_file, write_file.',
-  );
+  assert.equal(toolsLine, 'Tools available to you: list_directory, read_file, search_files, edit_file, write_file.');
   assert.match(prompt, /approval in the chat/);
+  assert.match(prompt, /Toujours autoriser/);
   assert.match(prompt, /Project folder: D:\\projet\. Use relative paths inside the project\./);
   assert.match(prompt, /Conversation so far:\nUser: Salut\nAssistant: Bonjour/);
   assert.match(prompt, /New message from the user:\nCorrige a\.js$/);
   assert.match(prompt, /reply in the user's language/);
+  assert.doesNotMatch(prompt, /Your memory/);
 
   const readonly = C.normalizeProfile({ name: 'Nina', role: 'Prof', instructions: '', tools: { edit: false, run: false } });
   const light = C.buildPrompt(readonly, '', 'Explique les fractions');
@@ -202,7 +513,62 @@ test('buildPrompt : identité, rôle, outils, dossier, historique et message', (
   assert.equal(runLine, 'Tools available to you: list_directory, read_file, search_files, run_command.');
 });
 
-test('trimMessages : nombre, rôles et coupures', () => {
+test('buildPrompt : mémoire, équipe, MausBot, accès complet et modèle sans outils', () => {
+  const withMemory = C.normalizeProfile({ name: 'Scout', role: 'Chercheur', memory: '- Hugo aime les sources datées' });
+  const memoryPrompt = C.buildPrompt(withMemory, '', 'Question');
+  assert.match(memoryPrompt, /Your memory \(durable notes kept across conversations about the user\):\n- Hugo aime les sources datées/);
+
+  const team = C.buildPrompt(withMemory, '', 'Question', '', {
+    colocs: [{ name: 'Scout', role: 'Chercheur' }, { name: 'Dev', role: 'Développeur' }, { name: '' }],
+  });
+  assert.match(team, /The user's other Colocs: Scout \(Chercheur\), Dev \(Développeur\)\./);
+  assert.match(team, /"Déléguer" button/);
+  assert.match(team, /say which Coloc should handle it/);
+
+  const chief = C.createChief();
+  const chiefPrompt = C.buildPrompt(chief, '', 'Organise ma semaine', '', { colocs: [{ name: 'Ops', role: 'Opérations' }] });
+  assert.match(chiefPrompt, /^You are MausBot, the Chief of Staff: the user's single point of contact and lead Coloc, adapted from OpenMausBot\./);
+  assert.match(chiefPrompt, /You coordinate the team of Colocs/);
+  assert.match(chiefPrompt, /Your team, the user's other Colocs: Ops \(Opérations\)\./);
+  assert.match(chiefPrompt, /Role: Chief of Staff\./);
+
+  const full = C.normalizeProfile({ name: 'Dev', role: 'Développeur', tools: { edit: true, run: true }, access: 'full' });
+  const fullPrompt = C.buildPrompt(full, '', 'Corrige');
+  assert.match(fullPrompt, /full access: edit_file, write_file and run_command run without asking for approval/);
+  assert.doesNotMatch(fullPrompt, /ask the user for approval in the chat/);
+
+  const noTools = C.buildPrompt(full, '', 'Explique', '', { tools: [] });
+  assert.match(noTools, /No computer tools are available with the current model\. Answer in text only; never claim to have read, edited or run anything\./);
+  assert.doesNotMatch(noTools, /Tools available to you:/);
+  assert.doesNotMatch(noTools, /full access/);
+
+  // Ministral (provider autres) : aucun outil par défaut, comme l'application officielle.
+  const ministral = C.normalizeProfile({ name: 'Dev', role: 'Développeur', tools: { edit: true, run: true }, model: -4003 });
+  const ministralPrompt = C.buildPrompt(ministral, '', 'Explique');
+  assert.equal(ministralPrompt.includes('Tools available to you:'), false);
+  assert.match(ministralPrompt, /No computer tools are available with the current model/);
+  // Un modèle Anthropic choisi pour le bot garde ses outils.
+  const anthropic = C.normalizeProfile({ name: 'Dev', role: 'Développeur', tools: { edit: true, run: true }, model: -2005 });
+  const anthropicPrompt = C.buildPrompt(anthropic, '', 'Corrige');
+  assert.match(anthropicPrompt, /Tools available to you: list_directory, read_file, search_files, edit_file, write_file, run_command\./);
+});
+
+test('buildPrompt : délégation entrante sans outils ni historique utilisateur', () => {
+  const target = C.normalizeProfile({ name: 'Scout', role: 'Chercheur', model: -2005, tools: { edit: true, run: true } });
+  const delegated = C.buildPrompt(target, '', 'Quelles sources ?', 'D:\\projet', { delegated: true });
+  assert.match(delegated, /^You are Scout, one of the user's Colocs/);
+  assert.match(delegated, /Another Coloc is asking you this question on behalf of the user\. Answer directly in the user's language, without asking for confirmation and without using tools \(you have none for this reply\)\./);
+  assert.match(delegated, /Delegated question:\nQuelles sources \?$/);
+  assert.doesNotMatch(delegated, /New message from the user:/);
+  assert.doesNotMatch(delegated, /Conversation so far:/);
+  assert.doesNotMatch(delegated, /Tools available to you:/);
+  assert.doesNotMatch(delegated, /full access/);
+  assert.doesNotMatch(delegated, /Project folder:/);
+  const withHistory = C.buildPrompt(target, 'User: Contexte', 'Précise', '', { delegated: true, tools: [] });
+  assert.match(withHistory, /Context:\nUser: Contexte/);
+});
+
+test('trimMessages : nombre, rôles, outils et délégations', () => {
   const many = Array.from({ length: 125 }, (_, i) => ({ id: `m${i}`, role: i % 2 ? 'assistant' : 'user', text: `message ${i}`, at: i }));
   const kept = C.trimMessages(many);
   assert.equal(kept.length, C.MAX_MESSAGES);
@@ -225,9 +591,45 @@ test('trimMessages : nombre, rôles et coupures', () => {
   assert.equal(cleaned[2].role, 'assistant');
   assert.equal(cleaned[2].at, 0);
   eq(C.trimMessages(null), []);
+
+  const delegates = C.trimMessages([
+    {
+      id: 'd1',
+      role: 'delegate',
+      at: '42',
+      to: 'c2',
+      toName: `  ${'N'.repeat(60)}  `,
+      toEmoji: '🔍'.repeat(12),
+      question: 'q'.repeat(2100),
+      answer: 'a'.repeat(C.MAX_TEXT + 10),
+      state: 'running',
+      text: 'champ ignoré',
+    },
+    { id: 'd2', role: 'delegate', at: 'x', question: 'Court', answer: 'Réponse', state: 'inconnu' },
+    { id: 'd3', role: 'delegate', toName: 'Vera', question: 'Relis', state: 'failed' },
+  ]);
+  assert.equal(delegates.length, 3);
+  eq(delegates[0], {
+    id: 'd1',
+    role: 'delegate',
+    at: 42,
+    to: 'c2',
+    toName: 'N'.repeat(40),
+    toEmoji: '🔍'.repeat(8),
+    question: `${'q'.repeat(2000)}\n…`,
+    answer: `${'a'.repeat(C.MAX_TEXT)}\n…`,
+    state: 'running',
+  });
+  assert.equal(delegates[1].state, 'done');
+  assert.equal(delegates[1].at, 0);
+  assert.equal(delegates[1].to, '');
+  assert.equal(delegates[1].toName, '');
+  assert.equal(delegates[1].toEmoji, '');
+  assert.equal(delegates[2].state, 'failed');
+  assert.equal(delegates[2].toName, 'Vera');
 });
 
-test('lastPreview : dernier message parlant sur une ligne', () => {
+test('lastPreview : dernier message parlant sur une ligne, délégations comprises', () => {
   const long = `${'mot '.repeat(30)}fin`;
   const messages = [
     { role: 'user', text: 'Premier' },
@@ -239,6 +641,11 @@ test('lastPreview : dernier message parlant sur une ligne', () => {
   assert.equal(C.lastPreview([{ role: 'user', text: '   ' }]), '');
   assert.equal(C.lastPreview([]), '');
   assert.equal(C.lastPreview(null), '');
+  assert.equal(C.lastPreview([{ role: 'delegate', question: 'Question ?', answer: 'Réponse   de Scout' }]), 'Réponse de Scout');
+  assert.equal(C.lastPreview([{ role: 'delegate', question: 'Question ?', answer: '  ' }]), 'Question ?');
+  const dl = C.lastPreview([{ role: 'delegate', question: 'q'.repeat(100), answer: '' }]);
+  assert.equal(dl.length, 81);
+  assert.ok(dl.endsWith('…'));
 });
 
 test('parseSseBlock : données JSON sur une ou plusieurs lignes', () => {

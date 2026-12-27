@@ -524,40 +524,84 @@ Journal technique : `%LOCALAPPDATA%\FS Plus\fs-plus.log`.
 
 Pour ouvrir l'application une fois sans l'addon, définir la variable d'environnement `FS_PLUS_OFF=1`.
 
-### Colocs (agents IA)
+### MausBot / Colocs (agents IA, portage d'OpenMausBot)
 
-L'onglet **Colocs** est le portage natif des idées d'OpenMausBot (roster d'agents, profils,
-approbations, presets/équipes), sans serveur Node ni Electron : voir `vendor/openmausbot/PORT.md`
-(licence Apache 2.0 et notice d'origine dans `vendor/openmausbot/`). Tout vit dans la page, à côté
-du mode Work : `loader/src/work/colocs-core.js` pour la logique pure (`window.fsColocsCore` :
-presets, `normalizeProfile`, `createProfile`, `allowedTools`, `needsApproval`, `buildPrompt`,
-`historyText`, `trimMessages`, `toolLabel`, `parseMarkdown`, `parseInline`, `parseSseBlock`),
-`loader/src/work/colocs.js` pour l'interface et le runtime (`window.fsWorkColocs` : `open()`, `close()`,
-`isOpen()`), `loader/src/work/colocs.css` pour les styles `.fsw-cl-*` et `#fsw-colocs`, et
-`tools/colocs.test.mjs` pour les tests (`node --test tools/colocs.test.mjs`). Les fichiers sont
-ajoutés aux listes de `loader/build.rs` et `mac/build.rs` (CSS concaténé après `work.css`).
+L'onglet **MausBot** (bouton `#fsw-mode-colocs` de la barre du haut, anciennement « Colocs ») est le
+portage réel et adapté d'OpenMausBot (Apache 2.0), sans serveur Node ni Electron : voir
+`vendor/openmausbot/PORT.md`, les sources reprises dans `vendor/openmausbot/upstream/` et la
+licence et la notice d'origine (`vendor/openmausbot/LICENSE`, `NOTICE`). Tout vit dans la page, à
+côté du mode Work.
+
+- `loader/src/work/colocs-core.js` : logique pure (`window.fsColocsCore`). `MODELS` liste les 14
+  modèles FranceStudent IA (`{id, apiId, label, provider}`), avec `resolveModel(profileModel,
+  appModel)`, `modelLabel`, `modelGroups`, `supportsTools` et `toolsFor(profile, model)` (seuls
+  OpenAI et Anthropic reçoivent des outils, comme dans l'app officielle ; Ministral 3 14B répond en
+  texte seul). `PRESETS` contient les 18 bots repris de `ready-bots.ts` et adaptés en français
+  (`id`, `category`, `label`, `emoji`, `tone`, `role`, `hint`, `instructions`, `tryAsking`,
+  `tools`), `CATEGORIES` leurs 6 catégories, `TEAM_PRESETS` l'équipe proposée et `createChief()` le
+  profil MausBot Chief of Staff (`chief: true`, non supprimable). `normalizeProfile` borne aussi
+  `model` (0 = modèle de l'application), `memory` (4000 caractères), `access` (`ask` ou `full`),
+  `grants`, `chief` et `presetId`. Approbations : `grantKey`, `isGranted`, `addGrant`,
+  `needsApproval(name, profile, args)` (« Toujours autoriser » : clé `edit_files` pour
+  `edit_file`/`write_file`, clé `run:<commande>` pour `run_command`). Mémoire :
+  `extractMemory(text)` retire les lignes `[memoire] ...` et renvoie les notes, `appendMemory(memory,
+  notes)` les ajoute (dédupliquées, 4000 caractères au plus). Conversations : `threadTitle(messages)`
+  titre une conversation d'après le premier message. `trimMessages` borne chaque message (80 par
+  conversation, 12 000 caractères) et garde les messages `role: 'delegate'` (`to`, `toName`,
+  `toEmoji`, `question`, `answer`, `state`). `buildPrompt(profile, history, userText, project,
+  context)` injecte le rôle (chief ou Coloc), les instructions, la mémoire, la liste des autres
+  Colocs (`context.colocs`), les outils et l'accès (`ask`/`full`), le dossier du projet et, pour
+  une délégation (`context.delegated`), la consigne de réponse directe. `historyText`, `toolLabel`,
+  `stepFamily`, `stepTarget`, `lastPreview`, `parseMarkdown`, `parseInline` et `parseSseBlock`
+  complètent l'API.
+- `loader/src/work/colocs.js` : interface et runtime (`window.fsWorkColocs` : `open()`, `close()`,
+  `toggle()`, `isOpen()`). Branding MausBot (en-tête de liste, crédit « Adapté d'OpenMausBot ·
+  Apache 2.0 »), couronne sur le Coloc chief, galerie des 18 modèles filtrable par catégorie dans
+  la modale **Nouveau**, sélecteur de modèle groupé dans l'en-tête et dans la modale, champ
+  mémoire, réglage d'accès et réinitialisation des autorisations. Le runtime est indexé par
+  identifiant de conversation (`state.running`, `state.asks`, `state.streaming`, `state.errors`,
+  `state.cleared`) : chaque Coloc peut avoir plusieurs conversations et plusieurs d'entre elles
+  peuvent tourner en parallèle. Cartes d'accord **Refuser / Autoriser / Toujours autoriser** ;
+  « Toujours autoriser » ajoute la clé aux `grants` du Coloc. Mémoire : `extractMemory` est
+  appliqué à chaque texte du modèle avant affichage et les notes sont ajoutées à `bot.memory`.
+  Délégation : le bouton **Déléguer** du compositeur envoie la question à un autre Coloc (son
+  modèle, sa mémoire, ses instructions, sans outils), la réponse coule dans un message `role:
+  'delegate'` de la conversation d'origine (« MausBot → Scout ») et peut être arrêtée.
+- `loader/src/work/colocs.css` : styles `.fsw-cl-*` et `#fsw-colocs` (menus modèle et conversations,
+  modale, mémoire, délégation, carte d'accord).
+- `tools/colocs.test.mjs` : tests de la logique pure (`node --test tools/colocs.test.mjs`).
 
 Intégration à la barre du haut (`loader/src/work/app.js`) : troisième bouton `#fsw-mode-colocs` de
-`.fsw-switch` ; `open()`/`close()` posent l'état lu par `refresh()`, qui pose ou retire
-`html[data-fsp-colocs]`, masque les contrôles propres à Work (projet, agent, onglets, statut, Stop,
-panneau) et laisse `applyHome()` en repos ; `window.fsWorkRefresh` permet à `colocs.js` de redessiner
-la barre. La grande surface `#fsw-colocs` est fixe (mêmes marges que `#fsw-dock`, `z-index` sous la
-barre) et recouvre la conversation officielle tant que l'onglet est ouvert.
+`.fsw-switch`, libellé **MausBot** (les identifiants `#fsw-mode-colocs`, `html[data-fsp-colocs]` et
+`window.fsWorkColocs` ne changent pas). `open()`/`close()` posent l'état lu par `refresh()`, qui
+pose ou retire `html[data-fsp-colocs]`, masque les contrôles propres à Work (projet, agent,
+onglets, statut, Stop, panneau) et laisse `applyHome()` en repos ; `window.fsWorkRefresh` permet à
+`colocs.js` de redessiner la barre. La grande surface `#fsw-colocs` est fixe (mêmes marges que
+`#fsw-dock`, `z-index` sous la barre) et recouvre la conversation officielle tant que l'onglet est
+ouvert. Les fichiers sont ajoutés aux listes de `loader/build.rs` et `mac/build.rs` (CSS concaténé
+après `work.css`).
 
-Données : `localStorage`, clés `fsp-colocs:list` (profils), `fsp-colocs:chats` (transcriptions par
-Coloc, 80 entrées et 12 000 caractères au plus par message), `fsp-colocs:selected` (Coloc ouvert).
-Chaque envoi ouvre une conversation temporaire côté FranceStudent IA (`POST /chats/stream` avec
-`initialContent` = `buildPrompt()` et `clientTools` selon les droits, puis `POST /chats/{id}` avec
-`toolResults`), lit le flux SSE (`response.output_text.delta`, `completed`, erreurs), puis supprime
-la conversation (`DELETE /chats/{id}`) ; l'historique local est renvoyé dans le prompt. Les appels
-passent par le wrapper `fetch` avec `window.__fspColocCall` pour contourner les préparations de
-`pc.js`, `mcp.js` et `app.js` (aucune consigne Work/PC ajoutée). Outils : `invoke('desktop_tools_run')`
-avec le même drapeau pour `list_directory`, `read_file`, `search_files`, `edit_file`, `write_file`
-(accord préalable pour les deux derniers) et op native `shell` du canal `fsplus:work` (identifiants
-`910000000 + n`, comme `pc.js`) pour `run_command` ; une carte **Autoriser / Refuser** est posée dans
-le fil avant toute modification de fichier ou commande, et une refus renvoie un résultat d'outil
-`isError` au modèle. Plusieurs Colocs tournent en parallèle (un `AbortController` et un état par
-Coloc).
+Données : `localStorage`, clés `fsp-colocs:list` (profils), `fsp-colocs:threads` (conversations
+par Coloc : `{id, title, at, messages}`), `fsp-colocs:active` (conversation ouverte par Coloc),
+`fsp-colocs:selected` (Coloc ouvert) et `fsp-colocs:chief` (MausBot déjà créé). L'ancienne clé
+`fsp-colocs:chats` (une conversation par Coloc) est migrée automatiquement vers `threads` au
+chargement. Au premier lancement, MausBot Chief of Staff est ajouté en tête de liste. Chaque envoi
+ouvre une conversation temporaire côté FranceStudent IA (`POST /chats/stream` avec `initialContent`
+= `buildPrompt()` et `agentId` = modèle résolu par `resolveModel(profile.model, fs.agentId)`, puis
+`POST /chats/{id}` avec `toolResults`), lit le flux SSE (`response.output_text.delta`, `completed`,
+erreurs), puis supprime la conversation (`DELETE /chats/{id}`) ; l'historique local de la
+conversation est renvoyé dans le prompt. Les appels passent par le wrapper `fetch` avec
+`window.__fspColocCall` pour contourner les préparations de `pc.js`, `mcp.js` et `app.js` (aucune
+consigne Work/PC ajoutée). Outils : `clientTools` n'est envoyé que pour un modèle OpenAI ou
+Anthropic (`toolsFor`) et l'API n'accepte que les 6 outils fixes (`list_directory`, `read_file`,
+`search_files`, `edit_file`, `write_file`, `run_command`) ; exécution par
+`invoke('desktop_tools_run')` avec le même drapeau pour les cinq premiers et op native `shell` du
+canal `fsplus:work` (identifiants `910000000 + n`, comme `pc.js`) pour `run_command`. Une carte
+**Refuser / Autoriser / Toujours autoriser** est posée dans le fil avant toute modification de
+fichier ou commande non couverte par les `grants` ou l'accès complet ; un refus renvoie un résultat
+d'outil `isError` au modèle. Comme l'API n'accepte aucun outil personnalisé, la mémoire utilise la
+ligne `[memoire] ...` en fin de réponse et la délégation passe par le bouton **Déléguer** (action
+visible de l'utilisateur) plutôt qu'un appel d'outil caché.
 
 ### Planifier (tâches du quotidien)
 
@@ -602,7 +646,7 @@ Intégration à la barre du haut (`loader/src/work/app.js`) : quatrième bouton 
 `.fsw-switch` (après `#fsw-mode-chat`, `#fsw-mode-work` et `#fsw-mode-colocs`) ; `open()` /
 `close()` alimentent `planOpen()` et `refresh()`, qui pose ou retire `html[data-fsp-plan]`, masque
 les contrôles propres à Work (projet, agent, onglets, statut, Stop, panneau) et laisse
-`applyHome()` en repos, comme pour les Colocs. Les boutons Chat, Work et Colocs ferment l'onglet
+`applyHome()` en repos, comme pour les Colocs. Les boutons Chat, Work et MausBot ferment l'onglet
 Planifier (`leavePlan()`) avant d'ouvrir leur vue, et `Alt+W` le ferme aussi.
 
 ## Compiler
