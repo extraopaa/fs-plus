@@ -1904,6 +1904,38 @@ html[data-lg-on] #fsw-menu {
   background: transparent;
 }
 
+/* Application MCP annoncée (badge « Prochainement ») : logo, nom et description. */
+.fsw-mcp-coming {
+  align-items: center;
+  gap: 12px;
+}
+
+.fsw-mcp-logo {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--border, #94a3b824);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--foreground, #fff) 4%, transparent);
+  color: var(--foreground, #f4f7fa);
+}
+
+.fsw-mcp-logo svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+}
+
+.fsw-mcp-desc {
+  margin: 2px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted-foreground, #b1bac9);
+}
+
 .fsw-mcp-info {
   display: flex;
   flex: 1 1 auto;

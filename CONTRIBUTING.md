@@ -60,7 +60,9 @@ Le menu des réglages MCP (section « MCP locaux » dans `loader/src/work/app.js
 dans `work.css`) ajoute un bloc « Serveurs locaux » (badge FS PLUS) juste sous la section
 officielle « Serveurs personnalisés » de l'onglet **Paramètres > MCP**. Il liste les serveurs de
 `mcp.json` et permet d'en ajouter (bouton + : nom, commande et arguments un par ligne, ou URL
-locale `127.0.0.1`, `localhost` ou `::1`) ou d'en retirer (corbeille avec confirmation). La page
+locale `127.0.0.1`, `localhost` ou `::1`) ou d'en retirer (corbeille avec confirmation). Le MCP
+GitHub y est toujours listé avec le badge « Prochainement » (`MCP_SOON` dans `app.js`, classe
+`.fsw-mcp-coming`), sans bouton de retrait : il n'est pas encore disponible. La page
 envoie `fsplus:mcpcfg:<json>` avec `{"id", "op"}` (`op` : `list`, `add` ou `remove`) ; la réponse
 est `fsplus:mcpcfg:<json>` (`{"id", "ok": true, "value": {"servers": [...]}}` ou
 `{"id", "ok": false, "error"}`), et la liste `fsplus:mcp-servers` repart après chaque
