@@ -124,9 +124,10 @@ main.bg-background.bg-background {
 }
 main .h-svh, main .h-dvh, main .h-screen { height: calc(100svh - 16px) !important; }
 main .min-h-svh, main .min-h-dvh, main .min-h-screen { min-height: calc(100svh - 16px) !important; }
+/* Meme place dans une fenetre normale et agrandie : les boutons restent sur la ligne du "+"
+   de l'en-tete de l'application. */
 #lg-controls { top: 8px; right: 8px; }
 #lg-controls [data-action=close] { border-top-right-radius: 18px; }
-html[data-maximized] #lg-controls { top: 0; right: 0; }
 
 /* Messages envoyes : verre teinte, la couleur du theme est conservee. */
 main .justify-end [class*="group-[.is-user]"].w-fit.rounded-2xl {
@@ -196,7 +197,6 @@ html[data-lg-photo] [data-side] [data-sidebar=sidebar] {
   box-shadow: none !important;
 }
 html[data-lg-photo] #lg-controls [data-action=close] { border-top-right-radius: var(--lg-radius); }
-html[data-lg-photo][data-maximized] #lg-controls [data-action=close] { border-top-right-radius: 0; }
 [data-lg=bubble][data-lg][data-lg][data-lg] {
   background-color: rgba(0, 108, 255, .72) !important;
 }

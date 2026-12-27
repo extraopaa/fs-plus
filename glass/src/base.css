@@ -41,7 +41,7 @@ html:not([data-lg-on]) :is(.lg-plate, #lg-photo) { display: none; }
 html[data-maximized] #lg-controls [data-action=zoom]::before { content: "\e923"; }
 #lg-controls [data-action=close]::before { content: "\e8bb"; }
 #lg-controls [data-action=close] { border-top-right-radius: 8px; }
-html[data-maximized] #lg-controls [data-action=close], html[data-maximized] body::after { border-radius: 0; }
+html[data-maximized] body::after { border-radius: 0; }
 #lg-controls button:hover { background: color-mix(in srgb, var(--foreground) 12%, transparent); }
 #lg-controls button:active { background: color-mix(in srgb, var(--foreground) 7%, transparent); }
 #lg-controls [data-action=close]:hover { background: #c42b1c; color: #fff; }

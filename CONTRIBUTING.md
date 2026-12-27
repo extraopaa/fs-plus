@@ -18,9 +18,11 @@
 fenêtre agrandie (`IsZoomed`) par le message `fsplus:maximized:1|0` (`loader/src/window.rs`, quand la
 page est prête et à chaque changement de taille). La taille seule ne suffit pas : une fenêtre
 normale qui occupe toute la zone de travail serait prise pour une fenêtre agrandie (icône
-« restaurer » au lieu d'« agrandir », boutons collés au coin arrondi). L'attribut
-`html[data-maximized]` règle leur place (`top` et `right` à 0, coins carrés pour le bouton fermer)
-et l'icône. Sur macOS, sans ce message, la taille de la page sert de repli.
+« restaurer » au lieu d'« agrandir »). L'attribut `html[data-maximized]` change l'icône, retire
+l'arrondi du contour de la fenêtre et cache la bande de redimensionnement du haut. En verre, les
+boutons gardent la même place (`top` et `right` à 8 px) dans une fenêtre normale et agrandie : ils
+restent ainsi sur la ligne du bouton « + » de l'en-tête. Sur macOS, sans ce message, la taille de la
+page sert de repli.
 
 ### MCP locaux
 
