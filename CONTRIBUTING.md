@@ -524,6 +524,41 @@ Journal technique : `%LOCALAPPDATA%\FS Plus\fs-plus.log`.
 
 Pour ouvrir l'application une fois sans l'addon, définir la variable d'environnement `FS_PLUS_OFF=1`.
 
+### Colocs (agents IA)
+
+L'onglet **Colocs** est le portage natif des idées d'OpenMausBot (roster d'agents, profils,
+approbations, presets/équipes), sans serveur Node ni Electron : voir `vendor/openmausbot/PORT.md`
+(licence Apache 2.0 et notice d'origine dans `vendor/openmausbot/`). Tout vit dans la page, à côté
+du mode Work : `loader/src/work/colocs-core.js` pour la logique pure (`window.fsColocsCore` :
+presets, `normalizeProfile`, `createProfile`, `allowedTools`, `needsApproval`, `buildPrompt`,
+`historyText`, `trimMessages`, `toolLabel`, `parseMarkdown`, `parseInline`, `parseSseBlock`),
+`loader/src/work/colocs.js` pour l'interface et le runtime (`window.fsWorkColocs` : `open()`, `close()`,
+`isOpen()`), `loader/src/work/colocs.css` pour les styles `.fsw-cl-*` et `#fsw-colocs`, et
+`tools/colocs.test.mjs` pour les tests (`node --test tools/colocs.test.mjs`). Les fichiers sont
+ajoutés aux listes de `loader/build.rs` et `mac/build.rs` (CSS concaténé après `work.css`).
+
+Intégration à la barre du haut (`loader/src/work/app.js`) : troisième bouton `#fsw-mode-colocs` de
+`.fsw-switch` ; `open()`/`close()` posent l'état lu par `refresh()`, qui pose ou retire
+`html[data-fsp-colocs]`, masque les contrôles propres à Work (projet, agent, onglets, statut, Stop,
+panneau) et laisse `applyHome()` en repos ; `window.fsWorkRefresh` permet à `colocs.js` de redessiner
+la barre. La grande surface `#fsw-colocs` est fixe (mêmes marges que `#fsw-dock`, `z-index` sous la
+barre) et recouvre la conversation officielle tant que l'onglet est ouvert.
+
+Données : `localStorage`, clés `fsp-colocs:list` (profils), `fsp-colocs:chats` (transcriptions par
+Coloc, 80 entrées et 12 000 caractères au plus par message), `fsp-colocs:selected` (Coloc ouvert).
+Chaque envoi ouvre une conversation temporaire côté FranceStudent IA (`POST /chats/stream` avec
+`initialContent` = `buildPrompt()` et `clientTools` selon les droits, puis `POST /chats/{id}` avec
+`toolResults`), lit le flux SSE (`response.output_text.delta`, `completed`, erreurs), puis supprime
+la conversation (`DELETE /chats/{id}`) ; l'historique local est renvoyé dans le prompt. Les appels
+passent par le wrapper `fetch` avec `window.__fspColocCall` pour contourner les préparations de
+`pc.js`, `mcp.js` et `app.js` (aucune consigne Work/PC ajoutée). Outils : `invoke('desktop_tools_run')`
+avec le même drapeau pour `list_directory`, `read_file`, `search_files`, `edit_file`, `write_file`
+(accord préalable pour les deux derniers) et op native `shell` du canal `fsplus:work` (identifiants
+`910000000 + n`, comme `pc.js`) pour `run_command` ; une carte **Autoriser / Refuser** est posée dans
+le fil avant toute modification de fichier ou commande, et une refus renvoie un résultat d'outil
+`isError` au modèle. Plusieurs Colocs tournent en parallèle (un `AbortController` et un état par
+Coloc).
+
 ## Compiler
 
 Il faut Rust (avec la cible `wasm32-unknown-unknown`), `wasm-bindgen-cli` 0.2.100 et Node.js, puis :

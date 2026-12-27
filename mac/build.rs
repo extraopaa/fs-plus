@@ -38,7 +38,18 @@ fn main() {
         println!("cargo:rerun-if-changed=../loader/src/{file}");
     }
     let work_dir = Path::new("../loader/src/work");
-    for file in ["work.css", "logic.js", "ui.js", "skills.js", "market.js", "comp.js", "app.js"] {
+    for file in [
+        "work.css",
+        "colocs.css",
+        "logic.js",
+        "ui.js",
+        "skills.js",
+        "market.js",
+        "colocs-core.js",
+        "colocs.js",
+        "comp.js",
+        "app.js",
+    ] {
         println!("cargo:rerun-if-changed={}", work_dir.join(file).display());
     }
     println!("cargo:rerun-if-changed=src/shim.js");
@@ -47,9 +58,13 @@ fn main() {
     };
     let mut work = String::new();
     if work_dir.is_dir() {
-        let css = fs::read_to_string(work_dir.join("work.css")).unwrap_or_default();
+        let mut css = fs::read_to_string(work_dir.join("work.css")).unwrap_or_default();
+        if let Ok(extra) = fs::read_to_string(work_dir.join("colocs.css")) {
+            css.push('\n');
+            css.push_str(&extra);
+        }
         work.push_str(&format!("window.__fspWorkCss = \"{}\";\n", escape(&css)));
-        for part in ["logic.js", "ui.js", "skills.js", "market.js", "comp.js", "app.js"] {
+        for part in ["logic.js", "ui.js", "skills.js", "market.js", "colocs-core.js", "colocs.js", "comp.js", "app.js"] {
             if let Ok(source) = fs::read_to_string(work_dir.join(part)) {
                 work.push_str(&source);
                 work.push('\n');

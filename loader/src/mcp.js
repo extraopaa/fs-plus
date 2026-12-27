@@ -123,6 +123,8 @@
     };
 
     window.fetch = function (input, options) {
+      // Appels des Colocs : ni consigne ni interception.
+      if (window.__fspColocCall) return real.call(window, input, options);
       const url = typeof input === 'string' ? input : (input?.href ?? '');
       if (options?.method === 'POST' && typeof options.body === 'string') {
         try {

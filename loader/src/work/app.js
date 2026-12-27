@@ -239,6 +239,16 @@
   const projectName = () => state.project?.name ?? '';
   const projectPath = () => state.project?.path ?? '';
   const isWork = () => state.mode !== 'off';
+  // Onglet Colocs : surface autonome par-dessus la zone principale (module colocs.js).
+  const colocsOpen = () => Boolean(window.fsWorkColocs?.isOpen?.());
+  const leaveColocs = () => {
+    if (colocsOpen()) window.fsWorkColocs?.close?.({ silent: true });
+  };
+  function openColocs() {
+    if (!window.fsWorkColocs?.open) return;
+    window.fsWorkColocs.open();
+    refresh();
+  }
   const isHome = () => {
     const p = location.pathname || '/';
     return p === '/' || p === '/new';
@@ -441,12 +451,20 @@
 
     const sw = U.el('div', 'fsw-switch');
     sw.setAttribute('role', 'group');
-    sw.setAttribute('aria-label', t('Chat ou Work', 'Chat or Work'));
-    const chatBtn = U.button('Chat', 'fsw-switch-btn', () => setMode('off'));
+    sw.setAttribute('aria-label', t('Chat, Work ou Colocs', 'Chat, Work or Colocs'));
+    const chatBtn = U.button('Chat', 'fsw-switch-btn', () => {
+      leaveColocs();
+      setMode('off');
+    });
     chatBtn.id = 'fsw-mode-chat';
-    const workBtn = U.button('Work', 'fsw-switch-btn', () => activateWork());
+    const workBtn = U.button('Work', 'fsw-switch-btn', () => {
+      leaveColocs();
+      activateWork();
+    });
     workBtn.id = 'fsw-mode-work';
-    sw.append(chatBtn, workBtn);
+    const colocsBtn = U.button('Colocs', 'fsw-switch-btn', () => openColocs());
+    colocsBtn.id = 'fsw-mode-colocs';
+    sw.append(chatBtn, workBtn, colocsBtn);
 
     const winterBtn = U.iconButton('snowflake', t('Effet hiver', 'Winter effect'), () => toggleWinter(), 'fsw-winter-toggle');
     winterBtn.id = 'fsw-winter-toggle';
@@ -500,7 +518,7 @@
     dockBtn.setAttribute('aria-controls', 'fsw-dock');
 
     bar.append(sw, winterBtn, ...(compBtn ? [compBtn] : []), exportBtn, project, agent, tabs, status, stop, dockBtn);
-    return { bar, chatBtn, workBtn, winter: winterBtn, comp: compBtn, export: exportBtn, project, projectLabel, agent, agentLabel, tabs, status, statusDot, statusText, stop, dockBtn };
+    return { bar, chatBtn, workBtn, colocsBtn, winter: winterBtn, comp: compBtn, export: exportBtn, project, projectLabel, agent, agentLabel, tabs, status, statusDot, statusText, stop, dockBtn };
   }
 
   function drawTabs() {
@@ -1642,12 +1660,12 @@
     ui.top.statusDot.dataset.kind = st.kind;
     ui.top.statusDot.hidden = !st.text;
     ui.top.statusText.textContent = st.text;
-    ui.top.status.hidden = !isWork() || !st.text;
+    ui.top.status.hidden = !isWork() || colocsOpen() || !st.text;
   }
 
   function applyDockState() {
     const root = document.documentElement;
-    const open = isWork() && state.dockOpen;
+    const open = isWork() && !colocsOpen() && state.dockOpen;
     if (open) root.setAttribute('data-fsp-dock', 'open');
     else root.removeAttribute('data-fsp-dock');
     if (!ui) return;
@@ -1687,6 +1705,10 @@
   /// seule la position verticale du bloc d'origine change (translateY).
   function applyHome() {
     const root = document.documentElement;
+    if (colocsOpen()) {
+      root.removeAttribute('data-fsp-home');
+      return;
+    }
     const home = isHome();
     if (home) root.setAttribute('data-fsp-home', '');
     else root.removeAttribute('data-fsp-home');
@@ -1732,16 +1754,21 @@
     const root = document.documentElement;
     if (isWork()) root.setAttribute('data-fsp-work', 'work');
     else root.removeAttribute('data-fsp-work');
+    const colocs = colocsOpen();
+    if (colocs) root.setAttribute('data-fsp-colocs', '');
+    else root.removeAttribute('data-fsp-colocs');
     applyDockWidth();
     applyDockState();
     const agentsTab = ui.dock.tabs.querySelector('.fsw-dtab[data-tab=agents]');
     if (agentsTab) agentsTab.hidden = state.mode !== 'equipe';
 
-    const work = isWork();
-    ui.top.chatBtn.setAttribute('aria-pressed', String(!work));
+    const work = isWork() && !colocs;
+    ui.top.chatBtn.setAttribute('aria-pressed', String(!work && !colocs));
     ui.top.workBtn.setAttribute('aria-pressed', String(work));
-    ui.top.chatBtn.dataset.on = String(!work);
+    ui.top.colocsBtn.setAttribute('aria-pressed', String(colocs));
+    ui.top.chatBtn.dataset.on = String(!work && !colocs);
     ui.top.workBtn.dataset.on = String(work);
+    ui.top.colocsBtn.dataset.on = String(colocs);
     ui.top.project.hidden = !work;
     ui.top.agent.hidden = !work;
     ui.top.tabs.hidden = !work;
@@ -1787,7 +1814,17 @@
     exportRefresh();
   }
 
+  // Le module Colocs (colocs.js) rappelle refresh() à l'ouverture et à la fermeture.
+  window.fsWorkRefresh = () => {
+    try {
+      refresh();
+    } catch (e) {
+      report(e);
+    }
+  };
+
   function setMode(value) {
+    if (window.fsWorkColocs?.isOpen?.()) window.fsWorkColocs.close?.({ silent: true });
     state.mode = value;
     if (value !== 'equipe') {
       stopTeam();
@@ -2237,6 +2274,8 @@
 
   const prevFetch = window.fetch;
   window.fetch = function (input, options) {
+    // Appels des Colocs (API FranceStudent IA, outils) : hors des interceptions Work.
+    if (window.__fspColocCall) return prevFetch.apply(window, arguments);
     const url = typeof input === 'string' ? input : (input?.href ?? input?.url ?? '');
     if (options?.method === 'POST') {
       if (isWork() && L.isToolsUrl(url)) {
@@ -7031,7 +7070,10 @@
       if (!e.isTrusted || e.isComposing) return;
       if (e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'w') {
         e.preventDefault();
-        if (isWork()) setMode('off');
+        if (colocsOpen()) {
+          leaveColocs();
+          activateWork();
+        } else if (isWork()) setMode('off');
         else activateWork();
       }
     });

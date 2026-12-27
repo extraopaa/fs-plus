@@ -3,8 +3,8 @@
 </p>
 
 <p align="center">
-  <b><a href="../../releases/download/v0.3.0-alpha.43/FS-Plus-Setup.exe">⬇️ Télécharger l'alpha pour Windows</a></b>
-  &nbsp;·&nbsp; <b><a href="../../releases/download/v0.3.0-alpha.43/FS-Plus-macOS.dmg">🍎 Télécharger l'alpha pour macOS</a></b>
+  <b><a href="../../releases/download/v0.3.0-alpha.44/FS-Plus-Setup.exe">⬇️ Télécharger l'alpha pour Windows</a></b>
+  &nbsp;·&nbsp; <b><a href="../../releases/download/v0.3.0-alpha.44/FS-Plus-macOS.dmg">🍎 Télécharger l'alpha pour macOS</a></b>
   &nbsp;·&nbsp; <a href="../../releases">Nouveautés</a>
   &nbsp;·&nbsp; <a href="../../issues/new/choose">Signaler un problème</a>
 </p>
@@ -27,6 +27,7 @@ retire quand tu veux.
 | 🎓 **Marketplace de skills** | Dans **Skills**, un bloc **Marketplace** (badge FS PLUS) propose 12 skills prêts à l'emploi : fiche de révision, quiz d'entraînement, tuteur maths, plan de devoirs, dissertation, explication simple, correction de devoir, vocabulaire de langue, Grand oral, résumé de livre, recherche fiable, prise de notes. Le bouton **Ajouter** enregistre vraiment le skill dans ton compte FranceStudent : il arrive dans **Mes skills**, devient actif dans le chat et s'appelle avec `$Nom-du-skill`. Filtres par catégorie, bouton **Masquer** et mention **Ajouté** pour les skills déjà dans ton compte. Des pastilles donnent aussi accès aux marketplaces Anthropic (**Anthropic Skills**, **Anthropic Travail**, **Anthropic Plugins**) et **+ Ajouter** accepte un marketplace personnalisé par son dépôt GitHub : **Ajouter** installe le skill avec ses fichiers annexes. |
 | 🐾 **Compagnon** | Un compagnon de bureau (Windows) : une petite fenêtre transparente, toujours au-dessus des autres fenêtres, affiche le personnage de ton choix parmi les 60 pets de FranceStudent IA (Ours, Lapin, Chat, Dinosaure, Renard, Pingouin, Chevalier, Robot facteur...). Il suit l'activité réelle de l'IA : au repos il cligne des yeux et regarde vers la souris, quand l'IA réfléchit puis travaille il s'anime avec une bulle « Réfléchit… » puis « Au travail… », à la fin d'une réponse il rebondit avec « Prêt », en cas d'erreur il secoue la tête avec « Bloqué ». Clique dessus pour une petite réaction, glisse-le où tu veux (sa place est retenue), clic droit pour le menu (choisir un personnage, masquer, projet d'origine). Le bouton patte dans la barre du haut règle tout : personnage, taille, bulles. Adapté du projet open source [Compagnon France Student IA (non officiel)](https://github.com/leo51500/Compagnon-France-Student-IA-Non-Officiel) de **leo51500**. |
 | 🧪 **Mode Work (ultra expérimental)** | Un espace de travail intégré à l'application : agents (Plan, Build, Équipe, Codeur, Reviewer, Testeur), fil d'activité en direct avec chrono et sous-agents, fichiers modifiés, fichiers du projet, actions de l'IA avec annulation, terminal et sessions. La barre supérieure et le panneau de droite prennent leur place sans rien recouvrir. Détails ci-dessous. |
+| 🫂 **Colocs** | Un onglet dédié avec tes propres agents IA FranceStudent IA : crée autant de Colocs que tu veux (prénom, rôle, emoji, couleur, personnalité, outils), discute avec chacun dans sa conversation gardée sur ce PC, envoie plusieurs Colocs travailler en même temps, et laisse-les lire le projet ou demander **Autoriser / Refuser** avant de modifier un fichier ou lancer une commande. Presets prêts à l'emploi et équipe complète en un clic. Portage natif d'idées d'[OpenMausBot](https://github.com/milind-soni/OpenMausBot) (Apache 2.0). Détails ci-dessous. |
 | ❄️ **Effet hiver** | Sur une nouvelle conversation, la neige tombe doucement dans le fond du chat : des flocons ronds et doux, de tailles différentes, qui passent derrière le texte d'accueil, la barre latérale, l'en-tête et le champ de saisie, qui restent nets et lisibles. Une congère arrondie avec quatre bonshommes de neige se pose sur le bord du champ de saisie. C'est un petit bac à neige : cliquer un bonhomme le fait s'effondrer en morceaux et laisse un monticule ; on attrape la boule libre à la souris, on la lève, on la lâche (elle retombe et s'écrase) ou on la fait rouler sur la congère, où elle creuse un sillon, ramollit les monticules et grossit en renversant les bonhommes qu'elle percute. Cliquer la congère fait apparaître une nouvelle petite boule. Quand les quatre bonshommes sont tombés, la scène se reconstruit toute seule après un instant. La congère est posée au ras du champ de saisie. Le calque laisse passer la souris partout ailleurs : l'accueil classique (logo, message, champ) et le reste de l'interface ne changent pas. Le flocon dans la barre du haut active ou coupe l'effet (gardé en mémoire). Les bonshommes restent immobiles au repos (ils s'animent au clic et au survol) et la neige tourne à 24 images par seconde, avec moins de flocons, pour ménager le processeur et la carte graphique. |
 | 🖼️ **Photo de profil** | Change la photo affichée en bas à gauche : clique sur l'avatar, puis sur « Modifier la photo de profil » dans le menu du compte et choisis une image (recadrée en carré). Elle remplace l'avatar généré partout dans l'application et reste sur ton PC. « Retirer la photo de profil », dans le même menu, remet l'avatar d'origine. Le menu du compte reste entièrement visible : il se remonte si besoin. |
 | ⬇️ **Export en Markdown** | Enregistre la conversation affichée dans un fichier `.md` : clique sur la flèche de téléchargement dans la barre du haut (elle apparaît dès qu'une conversation est ouverte). Le fichier `conversation-AAAA-MM-JJ_HHmm.md` arrive dans Téléchargements avec les titres, les listes, les cases à cocher, les citations, les tableaux, les blocs de code et les formules, et garde qui parle (`Vous`, `Assistant`). Tout est fabriqué dans l'application : rien n'est envoyé sur le réseau. |
@@ -39,7 +40,7 @@ retire quand tu veux.
 ## Installer
 
 1. Installe d'abord **FranceStudent IA**. Si tu as encore **FranceStudent GPT**, son ancien nom, mets-la à jour.
-2. Télécharge [**FS-Plus-Setup.exe**](../../releases/download/v0.3.0-alpha.43/FS-Plus-Setup.exe) et lance-le.
+2. Télécharge [**FS-Plus-Setup.exe**](../../releases/download/v0.3.0-alpha.44/FS-Plus-Setup.exe) et lance-le.
 3. Ferme l'application, puis rouvre-la.
 
 Les réglages sont dans **Paramètres > Apparence**.
@@ -49,7 +50,7 @@ Les réglages sont dans **Paramètres > Apparence**.
 ### Sur macOS (alpha)
 
 1. Installe d'abord **FranceStudent IA**, puis ferme-la.
-2. Télécharge [**FS-Plus-macOS.dmg**](../../releases/download/v0.3.0-alpha.43/FS-Plus-macOS.dmg), ouvre-le et glisse **FS Plus** dans Applications.
+2. Télécharge [**FS-Plus-macOS.dmg**](../../releases/download/v0.3.0-alpha.44/FS-Plus-macOS.dmg), ouvre-le et glisse **FS Plus** dans Applications.
 3. Au premier lancement, fais un clic droit sur **FS Plus** puis **Ouvrir** (l'application n'est pas notariée). Si macOS refuse : **Réglages Système > Confidentialité et sécurité > Ouvrir quand même**.
 4. Ouvre ensuite **FS Plus** : il lance une copie de FranceStudent IA avec l'addon, sans modifier l'application installée.
 
@@ -139,6 +140,32 @@ defaut et 600 s au plus) ; le mode
 Work ne s'applique qu'aux nouveaux messages et qu'aux conversations où les outils de l'ordinateur
 sont activés. Les sous-agents du mode Équipe : 6 au plus à la fois, 24 étapes au plus chacun, rapport
 limité à 5000 caractères ; **Stop** ou un nouveau message les arrête.
+
+## Les Colocs (agents IA)
+
+Le troisième bouton **Colocs** de la barre du haut (**Chat | Work | Colocs**) ouvre un espace réservé
+aux agents : une liste de Colocs à gauche, leur conversation à droite. Chaque Coloc est un agent
+FranceStudent IA avec son prénom, son rôle, son emoji, sa couleur, ses instructions et ses outils.
+
+- **Créer** : bouton **Nouveau**, ou cartes de démarrage (Assistant, Codeur, Testeur, Rédacteur,
+  Chercheur, Prof, Traducteur, Planificateur). Chaque preset remplit le profil, tout reste
+  modifiable, et un bouton crée une équipe complète (Codeur, Rédacteur, Chercheur, Testeur) d'un
+  seul geste, avec des prénoms différents. Un dé permet de tirer un prénom.
+- **Discuter** : chaque Coloc a sa propre conversation, gardée sur ce PC et rouverte au prochain
+  lancement. Entrée envoie, Maj+Entrée passe à la ligne.
+- **Outils et accord** : un Coloc peut lire les fichiers du projet ; si tu lui donnes ce droit, il
+  peut modifier des fichiers et lancer des commandes. Avant chaque modification de fichier ou
+  commande, une carte **Autoriser / Refuser** apparaît dans la conversation : rien ne s'exécute
+  sans ton accord.
+- **Plusieurs à la fois** : envoie un message à plusieurs Colocs, ils travaillent en parallèle
+  (un rond tourne sur leur nom) ; **Stop** arrête celui qui est ouvert.
+- **Gérer** : **Modifier** le profil, **Nouvelle conversation** pour repartir de zéro, **Supprimer**
+  le Coloc. Un point bleu signale une réponse arrivée pendant que tu regardais un autre Coloc.
+
+Limites : les réponses et les outils utilisent le modèle FranceStudent IA et comptent donc dans
+ta limite de messages ; les Colocs restent sur un dialogue à la fois et font 12 tours d'outils au
+plus par message ; les modifications faites par un Coloc ne sont pas annulables depuis l'onglet
+**Actions** du mode Work. Rien n'est envoyé ailleurs que sur FranceStudent IA.
 
 ## Questions fréquentes
 
@@ -334,6 +361,13 @@ Une idée ou un bug ? [Ouvre un ticket](../../issues/new/choose). Pour le code, 
   l'IA) et l'adapte avec les pets de FranceStudent IA ; le code d'origine n'est pas copié. Projet
   indépendant et non officiel : FS Plus n'est pas affilié à leo51500, ni à Anthropic, OpenAI,
   Mistral AI ou les développeurs de France Student IA.
+- **Colocs** : idées et composants portés depuis [OpenMausBot](https://github.com/milind-soni/OpenMausBot)
+  (Apache License 2.0, Copyright 2026 Supamaus Software Private Limited et contributeurs) : roster
+  d'agents comme contacts, profils, presets, équipes, cartes d'accord avant action et activité des
+  outils en streaming. Le runtime est réécrit nativement dans FS Plus et branché sur FranceStudent
+  IA ; aucun serveur ni logiciel OpenMausBot n'est lancé. Licence et notice d'origine dans
+  `vendor/openmausbot/`. Projet indépendant, sans affiliation avec Supamaus Software Private
+  Limited ; les marques OpenMausBot et MausBot ne sont pas utilisées.
 - **Dessins des pets** : ceux de l'application FranceStudent IA. Galerie pets-v2 :
   [page-mascot](https://github.com/nilbuild/page-mascot) de Kamran Ahmed (MIT). Pets hérités
   (apupepe, claude-pixel, codix, dario, goblin-lp, luoxiaohei2d, mini-elon, mini-sama) : voir
@@ -341,6 +375,8 @@ Une idée ou un bug ? [Ouvre un ticket](../../issues/new/choose). Pour le code, 
 
 ## Licence
 
-[MIT](LICENSE). Les formules de réfraction viennent de
+[MIT](LICENSE). Le dossier `vendor/openmausbot/` contient la licence Apache 2.0 et la notice
+d'OpenMausBot, dont les Colocs reprennent les idées (voir `vendor/openmausbot/PORT.md`).
+Les formules de réfraction viennent de
 [LiquidGlass](https://github.com/ybouane/liquidglass) de ybouane (MIT).
 FranceStudent IA appartient à France Student et n'est pas inclus dans ce dépôt.
