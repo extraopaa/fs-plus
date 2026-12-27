@@ -1829,6 +1829,385 @@ html[data-lg-on] #fsw-menu {
   background-color: color-mix(in srgb, var(--foreground, #fff) 10%, transparent);
 }
 
+/* --- Réglages MCP : serveurs locaux (menu dans Paramètres > MCP) ----------------------------- */
+
+.fsw-mcp-local,
+.fsw-mcp-overlay,
+.fsw-mcp-overlay * {
+  box-sizing: border-box;
+}
+
+.fsw-mcp-local {
+  min-width: 0;
+}
+
+.fsw-mcp-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.fsw-mcp-icon {
+  display: block;
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.fsw-mcp-add,
+.fsw-mcp-trash,
+.fsw-mcp-x,
+.fsw-mcp-mini,
+.fsw-mcp-btn,
+.fsw-mcp-kind {
+  appearance: none;
+  -webkit-appearance: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.fsw-mcp-add {
+  color: var(--muted-foreground, #b1bac9);
+}
+
+.fsw-mcp-add:hover {
+  color: var(--foreground, #f4f7fa);
+}
+
+.fsw-mcp-add:focus-visible,
+.fsw-mcp-trash:focus-visible,
+.fsw-mcp-x:focus-visible,
+.fsw-mcp-mini:focus-visible,
+.fsw-mcp-btn:focus-visible,
+.fsw-mcp-kind:focus-visible {
+  outline: 2px solid var(--ring, #6366f1);
+  outline-offset: 2px;
+}
+
+.fsw-mcp-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fsw-mcp-card {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border, #94a3b824);
+  border-radius: 8px;
+  background: transparent;
+}
+
+.fsw-mcp-info {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.fsw-mcp-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.fsw-mcp-name {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.fsw-mcp-detail {
+  display: block;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: transparent;
+  color: var(--muted-foreground, #b1bac9);
+  font-family: ui-monospace, "SF Mono", Consolas, "Cascadia Mono", monospace;
+  font-size: 11px;
+  line-height: 1.4;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.fsw-mcp-trash {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted-foreground, #b1bac9);
+}
+
+.fsw-mcp-trash:hover {
+  color: var(--destructive, #e03e3e);
+  background: color-mix(in srgb, var(--foreground, #fff) 8%, transparent);
+}
+
+.fsw-mcp-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.fsw-mcp-ask {
+  font-size: 12px;
+  color: var(--muted-foreground, #b1bac9);
+}
+
+.fsw-mcp-mini {
+  padding: 3px 8px;
+  border: 1px solid var(--border, #94a3b824);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.fsw-mcp-mini:hover {
+  background: color-mix(in srgb, var(--foreground, #fff) 8%, transparent);
+}
+
+.fsw-mcp-danger {
+  color: var(--destructive, #e03e3e);
+  border-color: color-mix(in srgb, var(--destructive, #e03e3e) 45%, transparent);
+}
+
+.fsw-mcp-danger:hover {
+  background: color-mix(in srgb, var(--destructive, #e03e3e) 14%, transparent);
+}
+
+/* Dialogue « Ajouter un serveur local ». Le fond assombrit le dialogue des réglages ;
+   pointer-events: auto pour rester cliquable sous Radix (qui coupe les clics du body). */
+.fsw-mcp-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, .45);
+  pointer-events: auto;
+  font-family: -apple-system, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.fsw-mcp-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(440px, 100%);
+  max-height: 100%;
+  margin: 0;
+  padding: 20px;
+  overflow-y: auto;
+  border: 1px solid var(--border, #94a3b824);
+  border-radius: 14px;
+  background: var(--popover, #070a12);
+  color: var(--foreground, #f4f7fa);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, .5), 0 2px 8px rgba(0, 0, 0, .3);
+  text-align: left;
+}
+
+.fsw-mcp-dialog [hidden] {
+  display: none !important;
+}
+
+.fsw-mcp-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.fsw-mcp-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.fsw-mcp-x {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted-foreground, #b1bac9);
+}
+
+.fsw-mcp-x:hover {
+  color: var(--foreground, #f4f7fa);
+  background: color-mix(in srgb, var(--foreground, #fff) 8%, transparent);
+}
+
+.fsw-mcp-lead {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted-foreground, #b1bac9);
+}
+
+.fsw-mcp-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.fsw-mcp-label {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.fsw-mcp-input {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border, #94a3b824);
+  border-radius: 8px;
+  background: var(--background, #05070c);
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.4;
+  outline: none;
+}
+
+.fsw-mcp-input::placeholder {
+  color: var(--muted-foreground, #b1bac9);
+  opacity: .7;
+}
+
+.fsw-mcp-input:focus {
+  border-color: var(--ring, #6366f1);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring, #6366f1) 30%, transparent);
+}
+
+.fsw-mcp-area {
+  min-height: 76px;
+  resize: vertical;
+  font-family: ui-monospace, "SF Mono", Consolas, "Cascadia Mono", monospace;
+  font-size: 12px;
+}
+
+.fsw-mcp-hint {
+  margin: -2px 0 0;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--muted-foreground, #b1bac9);
+}
+
+.fsw-mcp-kinds {
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid var(--border, #94a3b824);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--foreground, #fff) 4%, transparent);
+}
+
+.fsw-mcp-kind {
+  flex: 1 1 0;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted-foreground, #b1bac9);
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.fsw-mcp-kind:hover {
+  color: var(--foreground, #f4f7fa);
+}
+
+.fsw-mcp-kind.is-active {
+  background: var(--primary, #c7d2fe);
+  color: var(--primary-foreground, #0b1020);
+}
+
+.fsw-mcp-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.fsw-mcp-error {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--destructive, #e03e3e);
+}
+
+.fsw-mcp-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.fsw-mcp-btn {
+  padding: 7px 14px;
+  border: 1px solid var(--border, #94a3b824);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.fsw-mcp-btn:hover {
+  background: color-mix(in srgb, var(--foreground, #fff) 8%, transparent);
+}
+
+.fsw-mcp-primary {
+  border-color: transparent;
+  background: var(--primary, #c7d2fe);
+  color: var(--primary-foreground, #0b1020);
+}
+
+.fsw-mcp-primary:hover {
+  background: var(--primary, #c7d2fe);
+  filter: brightness(1.06);
+}
+
+.fsw-mcp-primary:disabled {
+  opacity: .55;
+  cursor: default;
+  filter: none;
+}
+
 /* --- Adaptations d'écran -------------------------------------------------------------------- */
 
 @media (max-width: 1180px) {

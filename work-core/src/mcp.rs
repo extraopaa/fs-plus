@@ -304,6 +304,243 @@ pub fn names(data_dir: &Path) -> Vec<String> {
         .collect()
 }
 
+// --- Réglages (menu MCP de la page) -------------------------------------------------------------
+
+/// Réglages d'un serveur local, tels que le menu des réglages MCP les affiche.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Setting {
+    pub name: String,
+    /// "command" ou "url".
+    pub kind: String,
+    /// Ligne lisible : "commande arguments..." ou l'URL.
+    pub detail: String,
+    pub command: String,
+    pub args: Vec<String>,
+    pub url: String,
+    pub disabled: bool,
+}
+
+impl Setting {
+    pub fn to_json(&self) -> Value {
+        json!({
+            "name": self.name,
+            "kind": self.kind,
+            "detail": self.detail,
+            "command": self.command,
+            "args": self.args,
+            "url": self.url,
+            "disabled": self.disabled,
+        })
+    }
+}
+
+/// Lit la racine de `mcp.json` (objet JSON). Un fichier absent donne un objet vide.
+fn read_root(file: &Path) -> Result<Value, String> {
+    match std::fs::read_to_string(file) {
+        Ok(text) => {
+            let value: Value = serde_json::from_str(&text)
+                .map_err(|_| "mcp.json is not valid JSON".to_owned())?;
+            if !value.is_object() {
+                return Err("mcp.json must be a JSON object".into());
+            }
+            Ok(value)
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(json!({ "mcpServers": {} })),
+        Err(e) => Err(format!("cannot read mcp.json: {e}")),
+    }
+}
+
+fn write_root(file: &Path, root: &Value) -> Result<(), String> {
+    let content = serde_json::to_string_pretty(root)
+        .map_err(|e| format!("cannot write mcp.json: {e}"))?;
+    std::fs::write(file, format!("{content}\n"))
+        .map_err(|e| format!("cannot write mcp.json: {e}"))
+}
+
+/// Clé du conteneur de serveurs d'un fichier existant (`mcpServers`, ou `servers` à la VS Code).
+fn server_key(root: &Value) -> Option<&'static str> {
+    let obj = root.as_object()?;
+    if obj.get("mcpServers").is_some_and(Value::is_object) {
+        Some("mcpServers")
+    } else if obj.get("servers").is_some_and(Value::is_object) {
+        Some("servers")
+    } else {
+        None
+    }
+}
+
+/// Ferme la session ouverte d'un serveur modifié ou retiré : elle se rouvrira au prochain appel.
+fn drop_session(name: &str) {
+    if let Ok(mut slots) = SESSIONS.lock() {
+        slots.retain(|(server, _)| server != name);
+    }
+}
+
+/// Serveurs de `<données FS Plus>/mcp.json` avec leurs réglages, triés par nom (même les
+/// serveurs désactivés). Un fichier illisible donne une liste vide.
+pub fn settings(data_dir: &Path) -> Vec<Setting> {
+    ensure_config(data_dir);
+    let file = data_dir.join("mcp.json");
+    let Ok(text) = std::fs::read_to_string(&file) else {
+        return Vec::new();
+    };
+    let Ok(value) = serde_json::from_str::<Value>(&text) else {
+        return Vec::new();
+    };
+    let Some(servers) = value
+        .get("mcpServers")
+        .or_else(|| value.get("servers"))
+        .and_then(Value::as_object)
+    else {
+        return Vec::new();
+    };
+    let mut list: Vec<Setting> = servers
+        .iter()
+        .filter_map(|(name, raw)| {
+            let obj = raw.as_object()?;
+            let field = |key: &str| {
+                obj.get(key)
+                    .and_then(Value::as_str)
+                    .map(|s| s.trim().to_owned())
+                    .unwrap_or_default()
+            };
+            let command = field("command");
+            let url = field("url");
+            let args: Vec<String> = obj
+                .get("args")
+                .and_then(Value::as_array)
+                .map(|items| {
+                    items
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_owned)
+                        .collect()
+                })
+                .unwrap_or_default();
+            let kind = if url.is_empty() || !command.is_empty() {
+                "command"
+            } else {
+                "url"
+            };
+            let detail = if kind == "url" {
+                url.clone()
+            } else {
+                let mut parts = vec![command.clone()];
+                parts.extend(args.iter().cloned());
+                parts
+                    .into_iter()
+                    .filter(|part| !part.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            };
+            Some(Setting {
+                name: name.clone(),
+                kind: kind.to_owned(),
+                detail,
+                command,
+                args,
+                url,
+                disabled: obj.get("disabled").and_then(Value::as_bool) == Some(true),
+            })
+        })
+        .collect();
+    list.sort_by(|a, b| a.name.cmp(&b.name));
+    list
+}
+
+/// Ajoute un serveur local dans `mcp.json` : `kind` "command" (avec `command` et `args`) ou
+/// "url" (adresse HTTP locale uniquement). Refuse un nom déjà pris ou un réglage invalide.
+pub fn add_server(
+    data_dir: &Path,
+    name: &str,
+    kind: &str,
+    command: &str,
+    args: &[String],
+    url: &str,
+) -> Result<(), String> {
+    let valid_name = !name.is_empty()
+        && name.chars().count() <= 40
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
+    if !valid_name {
+        return Err("invalid name: use letters, digits, _ or - (1 to 40 characters)".into());
+    }
+    ensure_config(data_dir);
+    let command = command.trim();
+    let url = url.trim();
+    let entry = match kind {
+        "command" => {
+            if command.is_empty() || command.contains(['\r', '\n']) {
+                return Err("command is required".into());
+            }
+            let clean: Vec<&str> = args
+                .iter()
+                .map(|arg| arg.trim())
+                .filter(|arg| !arg.is_empty())
+                .collect();
+            if clean.is_empty() {
+                json!({ "command": command })
+            } else {
+                json!({ "command": command, "args": clean })
+            }
+        }
+        "url" => {
+            HttpServer::from_url(url, &[])
+                .map_err(|_| "URL must be a local address (127.0.0.1, localhost or ::1)".to_owned())?;
+            json!({ "url": url })
+        }
+        _ => return Err("kind must be \"command\" or \"url\"".into()),
+    };
+    let file = data_dir.join("mcp.json");
+    let mut root = read_root(&file)?;
+    let existing = {
+        let obj = root.as_object().ok_or("mcp.json must be a JSON object")?;
+        if obj.get("mcpServers").is_some_and(|v| !v.is_object()) {
+            return Err("mcpServers in mcp.json is not an object".into());
+        }
+        server_key(&root)
+    };
+    let key = match existing {
+        Some(key) => key,
+        None => {
+            root.as_object_mut()
+                .expect("root is an object")
+                .insert("mcpServers".into(), json!({}));
+            "mcpServers"
+        }
+    };
+    let servers = root
+        .get_mut(key)
+        .and_then(Value::as_object_mut)
+        .ok_or("mcp.json is not valid JSON")?;
+    if servers.contains_key(name) {
+        return Err("a local server with this name already exists".into());
+    }
+    servers.insert(name.to_owned(), entry);
+    write_root(&file, &root)?;
+    drop_session(name);
+    Ok(())
+}
+
+/// Retire un serveur local de `mcp.json`. Les autres clés du fichier sont conservées.
+pub fn remove_server(data_dir: &Path, name: &str) -> Result<(), String> {
+    ensure_config(data_dir);
+    let file = data_dir.join("mcp.json");
+    let mut root = read_root(&file)?;
+    let key = server_key(&root).ok_or("no local server with this name")?;
+    let removed = root
+        .get_mut(key)
+        .and_then(Value::as_object_mut)
+        .and_then(|servers| servers.remove(name));
+    if removed.is_none() {
+        return Err("no local server with this name".into());
+    }
+    write_root(&file, &root)?;
+    drop_session(name);
+    Ok(())
+}
+
 // --- Sessions MCP ------------------------------------------------------------------------------
 
 struct Tool {
@@ -1908,6 +2145,122 @@ mod tests {
         let found = scan_events(&mut multi, 7);
         assert!(found.is_none());
         assert!(multi.is_empty());
+    }
+
+    #[test]
+    fn manages_local_servers() {
+        let base = temp_dir("manage");
+        // Fichier absent : le fichier est créé (avec les serveurs détectés sur ce PC).
+        let before = settings(&base).len();
+        assert!(base.join("mcp.json").is_file());
+        // Ajout d'un serveur à commande, arguments nettoyés.
+        add_server(
+            &base,
+            "files",
+            "command",
+            "npx",
+            &[" -y ".into(), "".into(), "tool".into()],
+            "",
+        )
+        .unwrap();
+        let list = settings(&base);
+        assert_eq!(list.len(), before + 1);
+        assert_eq!(list.iter().find(|s| s.name == "files").map(|s| s.name.as_str()), Some("files"));
+        let files = list.iter().find(|s| s.name == "files").unwrap();
+        assert_eq!(files.name, "files");
+        assert_eq!(files.kind, "command");
+        assert_eq!(files.command, "npx");
+        assert_eq!(files.args, ["-y", "tool"]);
+        assert_eq!(files.detail, "npx -y tool");
+        assert!(!files.disabled);
+        assert_eq!(
+            files.to_json(),
+            json!({
+                "name": "files",
+                "kind": "command",
+                "detail": "npx -y tool",
+                "command": "npx",
+                "args": ["-y", "tool"],
+                "url": "",
+                "disabled": false,
+            })
+        );
+        // Ajout d'un serveur HTTP local.
+        add_server(&base, "web", "url", "", &[], " http://127.0.0.1:3000/mcp ").unwrap();
+        let list = settings(&base);
+        assert_eq!(list.len(), before + 2);
+        let web = list.iter().find(|s| s.name == "web").unwrap();
+        assert_eq!(web.kind, "url");
+        assert_eq!(web.detail, "http://127.0.0.1:3000/mcp");
+        assert!(web.command.is_empty());
+        assert_eq!(web.url, "http://127.0.0.1:3000/mcp");
+        // Refus : doublon, nom invalide, commande vide, adresse non locale.
+        assert!(add_server(&base, "files", "command", "x.exe", &[], "")
+            .unwrap_err()
+            .contains("already exists"));
+        assert!(add_server(&base, "a b", "command", "x.exe", &[], "")
+            .unwrap_err()
+            .contains("invalid name"));
+        assert!(add_server(&base, "", "command", "x.exe", &[], "").is_err());
+        assert!(add_server(&base, &"a".repeat(41), "command", "x.exe", &[], "").is_err());
+        assert!(add_server(&base, "ok", "command", "   ", &[], "")
+            .unwrap_err()
+            .contains("command"));
+        assert!(add_server(&base, "remote", "url", "", &[], "https://exemple.fr/mcp")
+            .unwrap_err()
+            .contains("local address"));
+        assert!(add_server(&base, "net", "url", "", &[], "http://192.168.1.5:3000/mcp").is_err());
+        assert!(add_server(&base, "bad", "other", "x.exe", &[], "").is_err());
+        // Retrait.
+        remove_server(&base, "files").unwrap();
+        let list = settings(&base);
+        assert_eq!(list.len(), before + 1);
+        assert!(list.iter().all(|s| s.name != "files"));
+        assert!(list.iter().any(|s| s.name == "web"));
+        assert!(remove_server(&base, "files")
+            .unwrap_err()
+            .contains("no local server"));
+        // Un serveur à un seul argument : le détail reste propre.
+        add_server(&base, "solo", "command", "serveur.exe", &["--stdio".into()], "").unwrap();
+        let solo = settings(&base).into_iter().find(|s| s.name == "solo").unwrap();
+        assert_eq!(solo.detail, "serveur.exe --stdio");
+        assert!(!solo.disabled);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn manages_servers_in_vscode_style_file() {
+        let base = temp_dir("manage-vscode");
+        std::fs::write(
+            base.join("mcp.json"),
+            r#"{"servers": {"old": {"command": "x.exe", "disabled": true}}, "other": 1}"#,
+        )
+        .unwrap();
+        add_server(&base, "new", "command", "y.exe", &[], "").unwrap();
+        let list = settings(&base);
+        let names: Vec<&str> = list.iter().map(|s| s.name.as_str()).collect();
+        assert_eq!(names, ["new", "old"]);
+        assert!(list.iter().find(|s| s.name == "old").unwrap().disabled);
+        // La clé `servers` et les autres clés du fichier sont conservées.
+        let value: Value =
+            serde_json::from_str(&std::fs::read_to_string(base.join("mcp.json")).unwrap()).unwrap();
+        assert_eq!(value["other"], json!(1));
+        assert!(value["servers"]["new"].is_object());
+        assert!(value.get("mcpServers").is_none());
+        remove_server(&base, "old").unwrap();
+        let value: Value =
+            serde_json::from_str(&std::fs::read_to_string(base.join("mcp.json")).unwrap()).unwrap();
+        assert!(value["servers"].get("old").is_none());
+        assert_eq!(value["other"], json!(1));
+        // JSON invalide : refus sans écraser le fichier, liste vide.
+        std::fs::write(base.join("mcp.json"), "{bad").unwrap();
+        assert!(add_server(&base, "z", "command", "z.exe", &[], "")
+            .unwrap_err()
+            .contains("not valid JSON"));
+        assert!(remove_server(&base, "z").unwrap_err().contains("not valid JSON"));
+        assert_eq!(std::fs::read_to_string(base.join("mcp.json")).unwrap(), "{bad");
+        assert!(settings(&base).is_empty());
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]

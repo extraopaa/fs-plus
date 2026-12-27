@@ -52,9 +52,25 @@ n'a qu'un seul argument texte (`properties` avec une seule propriété de type `
 de `execute_blender_code`), le texte écrit après le nom de l'outil, sans JSON ni guillemets (sur
 une ou plusieurs lignes), devient la valeur de cet argument : `fsmcp tools` le signale par « Single
 text argument ». Un texte qui commence par `{` ou `[` reste lu comme du JSON (une erreur JSON ne
-devient jamais du code). Côté natif : `loader/src/mcp.rs`
+devient jamais du code). Côté natif pour `fsmcp` : `loader/src/mcp.rs`
 + `loader/src/window.rs` (message fenêtre `FsPlusMcp`, `window::mcp_answered`) et `mac/src/mcp.rs` +
-`mac/src/bridge.rs`. Tests : `cargo test --manifest-path work-core/Cargo.toml` (config, arguments,
+`mac/src/bridge.rs`.
+
+Le menu des réglages MCP (section « MCP locaux » dans `loader/src/work/app.js`, styles `.fsw-mcp-*`
+dans `work.css`) ajoute un bloc « Serveurs locaux » (badge FS PLUS) juste sous la section
+officielle « Serveurs personnalisés » de l'onglet **Paramètres > MCP**. Il liste les serveurs de
+`mcp.json` et permet d'en ajouter (bouton + : nom, commande et arguments un par ligne, ou URL
+locale `127.0.0.1`, `localhost` ou `::1`) ou d'en retirer (corbeille avec confirmation). La page
+envoie `fsplus:mcpcfg:<json>` avec `{"id", "op"}` (`op` : `list`, `add` ou `remove`) ; la réponse
+est `fsplus:mcpcfg:<json>` (`{"id", "ok": true, "value": {"servers": [...]}}` ou
+`{"id", "ok": false, "error"}`), et la liste `fsplus:mcp-servers` repart après chaque
+changement. Côté natif : `work_core::mcp::{settings, add_server, remove_server}` écrivent seulement
+dans `mcp.json` (le seul fichier lu) et ferment la session du serveur touché, relancée au prochain
+appel `fsmcp`. Windows : `loader/src/mcp.rs` (`config_run`) + `loader/src/window.rs` (message
+fenêtre `FsPlusMcpCfg`, `window::mcp_config_answered`) ; macOS : `mac/src/mcp.rs` +
+`mac/src/bridge.rs`.
+
+Tests : `cargo test --manifest-path work-core/Cargo.toml` (config, arguments,
 résultats, SSE, chunked).
 
 ### Contrôle du PC

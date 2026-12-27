@@ -186,6 +186,7 @@
     let body;
     if (data.startsWith('fsplus:work:')) body = data.slice('fsplus:work:'.length);
     else if (data.startsWith('fsplus:browse:')) body = data.slice('fsplus:browse:'.length);
+    else if (data.startsWith('fsplus:mcpcfg:')) body = data.slice('fsplus:mcpcfg:'.length);
     else return;
     let msg;
     try {
@@ -3443,6 +3444,500 @@
     });
     avatarSchedule();
   }
+  // --- Réglages MCP : serveurs locaux (menu dans Paramètres > MCP) -----------------------------
+  // L'onglet « MCP » des réglages de l'application liste les serveurs personnalisés (distants).
+  // Juste en dessous, ce bloc liste les serveurs MCP locaux de FS Plus (<données FS Plus>/mcp.json)
+  // et permet d'en ajouter un à la main (commande locale ou URL HTTP locale) ou d'en retirer un.
+  // Tout passe par le pont natif `fsplus:mcpcfg` (opérations list, add, remove) ; le natif écrit
+  // le fichier mcp.json et renvoie la liste à jour (`{ servers: [...] }`).
+
+  const mcpCfg = {
+    servers: null, // null tant que la liste n'est pas chargée
+    loading: false,
+    node: null, // section injectée sous « Serveurs personnalisés »
+    confirm: '', // serveur en attente de confirmation de retrait
+    confirmTimer: 0,
+    dialog: null, // dialogue « Ajouter un serveur local »
+    observer: null,
+    timer: 0,
+  };
+
+  // Section officielle « Serveurs personnalisés » du panneau MCP (libellé français ou anglais).
+  function mcpCfgOfficial() {
+    for (const section of document.querySelectorAll('[role="dialog"] section')) {
+      if (section.hasAttribute('data-fsw-mcp-local')) continue;
+      const head = section.querySelector('h3');
+      const label = (head?.textContent || '').trim().toLowerCase();
+      if (label === 'serveurs personnalisés' || label === 'serveurs personnalises' || label === 'custom servers') {
+        return section;
+      }
+      const button = section.querySelector('button[aria-label], button[title]');
+      const name = (button?.getAttribute('aria-label') || button?.getAttribute('title') || '').toLowerCase();
+      if (name.includes('serveur personnalis') || name.includes('custom server')) return section;
+    }
+    return null;
+  }
+
+  // Message d'erreur lisible (les erreurs du natif sont en anglais).
+  function mcpCfgError(text) {
+    const raw = String(text || '').trim();
+    const low = raw.toLowerCase();
+    if (low.includes('already exists')) return t('Ce nom est déjà utilisé.', 'This name is already used.');
+    if (low.includes('local address')) {
+      return t("L'adresse doit être locale (127.0.0.1, localhost ou ::1).", 'The address must be local (127.0.0.1, localhost or ::1).');
+    }
+    if (low.includes('invalid name')) {
+      return t(
+        'Le nom doit contenir seulement des lettres, des chiffres, _ ou - (40 caractères maximum).',
+        'The name must contain only letters, digits, _ or - (40 characters maximum).'
+      );
+    }
+    if (low.includes('is required')) return t('Indique la commande du serveur.', 'Enter the server command.');
+    if (low.includes('no local server')) return t("Ce serveur local n'existe plus.", 'This local server no longer exists.');
+    if (low.includes('fs plus folder')) return t('Dossier FS Plus introuvable.', 'FS Plus folder not found.');
+    if (low.includes('internal error')) return t('Erreur interne de FS Plus.', 'Internal FS Plus error.');
+    if (low.includes('mcp.json')) {
+      return t('Le fichier mcp.json est illisible. Corrige-le puis réessaie.', 'The mcp.json file is not valid. Fix it and try again.');
+    }
+    return raw || t('Erreur FS Plus.', 'FS Plus error.');
+  }
+
+  function mcpCfgSetServers(value) {
+    if (value && Array.isArray(value.servers)) mcpCfg.servers = value.servers;
+    mcpCfgRender();
+  }
+
+  function mcpCfgLoad() {
+    if (mcpCfg.loading) return;
+    mcpCfg.loading = true;
+    native('list', {}, 'mcpcfg')
+      .then((value) => {
+        if (value && Array.isArray(value.servers)) mcpCfg.servers = value.servers;
+        else if (!mcpCfg.servers) mcpCfg.servers = [];
+        mcpCfgRender();
+      })
+      .catch((e) => {
+        if (!mcpCfg.servers) mcpCfg.servers = [];
+        mcpCfgRender();
+        toast(mcpCfgError(e?.message || ''), 'error');
+      })
+      .finally(() => {
+        mcpCfg.loading = false;
+      });
+  }
+
+  function mcpCfgConfirmClear() {
+    if (mcpCfg.confirmTimer) clearTimeout(mcpCfg.confirmTimer);
+    mcpCfg.confirmTimer = 0;
+    mcpCfg.confirm = '';
+  }
+
+  // Carte d'un serveur local : nom, badge éventuel, détail (commande ou URL), retrait.
+  function mcpCfgCard(server) {
+    const card = U.el('div', 'fsw-mcp-card');
+    const info = U.el('div', 'fsw-mcp-info');
+    const top = U.el('div', 'fsw-mcp-top');
+    top.append(U.el('span', 'fsw-mcp-name', String(server.name || '')));
+    if (server.disabled) {
+      top.append(
+        U.el(
+          'span',
+          'bg-muted text-muted-foreground ring-border rounded-full px-2 py-0.5 text-[10px] leading-none font-medium uppercase ring-1',
+          t('Désactivé', 'Disabled')
+        )
+      );
+    }
+    info.append(top);
+    const detail = String(server.detail || server.command || server.url || '');
+    if (detail) {
+      const line = U.el('code', 'fsw-mcp-detail', detail);
+      line.title = detail;
+      info.append(line);
+    }
+    if (mcpCfg.confirm === server.name) {
+      const ask = U.el('div', 'fsw-mcp-confirm');
+      ask.append(U.el('span', 'fsw-mcp-ask', t('Retirer ce serveur ?', 'Remove this server?')));
+      const cancel = U.el('button', 'fsw-mcp-mini', t('Annuler', 'Cancel'));
+      cancel.type = 'button';
+      cancel.addEventListener('click', () => {
+        mcpCfgConfirmClear();
+        mcpCfgRender();
+      });
+      const yes = U.el('button', 'fsw-mcp-mini fsw-mcp-danger', t('Retirer', 'Remove'));
+      yes.type = 'button';
+      yes.addEventListener('click', () => mcpCfgRemove(server.name));
+      ask.append(cancel, yes);
+      info.append(ask);
+    }
+    const remove = U.el('button', 'fsw-mcp-trash');
+    remove.type = 'button';
+    const label = t(`Retirer ${server.name}`, `Remove ${server.name}`);
+    remove.setAttribute('aria-label', label);
+    remove.title = label;
+    remove.append(U.icon('trash', 'fsw-mcp-icon'));
+    remove.addEventListener('click', () => {
+      mcpCfgConfirmClear();
+      mcpCfg.confirm = server.name;
+      mcpCfg.confirmTimer = setTimeout(() => {
+        mcpCfg.confirmTimer = 0;
+        if (mcpCfg.confirm === server.name) {
+          mcpCfg.confirm = '';
+          mcpCfgRender();
+        }
+      }, 4000);
+      mcpCfgRender();
+    });
+    card.append(info, remove);
+    return card;
+  }
+
+  function mcpCfgRender() {
+    if (!mcpCfg.node) return;
+    const list = mcpCfg.node.querySelector('[data-fsw-mcp-list]');
+    if (!list) return;
+    list.textContent = '';
+    const servers = mcpCfg.servers;
+    if (!servers) {
+      const box = U.el('div', 'border-border rounded-lg border border-dashed px-4 py-6 text-center');
+      box.append(U.el('p', 'text-muted-foreground text-sm', t('Chargement…', 'Loading…')));
+      list.append(box);
+      return;
+    }
+    if (!servers.length) {
+      const box = U.el('div', 'border-border rounded-lg border border-dashed px-4 py-6 text-center');
+      box.append(
+        U.el(
+          'p',
+          'text-muted-foreground text-sm',
+          t(
+            'Aucun serveur local. Ajoute un serveur MCP installé sur cet ordinateur (Blender, Roblox Studio, etc.).',
+            'No local server. Add an MCP server installed on this computer (Blender, Roblox Studio, etc.).'
+          )
+        )
+      );
+      list.append(box);
+      return;
+    }
+    const cards = U.el('div', 'fsw-mcp-cards');
+    for (const server of servers) cards.append(mcpCfgCard(server));
+    list.append(cards);
+  }
+
+  function mcpCfgRemove(name) {
+    mcpCfgConfirmClear();
+    native('remove', { name }, 'mcpcfg')
+      .then((value) => {
+        mcpCfgSetServers(value);
+        toast(t('Serveur local retiré.', 'Local server removed.'));
+      })
+      .catch((e) => {
+        mcpCfgRender();
+        toast(mcpCfgError(e?.message || ''), 'error');
+      });
+  }
+
+  // Bloc « Serveurs locaux » inséré sous la section officielle « Serveurs personnalisés ».
+  function mcpCfgBuild() {
+    const section = U.el('section', 'space-y-2 fsw-mcp-local');
+    section.setAttribute('data-fsw-mcp-local', '');
+    const head = U.el('div', 'flex items-center justify-between gap-3');
+    const left = U.el('div', 'fsw-mcp-heading');
+    left.append(
+      U.el('h3', 'text-muted-foreground text-xs font-semibold tracking-wide uppercase', t('Serveurs locaux', 'Local servers')),
+      U.el(
+        'span',
+        'bg-muted text-muted-foreground ring-border rounded-full px-2 py-0.5 text-[10px] leading-none font-medium uppercase ring-1',
+        'FS PLUS'
+      )
+    );
+    const add = U.el(
+      'button',
+      'fsw-mcp-add inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 hover:bg-accent hover:text-accent-foreground size-8'
+    );
+    add.type = 'button';
+    add.setAttribute('aria-label', t('Ajouter un serveur local', 'Add a local server'));
+    add.title = t('Ajouter un serveur local', 'Add a local server');
+    add.append(U.icon('plus', 'fsw-mcp-icon'));
+    add.addEventListener('click', () => {
+      if (!mcpCfg.dialog) mcpCfgDialogOpen();
+    });
+    head.append(left, add);
+    const list = U.el('div', 'fsw-mcp-list');
+    list.setAttribute('data-fsw-mcp-list', '');
+    section.append(head, list);
+    return section;
+  }
+
+  function mcpCfgPlace() {
+    const official = mcpCfgOfficial();
+    if (!official) {
+      // Réglages fermés (ou autre onglet) : retire le bloc et le dialogue éventuel.
+      if (mcpCfg.dialog) mcpCfgDialogClose();
+      if (mcpCfg.node) {
+        const node = mcpCfg.node;
+        mcpCfg.node = null;
+        if (node.isConnected) node.remove();
+      }
+      return;
+    }
+    if (mcpCfg.node && mcpCfg.node.isConnected) return;
+    mcpCfg.node = mcpCfgBuild();
+    official.insertAdjacentElement('afterend', mcpCfg.node);
+    mcpCfgRender();
+    mcpCfgLoad();
+  }
+
+  function mcpCfgSchedule() {
+    if (mcpCfg.timer) return;
+    mcpCfg.timer = setTimeout(() => {
+      mcpCfg.timer = 0;
+      try {
+        mcpCfgPlace();
+      } catch (e) {
+        report(e);
+      }
+    }, 150);
+  }
+
+  function mcpCfgDialogClose() {
+    const dlg = mcpCfg.dialog;
+    if (!dlg) return;
+    mcpCfg.dialog = null;
+    window.removeEventListener('keydown', dlg.key, true);
+    dlg.overlay.remove();
+  }
+
+  // Dialogue « Ajouter un serveur local » : nom, type (commande ou URL), champs, validation.
+  function mcpCfgDialogOpen() {
+    if (mcpCfg.dialog) return;
+    const overlay = U.el('div', 'fsw-mcp-overlay');
+    overlay.setAttribute('data-fsw-mcp-dialog', '');
+    const form = U.el('form', 'fsw-mcp-dialog');
+    form.setAttribute('role', 'dialog');
+    form.setAttribute('aria-modal', 'true');
+    form.setAttribute('aria-labelledby', 'fsw-mcp-title');
+    form.setAttribute('novalidate', '');
+
+    const head = U.el('div', 'fsw-mcp-dialog-head');
+    const title = U.el('h2', 'fsw-mcp-title', t('Ajouter un serveur local', 'Add a local server'));
+    title.id = 'fsw-mcp-title';
+    const closeBtn = U.el('button', 'fsw-mcp-x');
+    closeBtn.type = 'button';
+    closeBtn.setAttribute('aria-label', t('Fermer', 'Close'));
+    closeBtn.title = t('Fermer', 'Close');
+    closeBtn.append(U.icon('close', 'fsw-mcp-icon'));
+    head.append(title, closeBtn);
+
+    const lead = U.el(
+      'p',
+      'fsw-mcp-lead',
+      t(
+        "Un serveur MCP qui tourne sur cet ordinateur. FS Plus le lance pour l'IA.",
+        'An MCP server running on this computer. FS Plus starts it for the AI.'
+      )
+    );
+
+    const field = (labelText, input) => {
+      const label = U.el('label', 'fsw-mcp-field');
+      label.append(U.el('span', 'fsw-mcp-label', labelText), input);
+      return label;
+    };
+
+    const nameInput = U.el('input', 'fsw-mcp-input');
+    nameInput.name = 'name';
+    nameInput.type = 'text';
+    nameInput.placeholder = t('Exemple : blender', 'Example: blender');
+    nameInput.autocomplete = 'off';
+    nameInput.spellcheck = false;
+    nameInput.maxLength = 40;
+    const nameHint = U.el(
+      'p',
+      'fsw-mcp-hint',
+      t('Lettres, chiffres, underscores et tirets uniquement.', 'Letters, digits, underscores and hyphens only.')
+    );
+
+    let kind = 'command';
+    const kinds = U.el('div', 'fsw-mcp-kinds');
+    kinds.setAttribute('role', 'tablist');
+    const kindCmd = U.el('button', 'fsw-mcp-kind', t('Commande locale', 'Local command'));
+    kindCmd.type = 'button';
+    kindCmd.setAttribute('role', 'tab');
+    const kindUrl = U.el('button', 'fsw-mcp-kind', t('URL locale', 'Local URL'));
+    kindUrl.type = 'button';
+    kindUrl.setAttribute('role', 'tab');
+    kinds.append(kindCmd, kindUrl);
+
+    const cmdPane = U.el('div', 'fsw-mcp-pane');
+    const cmdInput = U.el('input', 'fsw-mcp-input');
+    cmdInput.name = 'command';
+    cmdInput.type = 'text';
+    cmdInput.placeholder = 'npx';
+    cmdInput.autocomplete = 'off';
+    cmdInput.spellcheck = false;
+    const argsInput = U.el('textarea', 'fsw-mcp-input fsw-mcp-area');
+    argsInput.name = 'args';
+    argsInput.rows = 3;
+    argsInput.placeholder = t(
+      'Un argument par ligne, par exemple :\n-y\n@modelcontextprotocol/server-filesystem\nC:\\Documents',
+      'One argument per line, for example:\n-y\n@modelcontextprotocol/server-filesystem\nC:\\Documents'
+    );
+    argsInput.spellcheck = false;
+    cmdPane.append(
+      field(t('Commande', 'Command'), cmdInput),
+      field(t('Arguments (optionnel)', 'Arguments (optional)'), argsInput)
+    );
+
+    const urlPane = U.el('div', 'fsw-mcp-pane');
+    urlPane.hidden = true;
+    const urlInput = U.el('input', 'fsw-mcp-input');
+    urlInput.name = 'url';
+    urlInput.type = 'text';
+    urlInput.placeholder = 'http://127.0.0.1:8080/mcp';
+    urlInput.autocomplete = 'off';
+    urlInput.spellcheck = false;
+    urlPane.append(
+      field(t('URL du serveur', 'Server URL'), urlInput),
+      U.el('p', 'fsw-mcp-hint', t('Adresse locale uniquement : 127.0.0.1, localhost ou ::1.', 'Local address only: 127.0.0.1, localhost or ::1.'))
+    );
+
+    const error = U.el('p', 'fsw-mcp-error', '');
+    error.setAttribute('role', 'alert');
+    error.hidden = true;
+
+    const actions = U.el('div', 'fsw-mcp-actions');
+    const cancel = U.el('button', 'fsw-mcp-btn', t('Annuler', 'Cancel'));
+    cancel.type = 'button';
+    const submit = U.el('button', 'fsw-mcp-btn fsw-mcp-primary', t('Ajouter', 'Add'));
+    submit.type = 'submit';
+    actions.append(cancel, submit);
+
+    form.append(head, lead, field(t('Nom', 'Name'), nameInput), nameHint, kinds, cmdPane, urlPane, error, actions);
+    overlay.append(form);
+
+    const dlg = { overlay, busy: false, key: null };
+    const showError = (text) => {
+      error.textContent = text;
+      error.hidden = !text;
+    };
+    const setBusy = (busy) => {
+      dlg.busy = busy;
+      submit.disabled = busy;
+      submit.textContent = busy ? t('Ajout…', 'Adding…') : t('Ajouter', 'Add');
+    };
+    const setKind = (value) => {
+      kind = value;
+      kindCmd.classList.toggle('is-active', kind === 'command');
+      kindUrl.classList.toggle('is-active', kind === 'url');
+      kindCmd.setAttribute('aria-selected', kind === 'command' ? 'true' : 'false');
+      kindUrl.setAttribute('aria-selected', kind === 'url' ? 'true' : 'false');
+      cmdPane.hidden = kind !== 'command';
+      urlPane.hidden = kind !== 'url';
+      showError('');
+    };
+    kindCmd.addEventListener('click', () => setKind('command'));
+    kindUrl.addEventListener('click', () => setKind('url'));
+    closeBtn.addEventListener('click', () => mcpCfgDialogClose());
+    cancel.addEventListener('click', () => mcpCfgDialogClose());
+    overlay.addEventListener('mousedown', (e) => {
+      if (e.target === overlay) mcpCfgDialogClose();
+    });
+    dlg.key = (e) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      mcpCfgDialogClose();
+    };
+    window.addEventListener('keydown', dlg.key, true);
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (dlg.busy) return;
+      const name = nameInput.value.trim();
+      const command = cmdInput.value.trim();
+      const url = urlInput.value.trim();
+      const args = argsInput.value
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean);
+      if (!name) {
+        showError(t('Indique un nom pour le serveur.', 'Enter a name for the server.'));
+        nameInput.focus();
+        return;
+      }
+      if (!/^[A-Za-z0-9_-]{1,40}$/.test(name)) {
+        showError(
+          t(
+            'Le nom doit contenir seulement des lettres, des chiffres, _ ou - (40 caractères maximum).',
+            'The name must contain only letters, digits, _ or - (40 characters maximum).'
+          )
+        );
+        nameInput.focus();
+        return;
+      }
+      if (kind === 'command' && !command) {
+        showError(t('Indique la commande du serveur.', 'Enter the server command.'));
+        cmdInput.focus();
+        return;
+      }
+      if (kind === 'command' && /[\r\n]/.test(command)) {
+        showError(t('La commande doit tenir sur une seule ligne.', 'The command must fit on one line.'));
+        return;
+      }
+      if (kind === 'url') {
+        if (!url) {
+          showError(t("Indique l'URL du serveur.", 'Enter the server URL.'));
+          urlInput.focus();
+          return;
+        }
+        if (!/^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d{1,5})?(?:\/.*)?$/i.test(url)) {
+          showError(t("L'adresse doit être locale (127.0.0.1, localhost ou ::1).", 'The address must be local (127.0.0.1, localhost or ::1).'));
+          urlInput.focus();
+          return;
+        }
+      }
+      showError('');
+      setBusy(true);
+      const payload =
+        kind === 'command'
+          ? { name, kind: 'command', command, args, url: '' }
+          : { name, kind: 'url', command: '', args: [], url };
+      native('add', payload, 'mcpcfg')
+        .then((value) => {
+          if (!mcpCfg.dialog) return;
+          mcpCfgSetServers(value);
+          mcpCfgDialogClose();
+          toast(t('Serveur local ajouté.', 'Local server added.'));
+        })
+        .catch((err) => {
+          if (mcpCfg.dialog) {
+            setBusy(false);
+            showError(mcpCfgError(err?.message || ''));
+          }
+        });
+    });
+
+    // Le dialogue vit dans le dialogue officiel des réglages (même portail, même piège de focus).
+    const host =
+      (mcpCfg.node && mcpCfg.node.closest('[role="dialog"]')) || document.querySelector('[role="dialog"]') || document.body;
+    host.append(overlay);
+    mcpCfg.dialog = dlg;
+    setKind('command');
+    setTimeout(() => {
+      try {
+        nameInput.focus();
+      } catch {
+        // Rien à faire.
+      }
+    }, 0);
+  }
+
+  function mcpCfgWatch() {
+    if (mcpCfg.observer || !document.documentElement) return;
+    mcpCfg.observer = new MutationObserver(mcpCfgSchedule);
+    mcpCfg.observer.observe(document.documentElement, { childList: true, subtree: true });
+    mcpCfgSchedule();
+  }
+
   // --- Dépôt de fichiers : glisser-déposer des documents et des photos dans le chat --------
   // L'enveloppe Tauri intercepte le lâcher de fichiers et prévient la page par ses événements
   // (tauri://drag-enter, drag-over, drag-leave, drag-drop) avec les chemins des fichiers. Le
@@ -3724,6 +4219,7 @@
     applyLeft();
     applyHome();
     avatarWatch();
+    mcpCfgWatch();
     dropWatch();
 
     document.addEventListener('input', (e) => {

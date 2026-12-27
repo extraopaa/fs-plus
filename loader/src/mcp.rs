@@ -5,16 +5,27 @@
 //! (`fsplus:mcp-servers:<json>`). Tout le travail (config, protocole MCP) est dans
 //! `work-core/src/mcp.rs`.
 
-use serde_json::json;
+use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::sync::Mutex;
 
 /// Réponses qui attendent le fil de la fenêtre, seul autorisé à parler à la page.
 static ANSWERS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
+/// Réponses du menu des réglages MCP qui attendent le fil de la fenêtre.
+static CFG_ANSWERS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
 /// Vide la file des réponses à envoyer à la page.
 pub fn answers() -> Vec<String> {
     ANSWERS
+        .lock()
+        .map(|mut answers| std::mem::take(&mut *answers))
+        .unwrap_or_default()
+}
+
+/// Vide la file des réponses du menu des réglages MCP à envoyer à la page.
+pub fn config_answers() -> Vec<String> {
+    CFG_ANSWERS
         .lock()
         .map(|mut answers| std::mem::take(&mut *answers))
         .unwrap_or_default()
@@ -60,6 +71,68 @@ pub fn run(message: &str) {
         }
         crate::window::mcp_answered();
     });
+}
+
+/// Demande du menu des réglages MCP : `{"id": 1, "op": "list" | "add" | "remove", ...}`.
+pub fn config_run(message: &str) {
+    let Ok(request) = serde_json::from_str::<Value>(message) else {
+        return;
+    };
+    let Some(id) = request["id"]
+        .as_u64()
+        .and_then(|value| u32::try_from(value).ok())
+    else {
+        return;
+    };
+    std::thread::spawn(move || {
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            config_perform(&request)
+        }))
+        .unwrap_or_else(|_| Err("Internal error.".into()));
+        let value = match result {
+            Ok(value) => json!({ "id": id, "ok": true, "value": value }),
+            Err(error) => json!({ "id": id, "ok": false, "error": error }),
+        };
+        if let Ok(mut answers) = CFG_ANSWERS.lock() {
+            answers.push(value.to_string());
+        }
+        crate::window::mcp_config_answered();
+    });
+}
+
+fn config_perform(request: &Value) -> Result<Value, String> {
+    let dir = data_dir().ok_or_else(|| "FS Plus folder not found.".to_owned())?;
+    let op = request["op"].as_str().unwrap_or("");
+    match op {
+        "list" => {}
+        "add" => {
+            let name = request["name"].as_str().unwrap_or("");
+            let kind = request["kind"].as_str().unwrap_or("command");
+            let command = request["command"].as_str().unwrap_or("");
+            let args: Vec<String> = request["args"]
+                .as_array()
+                .map(|items| {
+                    items
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_owned)
+                        .collect()
+                })
+                .unwrap_or_default();
+            let url = request["url"].as_str().unwrap_or("");
+            work_core::mcp::add_server(&dir, name, kind, command, &args, url)?;
+        }
+        "remove" => {
+            let name = request["name"].as_str().unwrap_or("");
+            work_core::mcp::remove_server(&dir, name)?;
+        }
+        other => return Err(format!("Unknown MCP settings command \"{other}\".")),
+    }
+    let servers: Vec<Value> = work_core::mcp::settings(&dir)
+        .iter()
+        .map(|setting| setting.to_json())
+        .collect();
+    Ok(json!({ "servers": servers }))
 }
 
 fn execute(command: &str) -> work_core::mcp::Answer {
