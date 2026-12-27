@@ -101,7 +101,7 @@ checksum = "28dea519a9695b9977216879a3ebfddf92f1c08c05d984f8996aecd6ecdc811d"
 
 [[package]]
 name = "fs-plus"
-version = "0.3.0-alpha.34"
+version = "0.3.0-alpha.35"
 dependencies = [
  "ed25519-dalek",
  "serde_json",
@@ -447,6 +447,7 @@ version = "0.1.0"
 dependencies = [
  "serde_json",
  "sha2",
+ "windows",
 ]
 
 [[package]]

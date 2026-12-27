@@ -7,8 +7,10 @@ mod drop;
 mod files;
 mod git;
 pub mod mcp;
+pub mod oauth;
 mod run;
 mod snap;
+pub mod web;
 
 use serde_json::{json, Value};
 use std::path::{Component, Path, PathBuf};

@@ -86,6 +86,55 @@ répond aux opérations `status`, `connect` et `disconnect` :
   `github.json` effacé, session GitHub fermée.
 - `status` renvoie `work_core::mcp::github_status`.
 
+**Apps OAuth (Canva, Notion, Linear, ClickUp, Airtable, Supabase).** La section Apps du panneau MCP
+propose aussi ces apps avec un bouton **Connecter** propre à FS Plus (bloc `oa` dans
+`loader/src/work/app.js`, styles `.fsw-gh-*` réutilisés) : la ligne **Notion** de l'application est
+reprise comme GitHub (bouton officiel masqué par `data-fsw-gh-hide`, badge FS PLUS, état, boutons),
+et les lignes **Canva, Linear, ClickUp, Airtable, Supabase** sont ajoutées à la fin de la liste
+(`data-fsw-oa-row`, icônes de marque simple-icons). Chaque ligne affiche **Connecter** /
+**Connexion…** / **Déconnecter** et l'état **Connecté** ; les erreurs du natif (`oauth timeout`,
+`oauth denied`, `oauth browser`, `oauth discover`, `oauth register`, `oauth network`,
+`oauth refresh`) sont traduites en messages clairs et les toasts confirment connexion et
+déconnexion.
+
+Le flux est dans `work-core/src/oauth.rs` (catalogue `APPS`, `status`, `connect`, `disconnect`,
+`access_token`) et le client HTTPS dans `work-core/src/web.rs` (WinHTTP sous Windows, `curl` sous
+macOS ; `https://` obligatoire, `http://` seulement pour `127.0.0.1`, `localhost` et `::1`).
+`connect` fait, dans l'ordre : requête `initialize` non authentifiée sur l'URL MCP → réponse 401
+dont l'en-tête `WWW-Authenticate` donne l'URL des métadonnées de la ressource protégée
+(RFC 9728, repli sur `/.well-known/oauth-protected-resource`) → métadonnées du serveur
+d'autorisation (RFC 8414, avec insertion du chemin de l'émetteur, repli OpenID) → enregistrement
+dynamique du client (RFC 7591, `token_endpoint_auth_method` `none` si annoncé, sinon
+`client_secret_post`) → PKCE S256 et état aléatoires → ouverture du navigateur par le pont natif
+(`open` passé en rappel) sur la page d'autorisation → petit serveur local temporaire
+`http://127.0.0.1:<port>/callback` (jusqu'à 240 s, page HTML française « Connexion réussie » ou
+« Connexion refusée ») → échange du code contre `access_token` et `refresh_token` sur
+`token_endpoint`. Le jeton est écrit dans `<données FS Plus>/oauth/<app>.json` (`client_id`,
+`client_secret` éventuel, `token_endpoint`, `resource`, `access_token`, `refresh_token`,
+`expires_at`, `scope`), et l'entrée du serveur dans `mcp.json` vaut
+`{ "url": "<url de l'app>", "oauth": "<app>" }` (aucun jeton dans `mcp.json`). `access_token`
+rafraîchit le jeton (grant `refresh_token`) quand `expires_at` est à moins de 60 s. `disconnect`
+retire l'entrée de `mcp.json`, ferme la session MCP de l'app et efface le fichier. URL validées :
+`https://mcp.canva.com/mcp`, `https://mcp.notion.com/mcp`, `https://mcp.linear.app/mcp`,
+`https://mcp.clickup.com/mcp`, `https://mcp.airtable.com/mcp` (serveur d'autorisation
+`https://airtable.com/oauth2/v1`), `https://mcp.supabase.com/mcp` (serveur d'autorisation
+`https://api.supabase.com`, `client_secret_post`). Figma (enregistrement refusé, 403) et Calendly
+(redirection `https` exigée) ne sont pas dans le catalogue.
+
+Côté client MCP (`work-core/src/mcp.rs`), un serveur peut porter un champ `oauth` : `HttpServer`
+accepte alors une URL `https://` distante, ajoute `Authorization: Bearer <jeton>` (jeton obtenu par
+`oauth::access_token` avant chaque requête, donc rafraîchi tout seul) et renvoie `oauth refresh`
+si le serveur répond 401. Les autres serveurs HTTP restent limités aux adresses locales. Le pont
+natif `oauth` (`loader/src/oauth.rs` + `loader/src/window.rs`, message `FsPlusOAuth` ;
+`mac/src/oauth.rs` + `mac/src/bridge.rs`) répond sur `fsplus:oauth:<json>` aux opérations `status`,
+`connect` (`app`) et `disconnect` (`app`) ; `connect` ouvre le navigateur par `ShellExecuteW`
+(Windows) ou `open` (macOS). `status` renvoie `{"apps": [{"id", "name", "connected"}]}`.
+
+Tests : `cargo test --manifest-path work-core/Cargo.toml` couvre `web` et `oauth`, dont le flux
+complet (découverte, DCR, callback, jeton, rafraîchissement, déconnexion) contre un faux serveur
+OAuth local ; le test `live_discovery` est ignoré par défaut et vérifie la découverte réelle des six
+apps (`cargo test --manifest-path work-core/Cargo.toml -- --ignored`).
+
 La page
 envoie `fsplus:mcpcfg:<json>` avec `{"id", "op"}` (`op` : `list`, `add` ou `remove`) ; la réponse
 est `fsplus:mcpcfg:<json>` (`{"id", "ok": true, "value": {"servers": [...]}}` ou

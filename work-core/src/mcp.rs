@@ -52,7 +52,7 @@ impl Answer {
     }
 }
 
-const HELP: &str = r#"fsmcp uses the local MCP servers installed on the user's PC (for example Blender or Roblox Studio). Run it with run_command.
+const HELP: &str = r#"fsmcp uses the MCP servers configured in FS Plus: local servers installed on the user's PC (for example Blender or Roblox Studio) and apps connected with OAuth (Canva, Notion, Linear, ClickUp, Airtable, Supabase). Run it with run_command.
 
 - fsmcp list : list the local MCP servers and their tools (name and short description)
 - fsmcp tools <server> : full description and input schema (JSON arguments) of each tool of one server
@@ -88,6 +88,8 @@ struct Server {
     env: Vec<(String, String)>,
     cwd: Option<String>,
     url: Option<String>,
+    /// App OAuth du catalogue (`oauth.rs`) : le serveur distant `https://` est appelé avec son jeton.
+    oauth: Option<String>,
     headers: Vec<(String, String)>,
     timeout: Option<u64>,
 }
@@ -101,6 +103,7 @@ impl Server {
             self.env,
             self.cwd,
             self.url,
+            self.oauth,
             self.headers,
             self.timeout
         ])
@@ -192,6 +195,7 @@ fn parse_server(name: &str, raw: &Value) -> Result<Option<Server>, String> {
         env: map("env"),
         cwd: text("cwd"),
         url,
+        oauth: text("oauth"),
         headers: map("headers"),
         timeout: obj
             .get("timeout")
@@ -371,7 +375,7 @@ fn server_key(root: &Value) -> Option<&'static str> {
 }
 
 /// Ferme la session ouverte d'un serveur modifié ou retiré : elle se rouvrira au prochain appel.
-fn drop_session(name: &str) {
+pub(crate) fn drop_session(name: &str) {
     if let Ok(mut slots) = SESSIONS.lock() {
         slots.retain(|(server, _)| server != name);
     }
@@ -490,7 +494,7 @@ pub fn add_server(
             }
         }
         "url" => {
-            HttpServer::from_url(url, &[])
+            HttpServer::from_url(url, &[], None, None)
                 .map_err(|_| "URL must be a local address (127.0.0.1, localhost or ::1)".to_owned())?;
             json!({ "url": url })
         }
@@ -689,7 +693,7 @@ pub fn github_login(data_dir: &Path) -> Result<String, String> {
     let server = find_server(&loaded.servers, GITHUB_SERVER)?;
     let params = json!({ "name": "get_me", "arguments": {} });
     let timeout = Duration::from_secs(GITHUB_AUTH_TIMEOUT);
-    let result = request(server, "tools/call", Some(params), timeout)
+    let result = request(data_dir, server, "tools/call", Some(params), timeout)
         .map_err(|e| format!("github sign in: {e}"))?;
     let answer = format_result(&result);
     if !answer.ok {
@@ -774,7 +778,12 @@ impl Session {
 /// faits l'un après l'autre, comme pour le contrôle du PC.
 static SESSIONS: Mutex<Vec<(String, Session)>> = Mutex::new(Vec::new());
 
-fn connect(slots: &mut Vec<(String, Session)>, server: &Server, timeout: Duration) -> Result<usize, String> {
+fn connect(
+    slots: &mut Vec<(String, Session)>,
+    server: &Server,
+    timeout: Duration,
+    data_dir: &Path,
+) -> Result<usize, String> {
     let fingerprint = server.fingerprint();
     if let Some(pos) = slots.iter().position(|(name, _)| *name == server.name) {
         if slots[pos].1.fingerprint == fingerprint {
@@ -786,7 +795,12 @@ fn connect(slots: &mut Vec<(String, Session)>, server: &Server, timeout: Duratio
         }
     }
     let transport = match &server.url {
-        Some(url) => Transport::Http(HttpServer::from_url(url, &server.headers)?),
+        Some(url) => Transport::Http(HttpServer::from_url(
+            url,
+            &server.headers,
+            server.oauth.as_deref(),
+            Some(data_dir),
+        )?),
         None => Transport::Stdio(StdioServer::spawn(server)?),
     };
     let mut session = Session {
@@ -820,13 +834,14 @@ fn connect(slots: &mut Vec<(String, Session)>, server: &Server, timeout: Duratio
 /// Envoie une demande MCP au serveur. En cas d'erreur, la session est jetée : la prochaine
 /// commande relance le serveur.
 fn request(
+    data_dir: &Path,
     server: &Server,
     method: &str,
     params: Option<Value>,
     timeout: Duration,
 ) -> Result<Value, String> {
     let mut slots = SESSIONS.lock().unwrap_or_else(|e| e.into_inner());
-    let pos = connect(&mut slots, server, timeout)?;
+    let pos = connect(&mut slots, server, timeout, data_dir)?;
     let result = slots[pos].1.request(method, params, timeout);
     if result.is_err() {
         let removed = slots.remove(pos);
@@ -838,7 +853,7 @@ fn request(
     result
 }
 
-fn tools_request(server: &Server, timeout: Duration) -> Result<Vec<Tool>, String> {
+fn tools_request(data_dir: &Path, server: &Server, timeout: Duration) -> Result<Vec<Tool>, String> {
     let mut tools = Vec::new();
     let mut cursor: Option<String> = None;
     for _ in 0..50 {
@@ -846,7 +861,7 @@ fn tools_request(server: &Server, timeout: Duration) -> Result<Vec<Tool>, String
             Some(cursor) => json!({ "cursor": cursor }),
             None => json!({}),
         };
-        let result = request(server, "tools/list", Some(params), timeout)?;
+        let result = request(data_dir, server, "tools/list", Some(params), timeout)?;
         if let Some(list) = result.get("tools").and_then(Value::as_array) {
             for tool in list {
                 let name = tool
@@ -1213,58 +1228,115 @@ struct HttpServer {
     host: String,
     port: u16,
     path: String,
+    /// Adresse complète d'origine (utilisée pour les serveurs distants OAuth).
+    url: String,
+    /// App OAuth du catalogue : le serveur distant `https://` est appelé avec son jeton.
+    oauth: Option<String>,
+    data_dir: Option<PathBuf>,
     headers: Vec<(String, String)>,
     session: Option<String>,
     protocol: Option<String>,
 }
 
-impl HttpServer {
-    fn from_url(url: &str, headers: &[(String, String)]) -> Result<Self, String> {
-        let rest = match url.strip_prefix("http://") {
-            Some(rest) => rest,
-            None if url.starts_with("https://") => {
-                return Err(
-                    "HTTPS is not supported here: only servers on this PC (http://127.0.0.1 or localhost) are called directly."
-                        .into(),
-                )
-            }
-            None => return Err("The server URL must start with http://".into()),
-        };
-        let (authority, path) = match rest.find('/') {
-            Some(cut) => (&rest[..cut], rest[cut..].to_owned()),
-            None => (rest, "/".to_owned()),
-        };
-        if authority.contains('@') {
-            return Err("The server URL must not contain a login".into());
-        }
-        let (host, port) = if let Some(inner) = authority.strip_prefix('[') {
-            let Some((host, after)) = inner.split_once(']') else {
-                return Err("Invalid server URL".into());
-            };
-            let port = after
-                .strip_prefix(':')
-                .map(|p| p.parse::<u16>().map_err(|_| "Invalid port".to_owned()))
-                .transpose()?
-                .unwrap_or(80);
-            (host.to_owned(), port)
-        } else if let Some((host, port)) = authority.rsplit_once(':') {
-            (
-                host.to_owned(),
-                port.parse::<u16>().map_err(|_| "Invalid port".to_owned())?,
+/// Erreur de lecture du corps d'une réponse distante : délai dépassé ou autre erreur.
+fn remote_read_error(error: std::io::Error, timeout_message: &str) -> String {
+    let text = error.to_string();
+    let lower = text.to_lowercase();
+    if lower.contains("timeout") || lower.contains("timed out") || lower.contains("délai") {
+        timeout_message.to_owned()
+    } else {
+        format!("The MCP server did not answer correctly: {text}")
+    }
+}
+
+/// Adresse HTTP locale (`127.0.0.1`, `localhost` ou `::1`) : hôte, port et chemin.
+fn parse_local_url(url: &str) -> Result<(String, u16, String), String> {
+    let rest = match url.strip_prefix("http://") {
+        Some(rest) => rest,
+        None if url.starts_with("https://") => {
+            return Err(
+                "HTTPS is not supported here: only servers on this PC (http://127.0.0.1 or localhost) are called directly."
+                    .into(),
             )
-        } else {
-            (authority.to_owned(), 80)
-        };
-        let host = host.to_ascii_lowercase();
-        if !["127.0.0.1", "localhost", "::1"].contains(&host.as_str()) {
-            return Err(format!(
-                "The server \"{host}\" is not on this PC: only local servers (127.0.0.1, localhost) are called directly"
-            ));
         }
+        None => return Err("The server URL must start with http://".into()),
+    };
+    let (authority, path) = match rest.find('/') {
+        Some(cut) => (&rest[..cut], rest[cut..].to_owned()),
+        None => (rest, "/".to_owned()),
+    };
+    if authority.contains('@') {
+        return Err("The server URL must not contain a login".into());
+    }
+    let (host, port) = if let Some(inner) = authority.strip_prefix('[') {
+        let Some((host, after)) = inner.split_once(']') else {
+            return Err("Invalid server URL".into());
+        };
+        let port = after
+            .strip_prefix(':')
+            .map(|p| p.parse::<u16>().map_err(|_| "Invalid port".to_owned()))
+            .transpose()?
+            .unwrap_or(80);
+        (host.to_owned(), port)
+    } else if let Some((host, port)) = authority.rsplit_once(':') {
+        (
+            host.to_owned(),
+            port.parse::<u16>().map_err(|_| "Invalid port".to_owned())?,
+        )
+    } else {
+        (authority.to_owned(), 80)
+    };
+    let host = host.to_ascii_lowercase();
+    if !["127.0.0.1", "localhost", "::1"].contains(&host.as_str()) {
+        return Err(format!(
+            "The server \"{host}\" is not on this PC: only local servers (127.0.0.1, localhost) are called directly"
+        ));
+    }
+    Ok((host, port, path))
+}
+
+impl HttpServer {
+    fn from_url(
+        url: &str,
+        headers: &[(String, String)],
+        oauth: Option<&str>,
+        data_dir: Option<&Path>,
+    ) -> Result<Self, String> {
+        if let Some(app) = oauth {
+            if crate::oauth::app(app).is_none() {
+                return Err(format!("oauth unknown app: \"{app}\""));
+            }
+            let (host, port, path) = if url.starts_with("https://") {
+                let rest = &url["https://".len()..];
+                let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+                if authority.is_empty() || authority.contains('@') {
+                    return Err("Invalid server URL".into());
+                }
+                (String::new(), 443u16, String::new())
+            } else {
+                // Adresse locale de test uniquement (http://127.0.0.1…) : le reste doit être https.
+                parse_local_url(url)?
+            };
+            return Ok(Self {
+                host,
+                port,
+                path,
+                url: url.to_owned(),
+                oauth: Some(app.to_owned()),
+                data_dir: data_dir.map(Path::to_path_buf),
+                headers: headers.to_vec(),
+                session: None,
+                protocol: None,
+            });
+        }
+        let (host, port, path) = parse_local_url(url)?;
         Ok(Self {
             host,
             port,
             path,
+            url: url.to_owned(),
+            oauth: None,
+            data_dir: None,
             headers: headers.to_vec(),
             session: None,
             protocol: None,
@@ -1320,6 +1392,9 @@ impl HttpServer {
         wait_for: Option<u64>,
         timeout: Duration,
     ) -> Result<Option<Value>, String> {
+        if let Some(app) = self.oauth.clone() {
+            return self.post_remote(&app, body, wait_for, timeout);
+        }
         let deadline = Instant::now() + timeout;
         let timeout_message = Self::timeout_message(timeout);
         let payload = serde_json::to_vec(body).map_err(|e| e.to_string())?;
@@ -1477,6 +1552,158 @@ impl HttpServer {
                 None => break decoder.take(),
             }
         };
+        let body_text = String::from_utf8_lossy(&raw).to_string();
+        if status >= 400 {
+            if let Ok(value) = serde_json::from_str::<Value>(&body_text) {
+                if value.get("error").is_some() {
+                    return Ok(Some(value));
+                }
+            }
+            return Err(format!(
+                "The MCP server answered HTTP {status}: {}",
+                clip_chars(body_text.trim(), 300)
+            ));
+        }
+        if body_text.trim().is_empty() {
+            return Ok(None);
+        }
+        match serde_json::from_str::<Value>(&body_text) {
+            Ok(value) => Ok(Some(value)),
+            Err(_) => Err(format!(
+                "The MCP server did not answer like an MCP server (HTTP {status}): {}",
+                clip_chars(body_text.trim(), 300)
+            )),
+        }
+    }
+
+    /// Serveur distant connecté par OAuth : jeton de l'app (rafraîchi si expiré) dans
+    /// `Authorization: Bearer`, requête HTTPS par `web::request`, réponse JSON ou flux SSE.
+    fn post_remote(
+        &mut self,
+        app: &str,
+        body: &Value,
+        wait_for: Option<u64>,
+        timeout: Duration,
+    ) -> Result<Option<Value>, String> {
+        let Some(data_dir) = self.data_dir.clone() else {
+            return Err(format!("oauth unknown app: no data folder for \"{app}\""));
+        };
+        let token = crate::oauth::access_token(&data_dir, app)?;
+        let payload = serde_json::to_vec(body).map_err(|e| e.to_string())?;
+        let mut headers: Vec<(String, String)> = Vec::new();
+        for (key, value) in &self.headers {
+            let lower = key.to_ascii_lowercase();
+            if [
+                "host",
+                "content-length",
+                "connection",
+                "content-type",
+                "accept",
+                "transfer-encoding",
+                "authorization",
+                "mcp-session-id",
+                "mcp-protocol-version",
+            ]
+            .contains(&lower.as_str())
+            {
+                continue;
+            }
+            headers.push((key.clone(), value.clone()));
+        }
+        headers.push(("Content-Type".into(), "application/json".into()));
+        headers.push((
+            "Accept".into(),
+            "application/json, text/event-stream".into(),
+        ));
+        headers.push(("Authorization".into(), format!("Bearer {token}")));
+        if let Some(session) = &self.session {
+            headers.push(("Mcp-Session-Id".into(), session.clone()));
+        }
+        if let Some(protocol) = &self.protocol {
+            headers.push(("MCP-Protocol-Version".into(), protocol.clone()));
+        }
+        let reply = crate::web::request("POST", &self.url, &headers, Some(&payload), timeout)?;
+        self.remote_reply(app, reply, wait_for, timeout)
+    }
+
+    /// Traite la réponse d'un serveur distant (statut, en-têtes, corps JSON ou flux SSE).
+    fn remote_reply(
+        &mut self,
+        app: &str,
+        reply: crate::web::Reply,
+        wait_for: Option<u64>,
+        timeout: Duration,
+    ) -> Result<Option<Value>, String> {
+        let timeout_message = Self::timeout_message(timeout);
+        let status = reply.status;
+        let headers = reply.headers;
+        if let Some(session) = crate::web::header(&headers, "mcp-session-id") {
+            self.session = Some(session.to_owned());
+        }
+        let mut body = reply.body;
+        if status == 401 {
+            let mut raw = Vec::new();
+            let _ = (&mut body).take(4096).read_to_end(&mut raw);
+            let detail = clip_chars(String::from_utf8_lossy(&raw).trim(), 200);
+            return Err(format!(
+                "oauth refresh: the access token of {app} was refused (HTTP 401){}",
+                if detail.is_empty() {
+                    String::new()
+                } else {
+                    format!(": {detail}")
+                }
+            ));
+        }
+        let content_type = crate::web::header(&headers, "content-type")
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        if content_type.contains("text/event-stream") {
+            let Some(want) = wait_for else {
+                return Ok(None);
+            };
+            let deadline = Instant::now() + timeout;
+            let mut text = String::new();
+            let mut chunk = vec![0u8; 8 << 10];
+            loop {
+                let left = deadline.saturating_duration_since(Instant::now());
+                if left.is_zero() {
+                    return Err(timeout_message);
+                }
+                let read = body
+                    .read(&mut chunk)
+                    .map_err(|e| remote_read_error(e, &timeout_message))?;
+                if read == 0 {
+                    if let Some(found) = scan_events(&mut text, want) {
+                        return Ok(Some(found));
+                    }
+                    break;
+                }
+                text.push_str(&String::from_utf8_lossy(&chunk[..read]).replace("\r\n", "\n"));
+                if let Some(found) = scan_events(&mut text, want) {
+                    return Ok(Some(found));
+                }
+            }
+            let detail = clip_chars(text.trim(), 300);
+            if status >= 400 {
+                return Err(format!("The MCP server answered HTTP {status}: {detail}"));
+            }
+            return Err(format!(
+                "The MCP server closed the stream without answering the request.{}",
+                if detail.is_empty() {
+                    String::new()
+                } else {
+                    format!(" Received: {detail}")
+                }
+            ));
+        }
+        if wait_for.is_none() {
+            return Ok(None);
+        }
+        let mut raw = Vec::new();
+        (&mut body)
+            .take(32 << 20)
+            .read_to_end(&mut raw)
+            .map_err(|e| remote_read_error(e, &timeout_message))?;
         let body_text = String::from_utf8_lossy(&raw).to_string();
         if status >= 400 {
             if let Ok(value) = serde_json::from_str::<Value>(&body_text) {
@@ -1753,7 +1980,7 @@ fn find_server<'a>(servers: &'a [Server], name: &str) -> Result<&'a Server, Stri
     }
     if servers.is_empty() {
         return Err(format!(
-            "Unknown MCP server \"{name}\": no local MCP server is configured (see mcp.json in the FS Plus folder)."
+            "Unknown MCP server \"{name}\": no local MCP server or connected app is configured (see mcp.json in the FS Plus folder)."
         ));
     }
     let available: Vec<&str> = servers.iter().map(|server| server.name.as_str()).collect();
@@ -1771,17 +1998,17 @@ fn list(data_dir: &Path) -> Answer {
     }
     if loaded.servers.is_empty() {
         out.push_str(
-            "No local MCP server found. Servers are read from FS Plus's own mcp.json file in the FS Plus folder (format: {\"mcpServers\": {\"name\": {\"command\": \"...\", \"args\": [...]}}}).",
+            "No local MCP server found. Servers are read from FS Plus's own mcp.json file in the FS Plus folder (format: {\"mcpServers\": {\"name\": {\"command\": \"...\", \"args\": [...]}}}). Apps connected with OAuth (Canva, Notion, Linear, ClickUp, Airtable, Supabase) are added there from Settings > MCP.",
         );
         return Answer::done(out);
     }
     if !out.is_empty() {
         out.push('\n');
     }
-    out.push_str("Local MCP servers on this PC. Call a tool with: fsmcp call <server> <tool> '<json>'\n");
+    out.push_str("MCP servers configured in FS Plus (local servers of this PC and connected apps). Call a tool with: fsmcp call <server> <tool> '<json>'\n");
     for server in &loaded.servers {
         let timeout = timeout_for(server, LIST_TIMEOUT);
-        match tools_request(server, timeout) {
+        match tools_request(data_dir, server, timeout) {
             Ok(tools) => {
                 out.push_str(&format!(
                     "\n{} — {} tool{}:\n",
@@ -1824,7 +2051,7 @@ fn tools(data_dir: &Path, tail: &str) -> Answer {
         Ok(server) => server,
         Err(error) => return Answer::failed(&error),
     };
-    match tools_request(server, timeout_for(server, LIST_TIMEOUT)) {
+    match tools_request(data_dir, server, timeout_for(server, LIST_TIMEOUT)) {
         Ok(tools) if tools.is_empty() => Answer::done(format!("{} has no tools.", server.name)),
         Ok(tools) => {
             let mut out = format!(
@@ -2036,7 +2263,7 @@ fn call(data_dir: &Path, tail: &str) -> Answer {
             if trimmed.starts_with('{') || trimmed.starts_with('[') {
                 return Answer::failed(&error);
             }
-            match tools_request(server, timeout_for(server, LIST_TIMEOUT)) {
+            match tools_request(data_dir, server, timeout_for(server, LIST_TIMEOUT)) {
                 Ok(tools) => match tools
                     .iter()
                     .find(|tool| tool.name == tool_name)
@@ -2050,7 +2277,7 @@ fn call(data_dir: &Path, tail: &str) -> Answer {
         }
     };
     let params = json!({ "name": tool_name, "arguments": args });
-    match request(server, "tools/call", Some(params), timeout) {
+    match request(data_dir, server, "tools/call", Some(params), timeout) {
         Ok(result) => format_result(&result),
         Err(error) => Answer::failed(&format!(
             "Tool \"{tool_name}\" on server \"{}\" failed: {error}",
@@ -2315,12 +2542,47 @@ mod tests {
 
     #[test]
     fn checks_local_http_addresses() {
-        assert!(HttpServer::from_url("http://127.0.0.1:3001/mcp", &[]).is_ok());
-        assert!(HttpServer::from_url("http://localhost:8080", &[]).is_ok());
-        assert!(HttpServer::from_url("http://[::1]:9000/mcp", &[]).is_ok());
-        assert!(HttpServer::from_url("https://exemple.fr/mcp", &[]).is_err());
-        assert!(HttpServer::from_url("http://192.168.1.5:3000/mcp", &[]).is_err());
-        assert!(HttpServer::from_url("http://user:pass@127.0.0.1/mcp", &[]).is_err());
+        assert!(HttpServer::from_url("http://127.0.0.1:3001/mcp", &[], None, None).is_ok());
+        assert!(HttpServer::from_url("http://localhost:8080", &[], None, None).is_ok());
+        assert!(HttpServer::from_url("http://[::1]:9000/mcp", &[], None, None).is_ok());
+        assert!(HttpServer::from_url("https://exemple.fr/mcp", &[], None, None).is_err());
+        assert!(HttpServer::from_url("http://192.168.1.5:3000/mcp", &[], None, None).is_err());
+        assert!(HttpServer::from_url("http://user:pass@127.0.0.1/mcp", &[], None, None).is_err());
+    }
+
+    #[test]
+    fn accepts_oauth_remote_servers() {
+        let dir = temp_dir("oauth-parse");
+        // Une app du catalogue accepte https://, avec son dossier de données.
+        let canva = HttpServer::from_url("https://mcp.canva.com/mcp", &[], Some("canva"), Some(&dir))
+            .unwrap();
+        assert_eq!(canva.oauth.as_deref(), Some("canva"));
+        assert_eq!(canva.url, "https://mcp.canva.com/mcp");
+        // App inconnue refusée.
+        let bad = HttpServer::from_url("https://exemple.fr/mcp", &[], Some("inconnue"), Some(&dir))
+            .err()
+            .unwrap();
+        assert!(bad.contains("oauth unknown app"), "{bad}");
+        // Adresse distante sans oauth toujours refusée ; https mal formée refusée.
+        assert!(HttpServer::from_url("https://exemple.fr/mcp", &[], None, None).is_err());
+        assert!(HttpServer::from_url("https://user@mcp.canva.com/mcp", &[], Some("canva"), None).is_err());
+        assert!(HttpServer::from_url("ftp://mcp.canva.com/mcp", &[], Some("canva"), None).is_err());
+        // Entrée mcp.json avec oauth lue par parse_server.
+        let server = parse_server(
+            "canva",
+            &json!({"url": "https://mcp.canva.com/mcp", "oauth": "canva"}),
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(server.oauth.as_deref(), Some("canva"));
+        assert_eq!(server.url.as_deref(), Some("https://mcp.canva.com/mcp"));
+        let plain = parse_server("local", &json!({"url": "http://127.0.0.1:3000/mcp"}))
+            .unwrap()
+            .unwrap();
+        assert!(plain.oauth.is_none());
+        // Le changement d'oauth change la signature (donc relance la session).
+        assert_ne!(server.fingerprint(), plain.fingerprint());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

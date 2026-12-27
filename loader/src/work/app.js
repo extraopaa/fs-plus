@@ -198,6 +198,7 @@
     else if (data.startsWith('fsplus:browse:')) body = data.slice('fsplus:browse:'.length);
     else if (data.startsWith('fsplus:mcpcfg:')) body = data.slice('fsplus:mcpcfg:'.length);
     else if (data.startsWith('fsplus:github:')) body = data.slice('fsplus:github:'.length);
+    else if (data.startsWith('fsplus:oauth:')) body = data.slice('fsplus:oauth:'.length);
     else return;
     let msg;
     try {
@@ -3630,6 +3631,7 @@
     if (value && Array.isArray(value.servers)) mcpCfg.servers = value.servers;
     mcpCfgRender();
     ghReload();
+    oaReload();
   }
 
   function mcpCfgLoad() {
@@ -3819,6 +3821,7 @@
       try {
         mcpCfgPlace();
         ghPlace();
+        oaPlace();
       } catch (e) {
         report(e);
       }
@@ -4302,6 +4305,364 @@
         ghPaint();
         ghReload();
         toast(ghError(e?.message || ''), 'error');
+      });
+  }
+
+  // --- Réglages MCP : apps connues en OAuth (Canva, Linear, ClickUp, Airtable, Supabase, Notion) -
+  // La section Apps du panneau MCP officiel est complétée par FS Plus : pour chaque app du
+  // catalogue, une ligne (ou la ligne Notion de l'application, reprise comme GitHub) affiche un
+  // badge FS PLUS et un bouton Connecter. Le pont natif `oauth` fait toute la connexion : il
+  // découvre le serveur MCP de l'app, inscrit FS Plus, ouvre le navigateur pour l'autorisation
+  // (OAuth avec PKCE), enregistre le jeton dans <données FS Plus>/oauth et ajoute le serveur à
+  // mcp.json. Les boutons et l'état passent par les mêmes styles que GitHub (.fsw-gh-*).
+
+  const OA_APPS = [
+    {
+      id: 'canva',
+      name: 'Canva',
+      fr: 'Crée et modifie des designs, présentations et documents Canva.',
+      en: 'Create and edit Canva designs, presentations and documents.',
+      icon: ["M12 0C5.373 0 0 5.373 0 12s5.373 12 12 12 12-5.373 12-12S18.627 0 12 0zM6.962 7.68c.754 0 1.337.549 1.405 1.2.069.583-.171 1.097-.822 1.406-.343.171-.48.172-.549.069-.034-.069 0-.137.069-.206.617-.514.617-.926.548-1.508-.034-.378-.308-.618-.583-.618-1.2 0-2.914 2.674-2.674 4.629.103.754.549 1.646 1.509 1.646.308 0 .65-.103.96-.24.5-.264.799-.47 1.097-.8-.073-.885.704-2.046 1.851-2.046.515 0 .926.205.96.583.068.514-.377.582-.514.582s-.378-.034-.378-.17c-.034-.138.309-.07.275-.378-.035-.206-.24-.274-.446-.274-.72 0-1.131.994-1.029 1.611.035.275.172.549.447.549.205 0 .514-.31.617-.755.068-.308.343-.514.583-.514.102 0 .17.034.205.171v.138c-.034.137-.137.548-.102.651 0 .069.034.171.17.171.092 0 .436-.18.777-.459.117-.59.253-1.298.253-1.357.034-.24.137-.48.617-.48.103 0 .171.034.205.171v.138l-.136.617c.445-.583 1.097-.994 1.508-.994.172 0 .309.102.309.274 0 .103 0 .274-.069.446-.137.377-.309.96-.412 1.474 0 .137.035.274.207.274.171 0 .685-.206 1.096-.754l.007-.004c-.002-.068-.007-.134-.007-.202 0-.411.035-.754.104-.994.068-.274.411-.514.617-.514.103 0 .205.069.205.171 0 .035 0 .103-.034.137-.137.446-.24.857-.24 1.269 0 .24.034.582.102.788 0 .034.035.069.07.069.068 0 .548-.445.89-1.028-.308-.206-.48-.549-.48-.96 0-.72.446-1.097.858-1.097.343 0 .617.24.617.72 0 .308-.103.65-.274.96h.102a.77.77 0 0 0 .584-.24.293.293 0 0 1 .134-.117c.335-.425.83-.74 1.41-.74.48 0 .924.205.959.582.068.515-.378.618-.515.618l-.002-.002c-.138 0-.377-.035-.377-.172 0-.137.309-.068.274-.376-.034-.206-.24-.275-.446-.275-.686 0-1.13.891-1.028 1.611.034.275.171.583.445.583.206 0 .515-.308.652-.754.068-.274.343-.514.583-.514.103 0 .17.034.205.171 0 .069 0 .206-.137.652-.17.308-.171.48-.137.617.034.274.171.48.309.583.034.034.068.102.068.102 0 .069-.034.138-.137.138-.034 0-.068 0-.103-.035-.514-.205-.72-.548-.789-.891-.205.24-.445.377-.72.377-.445 0-.89-.411-.96-.926a1.609 1.609 0 0 1 .075-.649c-.203.13-.422.203-.623.203h-.17c-.447.652-.927 1.098-1.27 1.303a.896.896 0 0 1-.377.104c-.068 0-.171-.035-.205-.104-.095-.152-.156-.392-.193-.667-.481.527-1.145.805-1.453.805-.343 0-.548-.206-.582-.55v-.376c.102-.754.377-1.2.377-1.337a.074.074 0 0 0-.069-.07c-.24 0-1.028.824-1.166 1.373l-.103.445c-.068.309-.377.515-.582.515-.103 0-.172-.035-.206-.172v-.137l.046-.233c-.435.31-.87.508-1.075.508-.308 0-.48-.172-.514-.412-.206.274-.445.412-.754.412-.352 0-.696-.24-.862-.593-.244.275-.523.553-.852.764-.48.309-1.028.549-1.68.549-.582 0-1.097-.309-1.371-.583-.412-.377-.651-.96-.686-1.509-.205-1.68.823-3.84 2.4-4.8.378-.205.755-.343 1.132-.343zm9.77 3.291c-.104 0-.172.172-.172.343 0 .274.137.583.309.755a1.74 1.74 0 0 0 .102-.583c0-.343-.137-.515-.24-.515z"],
+    },
+    {
+      id: 'linear',
+      name: 'Linear',
+      fr: 'Gère tes projets et tickets Linear.',
+      en: 'Manage your Linear projects and issues.',
+      icon: ["M2.886 4.18A11.982 11.982 0 0 1 11.99 0C18.624 0 24 5.376 24 12.009c0 3.64-1.62 6.903-4.18 9.105L2.887 4.18ZM1.817 5.626l16.556 16.556c-.524.33-1.075.62-1.65.866L.951 7.277c.247-.575.537-1.126.866-1.65ZM.322 9.163l14.515 14.515c-.71.172-1.443.282-2.195.322L0 11.358a12 12 0 0 1 .322-2.195Zm-.17 4.862 9.823 9.824a12.02 12.02 0 0 1-9.824-9.824Z"],
+    },
+    {
+      id: 'clickup',
+      name: 'ClickUp',
+      fr: 'Gère tes tâches et espaces ClickUp.',
+      en: 'Manage your ClickUp tasks and spaces.',
+      icon: ["M2 18.439l3.69-2.828c1.961 2.56 4.044 3.739 6.363 3.739 2.307 0 4.33-1.166 6.203-3.704L22 18.405C19.298 22.065 15.941 24 12.053 24 8.178 24 4.788 22.078 2 18.439zM12.04 6.15l-6.568 5.66-3.036-3.52L12.055 0l9.543 8.296-3.05 3.509z"],
+    },
+    {
+      id: 'airtable',
+      name: 'Airtable',
+      fr: 'Lis et modifie tes bases Airtable.',
+      en: 'Read and edit your Airtable bases.',
+      icon: ["M11.992 1.966c-.434 0-.87.086-1.28.257L1.779 5.917c-.503.208-.49.908.012 1.116l8.982 3.558a3.266 3.266 0 0 0 2.454 0l8.982-3.558c.503-.196.503-.908.012-1.116l-8.957-3.694a3.255 3.255 0 0 0-1.272-.257zM23.4 8.056a.589.589 0 0 0-.222.045l-10.012 3.877a.612.612 0 0 0-.38.564v8.896a.6.6 0 0 0 .821.552L23.62 18.1a.583.583 0 0 0 .38-.551V8.653a.6.6 0 0 0-.6-.596zM.676 8.095a.644.644 0 0 0-.48.19C.086 8.396 0 8.53 0 8.69v8.355c0 .442.515.737.908.54l6.27-3.006.307-.147 2.969-1.436c.466-.22.43-.908-.061-1.092L.883 8.138a.57.57 0 0 0-.207-.044z"],
+    },
+    {
+      id: 'supabase',
+      name: 'Supabase',
+      fr: 'Gère tes projets et bases Supabase.',
+      en: 'Manage your Supabase projects and databases.',
+      icon: ["M11.9 1.036c-.015-.986-1.26-1.41-1.874-.637L.764 12.05C-.33 13.427.65 15.455 2.409 15.455h9.579l.113 7.51c.014.985 1.259 1.408 1.873.636l9.262-11.653c1.093-1.375.113-3.403-1.645-3.403h-9.642z"],
+    },
+    {
+      id: 'notion',
+      name: 'Notion',
+      fr: 'Recherche et consulte le contenu de ton workspace.',
+      en: 'Search and read your workspace content.',
+      icon: ["M4.459 4.208c.746.606 1.026.56 2.428.466l13.215-.793c.28 0 .047-.28-.046-.326L17.86 1.968c-.42-.326-.981-.7-2.055-.607L3.01 2.295c-.466.046-.56.28-.374.466zm.793 3.08v13.904c0 .747.373 1.027 1.214.98l14.523-.84c.841-.046.935-.56.935-1.167V6.354c0-.606-.233-.933-.748-.887l-15.177.887c-.56.047-.747.327-.747.933zm14.337.745c.093.42 0 .84-.42.888l-.7.14v10.264c-.608.327-1.168.514-1.635.514-.748 0-.935-.234-1.495-.933l-4.577-7.186v6.952L12.21 19s0 .84-1.168.84l-3.222.186c-.093-.186 0-.653.327-.746l.84-.233V9.854L7.822 9.76c-.094-.42.14-1.026.793-1.073l3.456-.233 4.764 7.279v-6.44l-1.215-.139c-.093-.514.28-.887.747-.933zM1.936 1.035l13.31-.98c1.634-.14 2.055-.047 3.082.7l4.249 2.986c.7.513.934.653.934 1.213v16.378c0 1.026-.373 1.634-1.68 1.726l-15.458.934c-.98.047-1.448-.093-1.962-.747l-3.129-4.06c-.56-.747-.793-1.306-.793-1.96V2.667c0-.839.374-1.54 1.447-1.632z"],
+      existing: true, // ligne déjà présente dans la section Apps de l'application
+    },
+  ];
+
+  const oa = {
+    apps: null, // [{ id, name, connected }] — null tant que l'état n'est pas chargé
+    loading: false,
+    busy: {}, // id -> true pendant la connexion ou la déconnexion
+    rows: new Map(), // id -> { row, top, actions } lignes injectées par FS Plus
+  };
+
+  const OA_BADGE =
+    'bg-muted text-muted-foreground ring-border rounded-full px-2 py-0.5 text-[10px] leading-none font-medium uppercase ring-1';
+  const OA_STATE = 'inline-flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400';
+
+  function oaApp(id) {
+    return OA_APPS.find((app) => app.id === id) || null;
+  }
+
+  function oaConnected(id) {
+    return Boolean(oa.apps && oa.apps.some((item) => item.id === id && item.connected));
+  }
+
+  // Section Apps du panneau : le libellé <p> vaut « Apps », le conteneur des lignes suit.
+  function oaSection() {
+    for (const section of document.querySelectorAll('[role="dialog"] section')) {
+      if (section.hasAttribute('data-fsw-mcp-local')) continue;
+      const label = section.querySelector('p');
+      if (!label || (label.textContent || '').trim().toLowerCase() !== 'apps') continue;
+      const list = section.children[1];
+      if (list && list.children.length) return { section, list };
+    }
+    return null;
+  }
+
+  // Ligne déjà dessinée par l'application (Notion) : repérée par son titre, comme GitHub.
+  function oaRowExisting(app) {
+    for (const section of document.querySelectorAll('[role="dialog"] section')) {
+      if (section.hasAttribute('data-fsw-mcp-local')) continue;
+      const label = section.querySelector('p');
+      if (!label || (label.textContent || '').trim().toLowerCase() !== 'apps') continue;
+      for (const title of section.querySelectorAll('p')) {
+        if ((title.textContent || '').trim() !== app.name) continue;
+        let flex = title.parentElement;
+        while (flex && flex !== section && !flex.querySelector(':scope > button')) flex = flex.parentElement;
+        if (flex && flex !== section) return { title, flex };
+      }
+    }
+    return null;
+  }
+
+  function oaSvg(app) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    svg.setAttribute('width', '24');
+    svg.setAttribute('height', '24');
+    svg.setAttribute('fill', 'currentColor');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('class', 'size-4');
+    svg.setAttribute('aria-hidden', 'true');
+    for (const d of app.icon) {
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      path.setAttribute('d', d);
+      svg.append(path);
+    }
+    return svg;
+  }
+
+  function oaBuildRow(app) {
+    const row = U.el('div', 'px-3 py-3');
+    row.setAttribute('data-fsw-oa-row', app.id);
+    const flex = U.el('div', 'flex items-center gap-3');
+    const iconBox = U.el(
+      'span',
+      'bg-background text-muted-foreground ring-border flex size-8 shrink-0 items-center justify-center rounded-md shadow-sm ring-1'
+    );
+    iconBox.append(oaSvg(app));
+    const info = U.el('div', 'min-w-0 flex-1');
+    const top = U.el('div', 'flex flex-wrap items-center gap-2');
+    top.append(U.el('p', 'text-sm font-medium', app.name), U.el('span', OA_BADGE, 'FS PLUS'));
+    info.append(top, U.el('p', 'text-muted-foreground mt-1 text-xs leading-5', t(app.fr, app.en)));
+    const actions = U.el('div', 'fsw-gh-actions');
+    actions.setAttribute('data-fsw-oa-actions', '');
+    flex.append(iconBox, info, actions);
+    row.append(flex);
+    return { row, top, actions };
+  }
+
+  // État « Connecté » (coche verte) dans la ligne de titre.
+  function oaPaintState(line, app, attr) {
+    let state = line.querySelector('[' + attr + ']');
+    if (oaConnected(app.id)) {
+      if (!state) {
+        state = U.el('span', OA_STATE);
+        state.setAttribute(attr, '');
+        state.append(U.icon('check', 'size-3'), U.el('span', '', t('Connecté', 'Connected')));
+        line.append(state);
+      }
+    } else if (state) {
+      state.remove();
+    }
+  }
+
+  // Boutons Connecter / Connexion… / Déconnecter du bloc d'actions.
+  function oaFillActions(app, box) {
+    box.setAttribute('data-fsw-oa-actions', '');
+    const connected = oaConnected(app.id);
+    const busy = Boolean(oa.busy[app.id]);
+    const mode = oa.apps === null ? 'loading' : connected ? 'on' : 'off';
+    const key = mode + '|' + (busy ? '1' : '0');
+    if (box.dataset.key === key) return;
+    box.dataset.key = key;
+    box.textContent = '';
+    const make = (label, handler) => {
+      const button = U.el('button', 'fsw-gh-btn', label);
+      button.type = 'button';
+      button.addEventListener('click', handler);
+      return button;
+    };
+    if (connected) {
+      const off = make(t('Déconnecter', 'Disconnect'), () => oaDisconnect(app.id));
+      off.disabled = busy;
+      box.append(off);
+    } else {
+      const on = make(
+        busy ? t('Connexion…', 'Connecting…') : t('Connecter', 'Connect'),
+        () => oaConnect(app.id)
+      );
+      on.disabled = busy || mode === 'loading';
+      box.append(on);
+    }
+  }
+
+  function oaPaintRow(app, refs) {
+    oaPaintState(refs.top, app, 'data-fsw-oa-state');
+    oaFillActions(app, refs.actions);
+  }
+
+  // Ligne Notion de l'application : badge et bouton officiels masqués, remplacés par FS Plus.
+  function oaPaintExisting(app) {
+    const found = oaRowExisting(app);
+    if (!found) return;
+    const { title, flex } = found;
+    const line = title.parentElement;
+    if (line) {
+      for (const span of line.querySelectorAll(':scope > span')) {
+        if (!span.hasAttribute('data-fsw-oa-badge') && !span.hasAttribute('data-fsw-oa-state')) {
+          span.setAttribute('data-fsw-gh-hide', '');
+        }
+      }
+      if (!line.querySelector('[data-fsw-oa-badge]')) {
+        const badge = U.el('span', OA_BADGE, 'FS PLUS');
+        badge.setAttribute('data-fsw-oa-badge', '');
+        line.append(badge);
+      }
+      oaPaintState(line, app, 'data-fsw-oa-state');
+    }
+    for (const button of flex.querySelectorAll(':scope > button')) button.setAttribute('data-fsw-gh-hide', '');
+    let box = flex.querySelector(':scope > [data-fsw-oa-actions]');
+    if (!box) {
+      box = U.el('div', 'fsw-gh-actions');
+      box.setAttribute('data-fsw-oa-actions', '');
+      flex.append(box);
+    }
+    oaFillActions(app, box);
+  }
+
+  function oaPaint() {
+    for (const app of OA_APPS) {
+      if (app.existing) {
+        oaPaintExisting(app);
+        continue;
+      }
+      const refs = oa.rows.get(app.id);
+      if (refs && !refs.row.isConnected) refs.row.remove();
+      if (refs) oaPaintRow(app, refs);
+    }
+  }
+
+  function oaSetStatus(value) {
+    if (value && Array.isArray(value.apps)) {
+      oa.apps = value.apps
+        .filter((item) => item && typeof item.id === 'string')
+        .map((item) => ({ id: item.id, name: String(item.name || ''), connected: Boolean(item.connected) }));
+    } else if (!oa.apps) {
+      oa.apps = OA_APPS.map((app) => ({ id: app.id, name: app.name, connected: false }));
+    }
+    oaPaint();
+  }
+
+  function oaReload() {
+    if (oa.loading || !hasBridge()) return;
+    oa.loading = true;
+    native('status', {}, 'oauth')
+      .then((value) => oaSetStatus(value))
+      .catch(() => oaSetStatus(null))
+      .finally(() => {
+        oa.loading = false;
+      });
+  }
+
+  // Lignes propres à FS Plus ajoutées à la fin de la liste Apps (Canva, Linear, ClickUp,
+  // Airtable, Supabase). Notion est repris sur la ligne existante.
+  function oaPlace() {
+    const section = oaSection();
+    if (!section) {
+      for (const refs of oa.rows.values()) {
+        if (refs.row.isConnected) refs.row.remove();
+      }
+      oa.rows.clear();
+      return;
+    }
+    for (const app of OA_APPS) {
+      if (app.existing) continue;
+      let refs = oa.rows.get(app.id);
+      if (!refs || !refs.row.isConnected) {
+        refs = oaBuildRow(app);
+        oa.rows.set(app.id, refs);
+      }
+      if (refs.row.parentElement !== section.list) section.list.append(refs.row);
+      oaPaintRow(app, refs);
+    }
+    for (const app of OA_APPS) {
+      if (app.existing) oaPaintExisting(app);
+    }
+    if (oa.apps === null && !oa.loading) oaReload();
+  }
+
+  function oaError(name, text) {
+    const raw = String(text || '').trim();
+    const low = raw.toLowerCase();
+    if (low.includes('oauth timeout')) {
+      return t(
+        name + " n'a pas reçu d'autorisation à temps. Réessaie et autorise " + name + ' dans le navigateur.',
+        name + ' did not get authorization in time. Try again and authorize ' + name + ' in the browser.'
+      );
+    }
+    if (low.includes('oauth denied')) return t('Autorisation refusée.', 'Authorization denied.');
+    if (low.includes('oauth browser')) {
+      return t("Impossible d'ouvrir le navigateur. Ouvre-le puis réessaie.", 'Could not open the browser. Open it and try again.');
+    }
+    if (low.includes('oauth discover') || low.includes('oauth register')) {
+      return t(
+        name + " n'accepte pas la connexion automatique pour le moment.",
+        name + ' does not accept automatic sign-in right now.'
+      );
+    }
+    if (low.includes('oauth network')) {
+      return t(
+        'Impossible de joindre ' + name + '. Vérifie ta connexion Internet.',
+        'Cannot reach ' + name + '. Check your Internet connection.'
+      );
+    }
+    if (low.includes('oauth refresh')) {
+      return t(
+        'La connexion à ' + name + ' a expiré. Reconnecte-le.',
+        'The ' + name + ' connection expired. Reconnect it.'
+      );
+    }
+    if (low.includes('fs plus folder')) return t('Dossier FS Plus introuvable.', 'FS Plus folder not found.');
+    if (low.includes('internal error')) return t('Erreur interne de FS Plus.', 'Internal FS Plus error.');
+    if (low.includes('mcp.json')) {
+      return t('Le fichier mcp.json est illisible. Corrige-le puis réessaie.', 'The mcp.json file is not valid. Fix it and try again.');
+    }
+    return raw || t('Erreur FS Plus.', 'FS Plus error.');
+  }
+
+  function oaDisconnect(id) {
+    const app = oaApp(id);
+    if (!app || oa.busy[id] || !hasBridge()) return;
+    oa.busy[id] = true;
+    oaPaint();
+    native('disconnect', { app: id }, 'oauth')
+      .then((value) => {
+        delete oa.busy[id];
+        oaSetStatus(value);
+        mcpCfgLoad();
+        toast(t(app.name + ' déconnecté.', app.name + ' disconnected.'), 'ok');
+      })
+      .catch((e) => {
+        delete oa.busy[id];
+        oaPaint();
+        toast(oaError(app.name, e?.message || ''), 'error');
+      });
+  }
+
+  // Connexion OAuth : le natif découvre le serveur MCP de l'app, inscrit FS Plus, ouvre le
+  // navigateur pour autoriser l'app (PKCE) puis enregistre le jeton et le serveur dans mcp.json.
+  function oaConnect(id) {
+    const app = oaApp(id);
+    if (!app || oa.busy[id] || !hasBridge()) return;
+    oa.busy[id] = true;
+    oaPaint();
+    native('connect', { app: id }, 'oauth', null, 300000)
+      .then((value) => {
+        delete oa.busy[id];
+        oaSetStatus(value);
+        mcpCfgLoad();
+        toast(t(app.name + ' connecté.', app.name + ' connected.'), 'ok');
+      })
+      .catch((e) => {
+        delete oa.busy[id];
+        oaPaint();
+        oaReload();
+        toast(oaError(app.name, e?.message || ''), 'error');
       });
   }
 

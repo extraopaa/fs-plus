@@ -13,6 +13,7 @@ mod live;
 mod log;
 mod mcp;
 mod native;
+mod oauth;
 mod objc;
 mod update;
 mod work;

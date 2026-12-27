@@ -14,6 +14,7 @@ mod hook;
 mod live;
 mod log;
 mod mcp;
+mod oauth;
 mod proxy;
 mod update;
 mod window;

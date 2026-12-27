@@ -9,5 +9,13 @@ license = "MIT"
 serde_json = "1"
 sha2 = { version = "0.10", default-features = false }
 
+# Client HTTPS des connexions OAuth (WinHTTP). macOS utilise curl (système).
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62.2", features = [
+  "Win32_Foundation",
+  "Win32_Networking_WinHttp",
+  "Win32_Security_Cryptography",
+] }
+
 # Projet autonome, partagé par les composants Windows et macOS.
 [workspace]
