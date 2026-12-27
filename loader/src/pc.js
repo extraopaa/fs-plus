@@ -13,8 +13,11 @@
   const waiting = new Map();
   const captures = new Map();
   const told = new Set();
+  // Attentes des commandes exécutées en arrière-plan (canal work, op « shell »).
+  const jobs = new Map();
   let ready = false;
   let serial = 0;
+  let shellSerial = 0;
 
   bridge.addEventListener('message', ({ data }) => {
     if (typeof data !== 'string') return;
@@ -25,6 +28,22 @@
       const answer = JSON.parse(data.slice(10));
       waiting.get(answer.id)?.(answer);
       waiting.delete(answer.id);
+    } else if (data.startsWith('fsplus:work:')) {
+      let message;
+      try {
+        message = JSON.parse(data.slice('fsplus:work:'.length));
+      } catch {
+        return;
+      }
+      const done = message?.id !== undefined ? jobs.get(message.id) : null;
+      if (!done) return;
+      jobs.delete(message.id);
+      if (message.ok) {
+        const value = message.value || {};
+        done({ output: String(value.output ?? ''), isError: Boolean(value.isError) });
+      } else {
+        done({ output: String(message.error || 'FS Plus error.'), isError: true });
+      }
     }
   });
 
@@ -66,6 +85,39 @@
     return { output, isError: !ok };
   };
 
+  // Commandes de l'IA hors `fsplus` : lancées en arrière-plan par le composant natif (op « shell »
+  // du canal work), sans fenêtre de terminal. La plage d'identifiants est à part de celle de
+  // app.js pour ne jamais se mélanger à ses demandes.
+  const shell = (args) =>
+    new Promise((resolve) => {
+      const timeout = Math.max(1, Math.min(600, Math.floor(Number(args?.timeout_seconds) || 0) || 120));
+      const id = 900000000 + ++shellSerial;
+      const timer = setTimeout(() => {
+        jobs.delete(id);
+        resolve({ output: 'FS Plus: no answer from the command runner.', isError: true });
+      }, timeout * 1000 + 20000);
+      jobs.set(id, (result) => {
+        clearTimeout(timer);
+        resolve(result);
+      });
+      try {
+        bridge.postMessage(
+          'fsplus:work:' +
+            JSON.stringify({
+              id,
+              op: 'shell',
+              command: String(args?.command || '').trim(),
+              cwd: String(args?.cwd || '').trim(),
+              timeout,
+            })
+        );
+      } catch (e) {
+        clearTimeout(timer);
+        jobs.delete(id);
+        resolve({ output: String(e?.message ?? e), isError: true });
+      }
+    });
+
   // Message vers une conversation : consigne au premier, captures avec les résultats d'outils.
   const prepare = (url, options) => {
     const path = url.slice(API.length).split('?')[0];
@@ -99,13 +151,15 @@
         if (url.endsWith('/desktop_tools_run') && url.includes('ipc')) {
           const call = JSON.parse(options.body);
           const command = call.arguments?.command?.trim() ?? '';
-   if (call.name === 'run_command' && /^fsplus(\s|$)/i.test(command)) {
-     return run(command).then((result) =>
-       new Response(JSON.stringify(result), {
-         headers: { 'content-type': 'application/json', 'Tauri-Response': 'ok' },
-}),
-     );
-   }
+          if (call.name === 'run_command' && command) {
+            const answered = (result) =>
+              new Response(
+                JSON.stringify({ output: String(result?.output ?? ''), isError: Boolean(result?.isError) }),
+                { headers: { 'content-type': 'application/json', 'Tauri-Response': 'ok' } }
+              );
+            if (/^fsplus(\s|$)/i.test(command)) return run(command).then(answered);
+            return shell(call.arguments || {}).then(answered);
+          }
  } else if (url.startsWith(`${API}/chats/`)) {
    return real.call(window, input, prepare(url, options));
         }

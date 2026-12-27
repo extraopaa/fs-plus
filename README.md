@@ -3,8 +3,8 @@
 </p>
 
 <p align="center">
-  <b><a href="../../releases/download/v0.3.0-alpha.41/FS-Plus-Setup.exe">⬇️ Télécharger l'alpha pour Windows</a></b>
-  &nbsp;·&nbsp; <b><a href="../../releases/download/v0.3.0-alpha.41/FS-Plus-macOS.dmg">🍎 Télécharger l'alpha pour macOS</a></b>
+  <b><a href="../../releases/download/v0.3.0-alpha.42/FS-Plus-Setup.exe">⬇️ Télécharger l'alpha pour Windows</a></b>
+  &nbsp;·&nbsp; <b><a href="../../releases/download/v0.3.0-alpha.42/FS-Plus-macOS.dmg">🍎 Télécharger l'alpha pour macOS</a></b>
   &nbsp;·&nbsp; <a href="../../releases">Nouveautés</a>
   &nbsp;·&nbsp; <a href="../../issues/new/choose">Signaler un problème</a>
 </p>
@@ -39,7 +39,7 @@ retire quand tu veux.
 ## Installer
 
 1. Installe d'abord **FranceStudent IA**. Si tu as encore **FranceStudent GPT**, son ancien nom, mets-la à jour.
-2. Télécharge [**FS-Plus-Setup.exe**](../../releases/download/v0.3.0-alpha.41/FS-Plus-Setup.exe) et lance-le.
+2. Télécharge [**FS-Plus-Setup.exe**](../../releases/download/v0.3.0-alpha.42/FS-Plus-Setup.exe) et lance-le.
 3. Ferme l'application, puis rouvre-la.
 
 Les réglages sont dans **Paramètres > Apparence**.
@@ -49,7 +49,7 @@ Les réglages sont dans **Paramètres > Apparence**.
 ### Sur macOS (alpha)
 
 1. Installe d'abord **FranceStudent IA**, puis ferme-la.
-2. Télécharge [**FS-Plus-macOS.dmg**](../../releases/download/v0.3.0-alpha.41/FS-Plus-macOS.dmg), ouvre-le et glisse **FS Plus** dans Applications.
+2. Télécharge [**FS-Plus-macOS.dmg**](../../releases/download/v0.3.0-alpha.42/FS-Plus-macOS.dmg), ouvre-le et glisse **FS Plus** dans Applications.
 3. Au premier lancement, fais un clic droit sur **FS Plus** puis **Ouvrir** (l'application n'est pas notariée). Si macOS refuse : **Réglages Système > Confidentialité et sécurité > Ouvrir quand même**.
 4. Ouvre ensuite **FS Plus** : il lance une copie de FranceStudent IA avec l'addon, sans modifier l'application installée.
 
@@ -83,6 +83,7 @@ Dans **Paramètres > Contrôle du PC**, l'option « Demander avant chaque clic e
   tes fichiers France Student, avec un effacement prévu après un jour.
 - Chaque commande compte comme un message dans ta limite du jour, et une réponse en contient 25 au plus.
 - FS Plus refuse d'écrire ou de cliquer dans les terminaux, la fenêtre Exécuter et l'éditeur du registre.
+- **Les commandes de l'IA tournent en arrière-plan** : quand FS Plus est actif, les commandes lancées par `run_command` s'exécutent sans fenêtre de terminal, donc sans bascule de fenêtre (plus d'alt+tab). Les commandes `fsplus …` du contrôle du PC et `fsmcp …` des MCP locaux fonctionnent comme avant. Une commande qui attend une saisie clavier ou qui reste ouverte (par exemple un serveur) n'est pas adaptée : elle tourne jusqu'au délai (120 s par défaut, 600 s au plus) puis elle est arrêtée.
 
 ## Le mode Work (ultra expérimental)
 
@@ -110,7 +111,8 @@ sa propre conversation et les droits de son rôle, **Codeur** modifie les fichie
   activité en cours, un bouton **Arrêter** par sous-agent et leur rapport. Leur conversation temporaire
   est supprimée dès qu'ils ont fini.
 - **Terminal** : un lanceur de commandes dans le dossier du projet, avec **Stop**, le code de sortie et
-  la durée. L'IA n'écrit jamais dans ce terminal.
+  la durée. L'IA n'écrit jamais dans ce terminal. Les commandes que l'IA lance elle-même avec
+  `run_command` (dans le dossier du projet) tournent aussi en arrière-plan, sans fenêtre de terminal.
 - **Browse** (Windows seulement) : un navigateur intégré que l'IA peut lire, cliquer et remplir.
 - **Sessions** : des onglets pour passer d'une conversation Work à l'autre sans les fermer.
 - **Notifications** : en bas de la conversation, avec une icône (succès, erreur, information), une croix
@@ -121,8 +123,10 @@ sa propre conversation et les droits de son rôle, **Codeur** modifie les fichie
 **Stop** refuse les actions suivantes de l'IA jusqu'à ton prochain message. Tape `/` dans la zone de
 saisie pour voir les commandes, `@` pour citer un fichier, `Alt+W` pour passer de Chat à Work.
 
-Limites de l'alpha : sur Mac, l'onglet **Browse** n'existe pas encore ; le **Terminal** lance des
-commandes, ce n'est pas un terminal interactif (pas de programme qui attend une saisie) ; le mode
+Limites de l'alpha : sur Mac, l'onglet **Browse** n'existe pas encore ; le **Terminal** et les
+commandes de l'IA lancées avec `run_command` ne sont pas des terminaux interactifs (pas de programme
+qui attend une saisie ; une commande qui reste ouverte est arrêtée au bout du délai, 120 s par
+defaut et 600 s au plus) ; le mode
 Work ne s'applique qu'aux nouveaux messages et qu'aux conversations où les outils de l'ordinateur
 sont activés. Les sous-agents du mode Équipe : 6 au plus à la fois, 24 étapes au plus chacun, rapport
 limité à 5000 caractères ; **Stop** ou un nouveau message les arrête.

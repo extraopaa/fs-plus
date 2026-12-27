@@ -1922,6 +1922,22 @@
     return reply(reason, true);
   }
 
+  // Commandes de l'IA (run_command) hors fswork : exécutées en arrière-plan par le composant
+  // natif (op « shell » du canal work), sans fenêtre de terminal, dans le dossier du projet.
+  async function shellCommand(args) {
+    const command = String(args?.command ?? '').trim();
+    if (!command) return { output: 'Empty command.', isError: true };
+    const timeout = Math.max(1, Math.min(600, Math.floor(Number(args?.timeout_seconds) || 0) || 120));
+    const cwd = String(args?.cwd ?? '').trim();
+    const base = state.project?.path || '';
+    try {
+      const result = await native('shell', { command, cwd, base, timeout }, 'work', null, timeout * 1000 + 20000);
+      return { output: String(result?.output ?? ''), isError: Boolean(result?.isError) };
+    } catch (e) {
+      return { output: String(e?.message ?? e), isError: true };
+    }
+  }
+
   async function handleTool(input, options) {
     const { name, args } = L.readCall(options);
     const command = name === 'run_command' ? String(args.command ?? '').trim() : '';
@@ -1979,6 +1995,15 @@
     if (state.stopped) return refuse(step, L.STOP_MESSAGE);
     if (!L.allowed(state.mode, state.role, name)) {
       return refuse(step, L.refusal(state.mode, state.role, name));
+    }
+
+    // `fsplus` (contrôle du PC) et `fsmcp` (MCP locaux) gardent leur interception dédiée
+    // dans pc.js et mcp.js ; les autres commandes tournent en arrière-plan, sans terminal.
+    if (name === 'run_command' && !/^(fsplus|fsmcp)(\s|$)/i.test(command)) {
+      const result = await shellCommand(args);
+      if (state.stopped) return refuse(step, L.STOP_MESSAGE);
+      finish(step, result.isError ? 'failed' : 'done', result.output);
+      return reply(result.output, result.isError);
     }
 
     let snap = null;
@@ -2580,6 +2605,15 @@
       const reason = L.subRefusal(agent.role, name);
       finish(step, 'blocked', reason);
       return { output: reason, isError: true };
+    }
+    if (name === 'run_command' && !/^(fsplus|fsmcp)(\s|$)/i.test(String(args?.command ?? '').trim())) {
+      const result = await shellCommand(args);
+      if (agent.stopRequested || state.stopped) {
+        finish(step, 'blocked', L.STOP_MESSAGE);
+        return { output: L.STOP_MESSAGE, isError: true };
+      }
+      finish(step, result.isError ? 'failed' : 'done', result.output);
+      return { output: result.output, isError: result.isError };
     }
     let snap = null;
     if (L.EDITORS.has(name) && typeof args.path === 'string') {

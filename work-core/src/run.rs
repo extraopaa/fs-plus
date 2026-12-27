@@ -179,6 +179,130 @@ pub fn spawn(
     Ok(())
 }
 
+/// Taille maximale gardée pour chaque flux (stdout, stderr) d'une commande capturée.
+const CAPTURE_LIMIT: usize = 128 * 1024;
+
+/// Résultat d'une commande lancée en arrière-plan (sans fenêtre de terminal).
+pub struct Captured {
+    pub code: Option<i32>,
+    pub stdout: String,
+    pub stderr: String,
+    pub timed_out: bool,
+    pub duration_ms: u64,
+    pub truncated: bool,
+}
+
+/// Lit un flux jusqu'à la fin en gardant au plus `CAPTURE_LIMIT` octets ; le reste est vidé.
+fn collect(mut source: impl Read + Send + 'static) -> std::thread::JoinHandle<(Vec<u8>, bool)> {
+    std::thread::spawn(move || {
+        let mut kept: Vec<u8> = Vec::new();
+        let mut truncated = false;
+        let mut buffer = [0u8; 8192];
+        loop {
+            match source.read(&mut buffer) {
+                Ok(0) | Err(_) => break,
+                Ok(size) => {
+                    let room = CAPTURE_LIMIT.saturating_sub(kept.len());
+                    if room > 0 {
+                        let take = room.min(size);
+                        kept.extend_from_slice(&buffer[..take]);
+                        if take < size {
+                            truncated = true;
+                        }
+                    } else {
+                        truncated = true;
+                    }
+                }
+            }
+        }
+        (kept, truncated)
+    })
+}
+
+/// Tue un processus et ses enfants, sans fenêtre (utilisé à l'échéance d'une commande).
+fn kill_tree(pid: u32) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let _ = Command::new("taskkill")
+            .args(["/T", "/F", "/PID", &pid.to_string()])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .creation_flags(CREATE_NO_WINDOW)
+            .output();
+    }
+    #[cfg(unix)]
+    {
+        unsafe {
+            sys_kill(-(pid as i32), 9);
+        }
+    }
+    #[cfg(not(any(windows, unix)))]
+    {
+        let _ = pid;
+    }
+}
+
+/// Lance `command` dans `root`, attend la fin (ou `timeout_secs`), tue le processus et ses
+/// enfants au-delà, et renvoie stdout et stderr séparés (128 Kio au plus chacun).
+pub fn capture(root: &Path, command: &str, timeout_secs: u64) -> Result<Captured, String> {
+    let command = command.trim();
+    if command.is_empty() {
+        return Err("Commande vide.".into());
+    }
+    if command.chars().count() > 4000 {
+        return Err("Commande trop longue (4000 caractères au plus).".into());
+    }
+    if !root.is_dir() {
+        return Err("Dossier de travail introuvable.".into());
+    }
+    let mut cmd = shell(command);
+    cmd.current_dir(root)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let started = Instant::now();
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("Lancement impossible ({e})."))?;
+    let pid = child.id();
+    let out = child.stdout.take().map(collect);
+    let err = child.stderr.take().map(collect);
+    let deadline = started + std::time::Duration::from_secs(timeout_secs.max(1));
+    let mut timed_out = false;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break Some(status),
+            Ok(None) => {
+                if Instant::now() >= deadline {
+                    timed_out = true;
+                    kill_tree(pid);
+                    break child.wait().ok();
+                }
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            Err(_) => break child.wait().ok(),
+        }
+    };
+    // Toute la sortie est lue avant la fin.
+    let (out_bytes, out_cut) = out.map(|t| t.join().unwrap_or_default()).unwrap_or_default();
+    let (err_bytes, err_cut) = err.map(|t| t.join().unwrap_or_default()).unwrap_or_default();
+    Ok(Captured {
+        // Une commande tuée à l'échéance n'a pas de code de sortie utile.
+        code: if timed_out {
+            None
+        } else {
+            status.and_then(|s| s.code())
+        },
+        stdout: String::from_utf8_lossy(&out_bytes).into_owned(),
+        stderr: String::from_utf8_lossy(&err_bytes).into_owned(),
+        timed_out,
+        duration_ms: started.elapsed().as_millis() as u64,
+        truncated: out_cut || err_cut,
+    })
+}
+
 /// Tue la commande et ses enfants. Vrai si elle tournait encore.
 pub fn kill(id: u32) -> bool {
     let state = running()
@@ -317,6 +441,52 @@ mod tests {
         assert!(spawn(&base, "   ", 9, sink).is_err());
         assert!(spawn(&base, &"x".repeat(4001), 9, Box::new(|_| {})).is_err());
         assert!(spawn(&base.join("absent"), "echo x", 9, Box::new(|_| {})).is_err());
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn captures_stdout_stderr_and_code() {
+        let base = temp_dir("capture");
+        std::fs::create_dir_all(&base).unwrap();
+        let ok = capture(&base, "echo bonjour", 10).expect("capture");
+        assert_eq!(ok.code, Some(0));
+        assert!(ok.stdout.contains("bonjour"), "stdout : {:?}", ok.stdout);
+        assert!(ok.stderr.is_empty(), "stderr : {:?}", ok.stderr);
+        assert!(!ok.timed_out);
+        assert!(!ok.truncated);
+
+        #[cfg(windows)]
+        let both = "echo out & echo err 1>&2";
+        #[cfg(unix)]
+        let both = "echo out; echo err >&2";
+        let split = capture(&base, both, 10).expect("capture deux flux");
+        assert!(split.stdout.contains("out") && !split.stdout.contains("err"), "stdout : {:?}", split.stdout);
+        assert!(split.stderr.contains("err") && !split.stderr.contains("out"), "stderr : {:?}", split.stderr);
+
+        #[cfg(windows)]
+        let fail = "exit /b 3";
+        #[cfg(unix)]
+        let fail = "exit 3";
+        let bad = capture(&base, fail, 10).expect("capture code");
+        assert_eq!(bad.code, Some(3));
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn capture_kills_after_timeout() {
+        let base = temp_dir("capture-timeout");
+        std::fs::create_dir_all(&base).unwrap();
+        #[cfg(windows)]
+        let command = "ping -n 20 127.0.0.1 >nul";
+        #[cfg(unix)]
+        let command = "sleep 20";
+        let started = Instant::now();
+        let run = capture(&base, command, 1).expect("capture délai");
+        assert!(run.timed_out, "la commande doit expirer");
+        assert!(started.elapsed().as_secs() < 8, "durée : {:?}", started.elapsed());
+        assert!(run.code.is_none());
+        assert!(capture(&base, "   ", 5).is_err());
+        assert!(capture(&base.join("absent"), "echo x", 5).is_err());
         let _ = std::fs::remove_dir_all(base);
     }
 }

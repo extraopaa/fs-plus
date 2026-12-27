@@ -301,6 +301,17 @@ L'IA lance `fsplus …` avec `run_command`, un outil de l'application. `loader/s
 commande et la transmet à `loader/src/control/`, qui agit puis capture l'écran. La page envoie la capture
 dans les fichiers du compte et la joint au résultat. Aucun port n'est ouvert.
 
+Tout autre `run_command` est aussi intercepté par `loader/src/pc.js` (branche `desktop_tools_run` de
+`window.fetch`, hors `fsplus` et hors `fsmcp` traité avant par `mcp.js`) : la commande part sur le canal
+`fsplus:work` avec `{"id", "op": "shell", "command", "cwd", "timeout"}` (identifiants réservés à
+partir de 900 000 000 pour ne pas gêner ceux du mode Work) et le résultat revient tel quel à
+l'application (`{output, isError}`). Le dossier de base est celui des outils de l'ordinateur de
+l'application (clé `workspace` de `client-tools.json`), sinon le dossier personnel ; l'argument `cwd`
+de l'outil est respecté (absolu, relatif au dossier de base, ou `~`). La réponse native est
+`{output, isError, exitCode, timedOut, durationMs}`. Ainsi, la commande ne passe plus par le lanceur de
+l'application, qui ouvrait Windows Terminal et volait le premier plan : elle tourne en arrière-plan,
+sans fenêtre de terminal.
+
 Pendant qu'une réponse s'écrit, l'application affiche un message assistant par étape d'outil avec la
 carte « N actions sur ton ordinateur » (le total du tour). `loader/src/actions.js` (isolé par
 `guard("cartes")`, inséré dans `page.js` à la place de `/*ACTIONS*/` par `loader/build.rs` et
@@ -326,10 +337,28 @@ assemblent ces fichiers dans `loader/src/page.js`, à la place de `/*WORK*/`.
 La page parle au natif par `window.chrome.webview` :
 
 - `fsplus:work:<json>` (demandes `project`, `files`, `read`, `changes`, `diff`, `before`, `after`,
-  `undo`, `reveal`, `run`, `kill`, `drop`) ; réponses `{id, ok, value|error}`, flux des commandes
-  `{run, data}` puis `{run, done, code, duration_ms, killed}`. Côté Windows : `loader/src/work.rs` et
-  `loader/src/browse.rs` ; côté macOS : `mac/src/work.rs` (sans navigateur intégré). Toute la logique
-  commune est dans `work-core/`.
+  `undo`, `reveal`, `run`, `kill`, `drop`, `shell`) ; réponses `{id, ok, value|error}`, flux des
+  commandes `{run, data}` puis `{run, done, code, duration_ms, killed}`. Côté Windows :
+  `loader/src/work.rs` et `loader/src/browse.rs` ; côté macOS : `mac/src/work.rs` (sans navigateur
+  intégré). Toute la logique commune est dans `work-core/`.
+- `shell` tourne les commandes de l'IA (`run_command`) en arrière-plan : dans `loader/src/work/app.js`,
+  `handleTool` exécute tout `run_command` hors `fswork`, `fsplus` et `fsmcp` par l'opération native
+  `shell` (dossier de base = dossier du projet Work, `cwd` de l'outil respecté) et non plus par
+  `desktop_tools_run` ; les sous-agents (`runAgentTool`) font de même. Hors mode Work, `loader/src/pc.js`
+  intercepte de la même façon tout `run_command` hors `fsplus` (et `fsmcp` reste traité par `mcp.js`)
+  et passe par le même canal `fsplus:work` (identifiants `900000000 + n`). L'opération est routée dans `loader/src/work.rs` et
+  `mac/src/work.rs` avant la découverte du projet Work. Côté natif, `work_core::capture`
+  (`work-core/src/run.rs`) lance la commande cachée avec le même interpréteur que le terminal Work
+  (`cmd.exe /D /S /C "chcp 65001>nul & <commande>"` + `CREATE_NO_WINDOW` sous Windows, `/bin/sh -c` avec
+  `setsid` sous macOS), capture stdout et stderr séparément (128 Kio au plus par flux, note
+  `Output was truncated.`), attend la fin ou le délai (120 s par défaut, `timeout_seconds` de 1 à
+  600 s) puis tue l'arbre de processus (`taskkill /T /F` caché, `kill(-pid)`). `work_core::shell`
+  (`work-core/src/shell.rs`) résout le dossier de base (paramètre `base` du mode Work, sinon dossier de
+  l'application, sinon dossier personnel), le `cwd` et le délai, puis formate la réponse comme l'outil
+  d'origine : `exit code: N`, `--- stdout`, `--- stderr`, avec `Command timed out after N seconds.` en
+  cas de dépassement et `isError` vrai si le délai est dépassé ou le code non nul. Aucune fenêtre de
+  terminal n'est ouverte ; les applications GUI lancées par la commande s'ouvrent normalement. Tests :
+  `cargo test --manifest-path work-core/Cargo.toml`.
 - `fsplus:browse:<json>` (Windows seulement) : `loader/src/browse.rs` pilote une seconde WebView2 avec
   un dossier de données séparé (`FS Plus/browse`).
 

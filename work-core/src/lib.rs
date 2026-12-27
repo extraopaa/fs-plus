@@ -10,6 +10,7 @@ pub mod github;
 pub mod mcp;
 pub mod oauth;
 mod run;
+mod shell;
 mod snap;
 pub mod web;
 
@@ -18,7 +19,8 @@ use std::path::{Component, Path, PathBuf};
 use std::fs;
 
 pub use drop::files as drop_files;
-pub use run::{kill, spawn, StreamEvent};
+pub use run::{capture, kill, spawn, Captured, StreamEvent};
+pub use shell::shell;
 
 /// Taille maximale lue pour un aperçu de fichier.
 pub(crate) const TEXT_LIMIT: u64 = 262_144;
@@ -44,7 +46,7 @@ pub(crate) fn clean_display(path: &Path) -> String {
 }
 
 /// Fichier de réglages de l'application FranceStudent.
-fn app_config() -> Option<PathBuf> {
+pub(crate) fn app_config() -> Option<PathBuf> {
     #[cfg(target_os = "windows")]
     {
         let base = std::env::var_os("APPDATA")?;

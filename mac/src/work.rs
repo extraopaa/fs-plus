@@ -51,6 +51,10 @@ fn perform(request: &Value, id: u32) -> Result<Value, String> {
     if op == "drop" {
         return work_core::drop_files(request);
     }
+    // Commandes de l'IA (run_command) : lancées en arrière-plan, sans fenêtre de terminal.
+    if op == "shell" {
+        return work_core::shell(request);
+    }
     let engine = Engine::discover(&data_dir()?)?;
     match op {
         "project" => Ok(engine.project()),

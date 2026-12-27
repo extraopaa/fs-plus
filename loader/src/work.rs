@@ -77,6 +77,10 @@ fn perform(id: u32, request: &Value) -> Outcome<Option<Value>> {
     if op == "drop" {
         return Ok(Some(work_core::drop_files(request)?));
     }
+    // Commandes de l'IA (run_command) : lancées en arrière-plan, sans fenêtre de terminal.
+    if op == "shell" {
+        return Ok(Some(work_core::shell(request)?));
+    }
     let data = data_dir()?;
     let engine = match Engine::discover(&data) {
         Ok(engine) => engine,
