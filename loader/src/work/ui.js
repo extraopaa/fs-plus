@@ -137,13 +137,141 @@
     return box;
   };
 
-  /// Petite notification discrète, retirée seule.
-  const toast = (host, text, kind) => {
+  /// Notifications : 4 cartes au plus, avec icône selon le genre, croix de fermeture et barre de
+  /// temps restant. Le délai dépend du genre et de la longueur du texte ; il se met en pause au
+  /// survol ou au focus. Un message identique déjà affiché relance son délai au lieu de se doubler.
+  /// Les erreurs restent plus longtemps (role alert), le reste est discret (role status).
+  const toastState = new WeakMap();
+  const TOAST_MAX = 4;
+  const TOAST_ICONS = { ok: 'check', error: 'alert', info: 'info' };
+
+  const calmMotion = () => {
+    try {
+      return matchMedia('(prefers-reduced-motion: reduce)').matches;
+    } catch {
+      return false;
+    }
+  };
+
+  const toastBar = (item) => {
+    if (!item.bar || typeof item.bar.animate !== 'function') return;
+    if (item.anim) item.anim.cancel();
+    item.anim = item.bar.animate(
+      [{ transform: 'scaleX(1)' }, { transform: 'scaleX(0)' }],
+      { duration: item.duration, easing: 'linear', fill: 'forwards' },
+    );
+  };
+
+  const toastArm = (item) => {
+    if (item.closed) return;
+    clearTimeout(item.timer);
+    item.deadline = performance.now() + item.remaining;
+    item.timer = setTimeout(() => toastDismiss(item, true), item.remaining);
+  };
+
+  const toastPause = (item) => {
+    if (item.closed || !item.timer) return;
+    clearTimeout(item.timer);
+    item.timer = 0;
+    item.remaining = Math.max(0, item.deadline - performance.now());
+    if (item.anim && item.anim.playState === 'running') item.anim.pause();
+  };
+
+  const toastResume = (item) => {
+    if (item.closed || item.timer) return;
+    if (item.anim && item.anim.playState === 'paused') item.anim.play();
+    toastArm(item);
+  };
+
+  const toastRestart = (item) => {
+    if (item.closed) return;
+    item.remaining = item.duration;
+    toastBar(item);
+    toastArm(item);
+    item.node.classList.remove('fsw-toast-pulse');
+    void item.node.offsetWidth;
+    item.node.classList.add('fsw-toast-pulse');
+  };
+
+  const toastDismiss = (item, animate) => {
+    if (item.closed) return;
+    item.closed = true;
+    clearTimeout(item.timer);
+    item.timer = 0;
+    if (item.anim) item.anim.cancel();
+    const state = toastState.get(item.host);
+    if (state) state.items = state.items.filter((it) => it !== item);
+    if (animate && !calmMotion()) {
+      item.node.classList.remove('fsw-toast-pulse');
+      item.node.classList.add('fsw-toast-out');
+      setTimeout(() => item.node.remove(), 170);
+    } else {
+      item.node.remove();
+    }
+  };
+
+  const toast = (host, text, kind, options = {}) => {
     if (!host) return;
-    const node = el('div', `fsw-toast${kind === 'error' ? ' fsw-toast-error' : ''}`, text);
-    node.setAttribute('role', kind === 'error' ? 'alert' : 'status');
+    const message = String(text ?? '').replace(/\s+/g, ' ').trim();
+    if (!message) return;
+    const type = kind === 'error' ? 'error' : kind === 'ok' || kind === 'success' ? 'ok' : 'info';
+    let state = toastState.get(host);
+    if (!state) {
+      state = { items: [] };
+      toastState.set(host, state);
+    }
+    const twin = state.items.find((it) => it.type === type && it.text === message);
+    if (twin) {
+      toastRestart(twin);
+      return;
+    }
+    if (state.items.length >= TOAST_MAX) toastDismiss(state.items[0], true);
+
+    const node = el('div', `fsw-toast fsw-toast-${type}`);
+    node.setAttribute('role', type === 'error' ? 'alert' : 'status');
+    const badge = el('span', 'fsw-toast-icon');
+    badge.append(icon(TOAST_ICONS[type]));
+    const body = el('span', 'fsw-toast-text', message);
+    const closeLabel = options.closeLabel || 'Fermer la notification';
+    const close = button('', 'fsw-toast-close', () => toastDismiss(item, true), {
+      title: closeLabel,
+      label: closeLabel,
+    });
+    close.append(icon('close'));
+    node.append(badge, body, close);
+    const item = {
+      type,
+      text: message,
+      host,
+      node,
+      close,
+      timer: 0,
+      remaining: 0,
+      deadline: 0,
+      duration: 0,
+      bar: null,
+      anim: null,
+      closed: false,
+    };
+    const base = type === 'error' ? 6000 : 3200;
+    const perChar = type === 'error' ? 30 : 20;
+    const cap = type === 'error' ? 10000 : 6000;
+    item.duration = Math.min(cap, base + message.length * perChar);
+    item.remaining = item.duration;
+    if (!calmMotion()) {
+      item.bar = el('i', 'fsw-toast-bar');
+      node.append(item.bar);
+    }
     host.append(node);
-    setTimeout(() => node.remove(), 2800);
+    state.items.push(item);
+    node.addEventListener('mouseenter', () => toastPause(item));
+    node.addEventListener('mouseleave', () => toastResume(item));
+    node.addEventListener('focusin', () => toastPause(item));
+    node.addEventListener('focusout', (e) => {
+      if (!node.contains(e.relatedTarget)) toastResume(item);
+    });
+    toastBar(item);
+    toastArm(item);
   };
 
   window.fsWorkUi = { el, button, icon, iconButton, empty, note, plusMinus, diffView, codeView, toast };

@@ -130,6 +130,15 @@ Elle n'a ni fond ni liseré propre et laisse passer la souris hors de ses contr�
 `#fsw-dock` reprend le fond, le bord et le rayon de la barre latérale native et réserve sa largeur
 par `padding-right` sur `main`. La zone de saisie de l'application n'est jamais modifiée.
 
+Les notifications (`.fsw-toasts`, bâties par `toast()` dans `ui.js`) sont des cartes empilées (4 au
+plus) centrées sur la colonne de contenu (`--fsw-left`, `--fsw-right`, panneau retiré quand
+`data-fsp-dock` est ouvert) et posées au-dessus de la zone de saisie quand elle est collée en bas
+(`--fsw-toasts-bottom`, mesuré par `placeToasts()` dans `app.js`). Trois genres : `ok` (coche verte),
+`error` (alerte rouge, `role="alert"`, délai plus long) et `info` (par défaut). Chaque carte a une
+croix de fermeture ; le délai (3,2 s à 6 s, 6 s à 10 s pour une erreur, selon la longueur du texte)
+se met en pause au survol ou au focus et une barre montre le temps restant (Web Animations, coupée
+en `prefers-reduced-motion`). Un message identique déjà affiché relance son délai.
+
 L'effet hiver est un petit jeu décoratif indépendant du mode Work (section « Effet hiver » dans
 `loader/src/work/app.js` et styles `fsw-winter*` dans `work.css`) : neige dessinée dans un
 `<canvas>` fixe, congère SVG arrondie posée sur le bord (`pr.top + 4`) du champ de saisie d'une

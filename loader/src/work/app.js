@@ -242,7 +242,7 @@
   async function copyText(text) {
     try {
       await navigator.clipboard.writeText(text);
-      toast(t('Copié', 'Copied'));
+      toast(t('Copié', 'Copied'), 'ok');
       return true;
     } catch {
       try {
@@ -270,7 +270,22 @@
 
   function toast(text, kind) {
     if (!ui) return;
-    U.toast(ui.toasts, text, kind);
+    placeToasts();
+    U.toast(ui.toasts, text, kind, { closeLabel: t('Fermer la notification', 'Dismiss notification') });
+  }
+
+  // Les notifications se posent au-dessus de la zone de saisie quand elle est collée en bas.
+  function placeToasts() {
+    if (!ui) return;
+    let lift = 0;
+    const wrap = document.querySelector('.app-composer-bar');
+    if (wrap) {
+      const box = wrap.getBoundingClientRect();
+      if (box.height > 0 && window.innerHeight - box.bottom < 96) {
+        lift = Math.round(window.innerHeight - box.top + 12);
+      }
+    }
+    ui.toasts.style.setProperty('--fsw-toasts-bottom', `${Math.max(22, lift)}px`);
   }
 
   function labelOfStep(name) {
@@ -1069,7 +1084,7 @@
       step.state = 'undone';
       step.snap = null;
       step.problem = '';
-      toast(t('Modification annulée', 'Edit undone'));
+      toast(t('Modification annulée', 'Edit undone'), 'ok');
       saveSteps();
       renderActions();
       refresh();
@@ -3298,7 +3313,7 @@
       link.click();
       link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 10000);
-      toast(t('Conversation exportée en Markdown.', 'Conversation exported as Markdown.'));
+      toast(t('Conversation exportée en Markdown.', 'Conversation exported as Markdown.'), 'ok');
     } catch (e) {
       report(e);
       toast(t("L'export a échoué.", 'Export failed.'), 'error');
@@ -3507,7 +3522,7 @@
         avatar.custom = data;
         avatarApply();
         avatarSchedule();
-        toast(t('Photo de profil mise à jour.', 'Profile photo updated.'));
+        toast(t('Photo de profil mise à jour.', 'Profile photo updated.'), 'ok');
       } catch {
         toast(t('Impossible de lire cette image.', 'Could not read this image.'), 'error');
       }
@@ -3522,7 +3537,7 @@
     store.set('avatar', '');
     avatarApply();
     avatarSchedule();
-    toast(t('Photo de profil retirée.', 'Profile photo removed.'));
+    toast(t('Photo de profil retirée.', 'Profile photo removed.'), 'ok');
   }
 
   function avatarWatch() {
@@ -3722,7 +3737,7 @@
     native('remove', { name }, 'mcpcfg')
       .then((value) => {
         mcpCfgSetServers(value);
-        toast(t('Serveur local retiré.', 'Local server removed.'));
+        toast(t('Serveur local retiré.', 'Local server removed.'), 'ok');
       })
       .catch((e) => {
         mcpCfgRender();
@@ -4001,7 +4016,7 @@
           if (!mcpCfg.dialog) return;
           mcpCfgSetServers(value);
           mcpCfgDialogClose();
-          toast(t('Serveur local ajouté.', 'Local server added.'));
+          toast(t('Serveur local ajouté.', 'Local server added.'), 'ok');
         })
         .catch((err) => {
           if (mcpCfg.dialog) {
@@ -4238,7 +4253,7 @@
         gh.busy = false;
         ghSetStatus(value);
         mcpCfgLoad();
-        toast(t('GitHub déconnecté.', 'GitHub disconnected.'));
+        toast(t('GitHub déconnecté.', 'GitHub disconnected.'), 'ok');
       })
       .catch((e) => {
         gh.busy = false;
@@ -4259,7 +4274,7 @@
         gh.busy = false;
         ghSetStatus(value);
         mcpCfgLoad();
-        toast(t('GitHub connecté.', 'GitHub connected.'));
+        toast(t('GitHub connecté.', 'GitHub connected.'), 'ok');
       })
       .catch((e) => {
         gh.busy = false;
@@ -4573,6 +4588,7 @@
       closeMenu();
       applyLeft();
       applyHome();
+      placeToasts();
     });
 
     refresh();

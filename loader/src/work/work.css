@@ -1403,33 +1403,128 @@ html[data-lg-on] #fsw-menu {
 
 /* --- Notifications -------------------------------------------------------------------------- */
 
+/* Les notifications se centrent sur la colonne de contenu (hors barre latérale et panneau) et se
+   posent au-dessus de la zone de saisie quand elle est collée en bas (--fsw-toasts-bottom, mesuré
+   par app.js). Seules les cartes prennent la souris (croix de fermeture, survol qui met en pause). */
 .fsw-toasts {
   position: fixed;
-  left: 50%;
-  bottom: 22px;
+  left: var(--fsw-left, 0px);
+  right: var(--fsw-right, 8px);
+  bottom: var(--fsw-toasts-bottom, 22px);
   z-index: 70;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
-  transform: translateX(-50%);
+  gap: 8px;
   pointer-events: none;
 }
 
+html[data-fsp-top][data-fsp-work][data-fsp-dock] .fsw-toasts {
+  right: calc(var(--fsw-dock-w, 400px) + var(--fsw-right, 8px) + 16px);
+}
+
 .fsw-toast {
-  max-width: 70vw;
-  padding: 7px 14px;
-  border-radius: 999px;
-  font-size: 12px;
-  text-align: center;
-  color: #fff;
-  background: rgba(24, 24, 27, .93);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, .3);
-  animation: fsw-toast-in .18s ease-out;
+  --fsw-toast-accent: #8ec5ff;
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  width: max-content;
+  max-width: min(440px, 100%);
+  padding: 9px 8px 10px 12px;
+  overflow: hidden;
+  border-radius: 12px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  text-align: left;
+  color: var(--popover-foreground, #f4f7fa);
+  background: var(--popover, #18181b);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .42), inset 0 0 0 1px color-mix(in srgb, var(--foreground, #fff) 13%, transparent);
+  pointer-events: auto;
+  animation: fsw-toast-in .22s cubic-bezier(.2, .8, .2, 1);
+}
+
+html[data-lg-on] .fsw-toast {
+  background: color-mix(in srgb, var(--popover, #18181b) 78%, transparent);
+  -webkit-backdrop-filter: blur(22px) saturate(1.4);
+  backdrop-filter: blur(22px) saturate(1.4);
+}
+
+.fsw-toast-ok {
+  --fsw-toast-accent: #4ade80;
 }
 
 .fsw-toast-error {
-  background: #b3271a;
+  --fsw-toast-accent: #ff7165;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .42), inset 0 0 0 1px color-mix(in srgb, #ff7165 42%, transparent);
+}
+
+.fsw-toast-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--fsw-toast-accent);
+}
+
+.fsw-toast-icon svg {
+  width: 17px;
+  height: 17px;
+}
+
+.fsw-toast-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.fsw-toast-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  color: color-mix(in srgb, var(--popover-foreground, #fff) 62%, transparent);
+  transition: background-color .12s, color .12s;
+}
+
+.fsw-toast-close:hover {
+  color: var(--popover-foreground, #fff);
+  background: color-mix(in srgb, var(--foreground, #fff) 12%, transparent);
+}
+
+.fsw-toast-close:focus-visible {
+  outline: 2px solid var(--ring, #3b8cff);
+  outline-offset: -2px;
+}
+
+.fsw-toast-close svg {
+  width: 13px;
+  height: 13px;
+  stroke-width: 2.1;
+}
+
+.fsw-toast-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--fsw-toast-accent);
+  opacity: .65;
+  transform-origin: left center;
+}
+
+.fsw-toast-pulse {
+  animation: fsw-toast-pulse .24s ease-out;
+}
+
+.fsw-toast-out {
+  animation: fsw-toast-out .16s ease-in forwards;
 }
 
 /* --- Dépôt de fichiers : repère affiché pendant un glisser-déposer -------------------------- */
@@ -1819,8 +1914,18 @@ html[data-lg-on] #fsw-menu {
 }
 
 @keyframes fsw-toast-in {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: translateY(0); }
+  from { opacity: 0; transform: translateY(10px) scale(.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes fsw-toast-out {
+  from { opacity: 1; transform: translateY(0) scale(1); }
+  to { opacity: 0; transform: translateY(6px) scale(.98); }
+}
+
+@keyframes fsw-toast-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.025); }
 }
 
 /* Photo de profil : entrée ajoutée au menu du compte, en bas à gauche. */
@@ -2295,6 +2400,7 @@ html[data-lg-on] #fsw-menu {
   .fsw-btn,
   .fsw-cb-chip,
   .fsw-toast,
+  .fsw-toast-close,
   .fsw-drop {
     transition: none !important;
     animation: none !important;
