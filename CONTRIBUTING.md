@@ -222,6 +222,14 @@ L'IA lance `fsplus …` avec `run_command`, un outil de l'application. `loader/s
 commande et la transmet à `loader/src/control/`, qui agit puis capture l'écran. La page envoie la capture
 dans les fichiers du compte et la joint au résultat. Aucun port n'est ouvert.
 
+Pendant qu'une réponse s'écrit, l'application affiche un message assistant par étape d'outil avec la
+carte « N actions sur ton ordinateur » (le total du tour). `loader/src/actions.js` (isolé par
+`guard("cartes")`, inséré dans `page.js` à la place de `/*ACTIONS*/` par `loader/build.rs` et
+`mac/build.rs`) masque les cartes en double des messages précédant le dernier de la suite
+(`data-fsw-actions-hide`) : la dernière carte reste, avec le total et la réponse ; un message
+précédent sans texte disparaît, un message qui a du texte le garde sans la carte ni les boutons en
+double. Au rechargement de la conversation, l'application réunit déjà tout en un seul message.
+
 ### Mode Work (ultra expérimental)
 
 Le mode Work est ultra expérimental : son interface est récente et peut encore casser. Le reste de

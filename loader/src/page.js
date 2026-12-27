@@ -4,6 +4,7 @@
   window.__fsPlus = true;
   /*PC*/
   /*FOLLOW*/
+  /*ACTIONS*/
   /*MCP*/
   /*WORK*/
   /*MODULE*/

@@ -1,0 +1,127 @@
+// Cartes « N actions sur ton ordinateur » : pendant qu'une réponse s'écrit, l'application
+// affiche un message assistant par étape d'outil, chacun avec la carte et le total d'actions
+// du tour (1 action, 2 actions, 3 actions...). Au rechargement de la conversation, tout est
+// réuni en un seul message. FS Plus masque les cartes en double des messages précédant le
+// dernier : la dernière carte reste (elle porte le total), les messages précédents sans texte
+// sont masqués, ceux qui ont du texte le gardent sans la carte ni les boutons en double.
+{
+  const HEADER = /^\d+\s+action/i;
+  const HIDE = 'data-fsw-actions-hide';
+  let pending = false;
+
+  const ensureStyle = () => {
+    if (document.querySelector('style[data-fsw-actions]')) return;
+    const root = document.head || document.documentElement;
+    if (!root) return;
+    const style = document.createElement('style');
+    style.setAttribute('data-fsw-actions', '');
+    style.textContent = `[${HIDE}] { display: none !important; }`;
+    root.append(style);
+  };
+
+  // Carte d'actions d'un message assistant : bouton d'en-tête avec l'icône d'ordinateur et
+  // « N action(s)... ». Renvoie l'en-tête, la barre d'actions et la présence de texte, ou null.
+  const cardOf = (msg) => {
+    const icon = msg.querySelector('svg.lucide-laptop');
+    const button = icon && icon.closest('button');
+    if (!button || !HEADER.test((button.textContent || '').trim())) return null;
+    const header = button.parentElement;
+    const column = header && header.parentElement;
+    if (!column) return null;
+    const kids = [...column.children];
+    const last = kids[kids.length - 1];
+    const footer = last && last !== header && last.querySelectorAll('button').length >= 2 ? last : null;
+    const hasText = kids.some(
+      (kid) =>
+        kid !== header &&
+        kid !== footer &&
+        ((kid.textContent || '').trim().length > 0 ||
+          Boolean(kid.querySelector('img, canvas, video, svg, pre, table, code')))
+    );
+    return { msg, header, footer, hasText };
+  };
+
+  const run = () => {
+    ensureStyle();
+    // Nouvelles marques à chaque passage : si l'application réunit ou déplace les messages,
+    // rien ne reste masqué à tort.
+    for (const el of document.querySelectorAll(`[${HIDE}]`)) el.removeAttribute(HIDE);
+    for (const log of document.querySelectorAll('[role="log"]')) {
+      const msgs = [...log.querySelectorAll('[data-testid="message-assistant"]')];
+      let i = 0;
+      while (i < msgs.length) {
+        const card = cardOf(msgs[i]);
+        if (!card) {
+          i++;
+          continue;
+        }
+        const group = [card];
+        let j = i + 1;
+        while (j < msgs.length) {
+          const prev = msgs[j - 1];
+          const next = msgs[j];
+          if (next.parentElement !== prev.parentElement || next.previousElementSibling !== prev) break;
+          const nextCard = cardOf(next);
+          if (!nextCard) break;
+          group.push(nextCard);
+          j++;
+        }
+        if (group.length >= 2) {
+          for (let k = 0; k < group.length - 1; k++) {
+            const { msg, header, footer, hasText } = group[k];
+            if (hasText) {
+              header.setAttribute(HIDE, '');
+              if (footer) footer.setAttribute(HIDE, '');
+            } else {
+              msg.setAttribute(HIDE, '');
+            }
+          }
+        }
+        i = j;
+      }
+    }
+  };
+
+  const schedule = () => {
+    if (pending) return;
+    pending = true;
+    requestAnimationFrame(() => {
+      pending = false;
+      try {
+        run();
+      } catch (e) {
+        try {
+          window.chrome.webview.postMessage("fsplus:report:cartes : " + ((e && e.stack) || e));
+        } catch (_) {}
+      }
+    });
+  };
+
+  const start = () => {
+    const root = document.body;
+    if (!root) {
+      addEventListener('DOMContentLoaded', start, { once: true });
+      return;
+    }
+    ensureStyle();
+    run();
+    new MutationObserver(schedule).observe(root, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
+    for (const name of ['pushState', 'replaceState']) {
+      const real = history[name];
+      history[name] = function () {
+        const out = real.apply(this, arguments);
+        schedule();
+        return out;
+      };
+    }
+    addEventListener('popstate', schedule);
+    // L'application met parfois à jour le texte sans changer les nœuds : un contrôle léger
+    // régulier rattrape ces cas.
+    setInterval(schedule, 1200);
+  };
+  start();
+}
