@@ -105,10 +105,10 @@ Elle n'a ni fond ni liseré propre et laisse passer la souris hors de ses contr�
 par `padding-right` sur `main`. La zone de saisie de l'application n'est jamais modifiée.
 
 L'effet hiver est un petit jeu décoratif indépendant du mode Work (section « Effet hiver » dans
-`loader/src/work/app.js` et styles `fsw-winter*` dans `work.css`) : neige plein écran dessinée dans
-un `<canvas>` fixe, sans masque (les flocons fins tombent devant toute l'interface), congère SVG
-arrondie posée sur le bord (`pr.top + 4`) du champ de saisie d'une nouvelle conversation, dont les
-deux bords retombent en goutte sur les coins du champ, quatre bonshommes et une boule libre. Un clic sur un bonhomme le fait s'effondrer en
+`loader/src/work/app.js` et styles `fsw-winter*` dans `work.css`) : neige dessinée dans un
+`<canvas>` fixe, congère SVG arrondie posée sur le bord (`pr.top + 4`) du champ de saisie d'une
+nouvelle conversation, dont les deux bords retombent en goutte sur les coins du champ, quatre
+bonshommes et une boule libre. Un clic sur un bonhomme le fait s'effondrer en
 morceaux et laisse un monticule sur la congère (celui à l'écharpe rouge garde des bouts de laine).
 La boule libre s'attrape à la souris : on la lève, on la déplace, on la lâche (elle retombe et
 s'écrase en monticule) ou on la fait rouler sur la congère, où elle creuse un sillon, ramollit les
@@ -126,6 +126,15 @@ périodique (`applyHome`). Elle n'est visible que sur l'accueil (`isHome()` : `/
 `prefers-reduced-motion`, les flocons et les animations CSS sont coupés. L'accueil d'origine (logo,
 message, saisie) n'est pas modifié et la scène ne bloque ni le champ, ni les icônes, ni la barre,
 ni le panneau.
+
+Les flocons sont dessinés avec un sprite radial 64×64 mis en cache (`winterSprite`) : trois familles
+(lointains ~70 %, moyens ~20 %, proches flous ~10 %), 80 à 140 flocons, chute lente et balancement
+doux. `winterHoles()` découpe le canvas par `ctx.clip('evenodd')` pour laisser des trous : bande
+du haut (54 px : barre FS Plus, boutons de fenêtre, en-tête), barre latérale (dépliée ou repliée),
+bloc d'accueil (conteneur `max-w-3xl`) et champ de saisie (`.app-composer-bar`). Les flocons passent
+ainsi derrière l'interface et le texte reste propre ; les trous sont recalculés dans `applyWinter`
+et toutes les 500 ms dans `winterTick`. Les gerbes (`bursts`) sont dessinées après le `restore`,
+sans découpe.
 
 La photo de profil (section « Photo de profil » dans `loader/src/work/app.js`, style `.fsw-avatar-item`
 dans `work.css`) remplace l'identicon généré par l'application par l'image choisie par la personne :

@@ -2006,7 +2006,7 @@
   };
 
   // --- Effet hiver : petit bac à neige jouable sur une nouvelle conversation ---------------------
-  // Neige plein écran, congère arrondie posée sur le bord du champ de saisie et bonshommes de neige.
+  // Neige douce dans le fond du chat (derrière l'interface), congère arrondie posée sur le bord du champ de saisie et bonshommes de neige.
   // On attrape la boule libre à la souris : on peut la lever, la lâcher (elle s'écrase en un petit
   // monticule) ou la faire rouler sur la congère. En roulant, elle grossit, creuse un sillon, mange
   // les monticules et renverse les bonshommes sur son passage. Un clic sur un bonhomme le fait
@@ -2277,6 +2277,9 @@
       canvas,
       ctx: null,
       flakes: [],
+      sprite: null,
+      holes: [],
+      holesAt: 0,
       bursts: [],
       piles: [],
       snowmen,
@@ -2677,35 +2680,96 @@
     }
   }
 
+  // Sprite de flocon doux (dégradé radial blanc → transparent), créé une seule fois.
+  function winterSprite() {
+    if (winter.sprite) return winter.sprite;
+    const sprite = document.createElement('canvas');
+    sprite.width = 64;
+    sprite.height = 64;
+    const g = sprite.getContext('2d');
+    if (!g) return null;
+    const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    grad.addColorStop(0, 'rgba(255,255,255,1)');
+    grad.addColorStop(0.4, 'rgba(255,255,255,0.9)');
+    grad.addColorStop(0.72, 'rgba(255,255,255,0.32)');
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 64, 64);
+    winter.sprite = sprite;
+    return sprite;
+  }
+
+  // Zones d'interface devant lesquelles la neige ne tombe pas : bande du haut (barre FS Plus,
+  // boutons de fenêtre, en-tête), barre latérale (dépliée ou repliée), bloc d'accueil (logo,
+  // bonjour, sous-titre, réseaux) et champ de saisie. Les flocons ne restent visibles que dans
+  // le fond du chat : le texte et les champs restent propres.
+  function winterHoles() {
+    const holes = [];
+    const add = (rect, pad) => {
+      if (!rect) return;
+      const x = Math.max(0, Math.floor(rect.left - pad));
+      const y = Math.max(0, Math.floor(rect.top - pad));
+      const right = Math.min(window.innerWidth, Math.ceil(rect.right + pad));
+      const bottom = Math.min(window.innerHeight, Math.ceil(rect.bottom + pad));
+      if (right - x >= 2 && bottom - y >= 2) holes.push({ x, y, w: right - x, h: bottom - y });
+    };
+    add({ left: 0, top: 0, right: window.innerWidth, bottom: 54 }, 0);
+    const side = document.querySelector('[data-sidebar="sidebar"]');
+    if (side) {
+      let box = side;
+      for (let p = side.parentElement, i = 0; p && i < 4; p = p.parentElement, i++) {
+        const r = p.getBoundingClientRect();
+        if (r.width >= 40 && r.width <= 320 && r.height >= 300) box = p;
+        else break;
+      }
+      add(box.getBoundingClientRect(), 4);
+    }
+    const greet = [...document.querySelectorAll('div,p,h1,h2,h3')].find(
+      (e) => e.children.length === 0 && /^(Bonjour|Bonsoir|Hello)\b/.test((e.textContent || '').trim())
+    );
+    const welcome = greet?.closest('[class*="max-w-3xl"]');
+    if (welcome) add(welcome.getBoundingClientRect(), 12);
+    const bar = document.querySelector('.app-composer-bar');
+    if (bar) add(bar.getBoundingClientRect(), 8);
+    return holes;
+  }
+
   function winterDraw(dt) {
     if (!winter || !winter.ctx) return;
     const { ctx, w, h } = winter;
     ctx.clearRect(0, 0, w, h);
     if (!winter.reduce) {
-      // Flocons fins, sans halo marqué : ils tombent devant toute l'interface.
+      // Flocons ronds et flous (sprite en dégradé radial) : ils tombent doucement dans le fond
+      // du chat. Les trous de winter.holes découpent le canvas pour que la neige passe derrière
+      // l'interface (barre du haut, barre latérale, bloc d'accueil, champ de saisie).
+      const sprite = winterSprite();
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, w, h);
+      for (const r of winter.holes) ctx.rect(r.x, r.y, r.w, r.h);
+      ctx.clip('evenodd');
       ctx.fillStyle = '#ffffff';
       for (const f of winter.flakes) {
         f.y += f.vy * dt;
         f.x += f.vx * dt;
         f.phase += f.spin * dt;
-        if (f.y > h + 5) {
-          f.y = -5;
+        if (f.y > h + f.r + 6) {
+          f.y = -10 - f.r;
           f.x = Math.random() * w;
         }
-        if (f.x < -34) f.x = w + 30;
-        else if (f.x > w + 34) f.x = -30;
+        if (f.x < -44) f.x = w + 40;
+        else if (f.x > w + 44) f.x = -40;
         const x = f.x + Math.sin(f.phase) * f.sway;
         ctx.globalAlpha = f.alpha;
-        ctx.beginPath();
-        ctx.arc(x, f.y, f.r, 0, Math.PI * 2);
-        ctx.fill();
-        if (f.r > 1.9) {
-          ctx.globalAlpha = f.alpha * 0.08;
+        if (sprite) {
+          ctx.drawImage(sprite, x - f.r, f.y - f.r, f.r * 2, f.r * 2);
+        } else {
           ctx.beginPath();
-          ctx.arc(x, f.y, f.r * 1.75, 0, Math.PI * 2);
+          ctx.arc(x, f.y, f.r * 0.55, 0, Math.PI * 2);
           ctx.fill();
         }
       }
+      ctx.restore();
       ctx.globalAlpha = 1;
     }
     for (let i = winter.bursts.length - 1; i >= 0; i--) {
@@ -2732,6 +2796,11 @@
     winter.raf = requestAnimationFrame(winterTick);
     const dt = Math.min(0.05, Math.max(0.001, (now - winter.last) / 1000));
     winter.last = now;
+    // Les trous de l'interface suivent ses changements (barre latérale, texte d'accueil...).
+    if (winter.visible && (!winter.holesAt || now - winter.holesAt > 500)) {
+      winter.holes = winterHoles();
+      winter.holesAt = now;
+    }
     const f = winter.free;
 
     // Les tas et les creux poussent, se comblent ou fondent en douceur ; la congère suit.
@@ -2897,7 +2966,9 @@
     winter.layer.hidden = false;
     winter.visible = true;
 
-    // La neige tombe sur toute la fenêtre, comme dans l'application d'origine.
+    // La neige tombe dans le fond du chat, derrière l'interface (voir winterHoles).
+    winter.holes = winterHoles();
+    winter.holesAt = performance.now();
     const width = Math.max(1, window.innerWidth);
     const height = Math.max(1, window.innerHeight);
     const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -2920,19 +2991,24 @@
       const ctx = canvas.getContext('2d');
       winter.ctx = ctx;
       if (ctx) ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      // Flocons fin et discrets, sans gros halos : une neige propre dans la zone de conversation.
-      const count = winter.reduce ? 0 : clamp(Math.round((width * height) / 17000), 60, 100);
-      winter.flakes = Array.from({ length: count }, () => ({
-        x: Math.random() * width,
-        y: Math.random() * height,
-        r: 0.9 + Math.random() * 1.4,
-        vy: 8 + Math.random() * 14,
-        vx: -4 + Math.random() * 8,
-        sway: 5 + Math.random() * 12,
-        phase: Math.random() * Math.PI * 2,
-        spin: 0.3 + Math.random() * 0.8,
-        alpha: 0.35 + Math.random() * 0.5,
-      }));
+      // Trois familles de flocons doux (7 lointains, 2 moyens, 1 proche flou sur 10).
+      const count = winter.reduce ? 0 : clamp(Math.round((width * height) / 14000), 80, 140);
+      const between = (min, max) => min + Math.random() * (max - min);
+      winter.flakes = Array.from({ length: count }, (_, i) => {
+        const near = i % 10 === 9;
+        const mid = i % 10 === 7 || i % 10 === 8;
+        return {
+          x: Math.random() * width,
+          y: Math.random() * height,
+          r: near ? between(5.5, 8.5) : mid ? between(3.2, 4.6) : between(2.0, 3.4),
+          vy: near ? between(18, 30) : mid ? between(14, 24) : between(9, 18),
+          vx: near ? between(-6, 9) : mid ? between(-5, 8) : between(-4, 6),
+          sway: near ? between(14, 26) : mid ? between(10, 18) : between(5, 12),
+          phase: Math.random() * Math.PI * 2,
+          spin: near ? between(0.2, 0.5) : mid ? between(0.25, 0.6) : between(0.3, 0.8),
+          alpha: near ? between(0.1, 0.2) : mid ? between(0.25, 0.45) : between(0.5, 0.85),
+        };
+      });
     }
     winterStart();
   }
