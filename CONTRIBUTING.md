@@ -183,6 +183,83 @@ réponse inconnue) passent par `skProblem` et une notification FS Plus. Le bloc 
 Masquer/Afficher, état `fsp-work:market`) et se filtre par catégorie. Aucun jeton n'est stocké et
 rien d'autre n'est envoyé à FranceStudent.
 
+#### Marketplaces personnalisés (format Claude Code)
+
+La même rangée du bloc Marketplace propose des marketplaces externes au format Claude Code :
+`.claude-plugin/marketplace.json` à la racine d'un dépôt GitHub. Le moteur est dans
+`loader/src/work/market.js` (ajouté aux listes de `loader/build.rs` et `mac/build.rs` à côté de
+`skills.js`, avant `comp.js` et `app.js`) et expose `window.fsWorkMarket` : `PRESETS`,
+`parseInput`, `slug`, `humanTitle`, `frontmatter`, `inspect`, `load`, `packageSkill`, `makeZip`.
+Aucun jeton n'est envoyé à GitHub : uniquement des GET publics.
+
+- **Presets** (`PRESETS`) : **Anthropic Skills** (`anthropics/skills`, 19 skills :
+  document-skills, example-skills, claude-api, academy-guide, discernment-nudge), **Anthropic
+  Travail** (`anthropics/knowledge-work-plugins`, 123 plugins dont 22 à source relative, ~229
+  skills listés ; 101 plugins hébergés ailleurs ou sans `SKILL.md` ne sont pas listés) et
+  **Anthropic Plugins** (`anthropics/claude-plugins-official`, 316 plugins, 19 plugins internes
+  et 3 listes explicites, ~54 skills listés, le reste hébergé ailleurs ou sans skill n'est pas
+  listé). Le catalogue FS Plus reste la source par défaut et ne change pas.
+- **Marketplaces personnalisés** : le bouton **+ Ajouter** ouvre le formulaire `.fsw-sk-addform`
+  (champ `owner/repo` GitHub ou lien : `https://github.com/owner/repo`, `/tree/<branche>`,
+  `.git`, `git@github.com:…`, ou URL brute `raw.githubusercontent.com/…/.claude-plugin/marketplace.json`).
+  `parseInput` normalise en `{repo, ref}` ; seuls les dépôts GitHub sont acceptés. `inspect` lit
+  le seul `.claude-plugin/marketplace.json` pour valider le dépôt et obtenir son nom ; un dépôt
+  sans ce fichier est refusé avec un message clair. La liste est gardée dans `localStorage`
+  `fsp-work:markets` (`{id, repo, ref, label}`, jamais de jeton), la sélection dans
+  `fsp-work:marketplace`. La pastille d'un marketplace personnalisé porte un bouton **×** pour le
+  retirer.
+- **Résolution des sources** (`load`) : `marketplace.json` donne des plugins `{name, description,
+  skills?, source}`. Une source chaîne (`./…`) pointe dans le dépôt du marketplace ; les objets
+  `github`, `git-subdir` et `url` GitHub sont résolus, avec `skills` explicite ou, par défaut,
+  un scan de `<base>/skills/<nom>/SKILL.md` dans l'arborescence du dépôt. Les sources `npm`,
+  `archive`, `command` et les dépôts non-GitHub sont ignorés. Un plugin externe sans `skills`
+  explicite n'est exploré que s'il y a au plus 8 dépôts externes distincts à résoudre ; sinon il
+  n'est pas listé (note `.fsw-sk-note` dans l'interface avec le nombre de plugins non listés).
+  Les dossiers de skills sont dédupliqués (même dépôt, même ref, même dossier).
+- **Accès réseau et cache** : la politique de sécurité (CSP) de l'application interdit les
+  requêtes de la page vers GitHub. `app.js` fournit donc à `window.fsWorkMarket` un `fetch`
+  (`skFetch`) qui passe par le composant natif : canal `fsplus:github`, op `fetch`
+  (`{"id", "op": "fetch", "url"}`), limité à `raw.githubusercontent.com` et `api.github.com` en
+  HTTPS, GET seulement, réponse `{status, body}` en base64 (16 Mo au plus ; services de Windows
+  avec proxy et certificats du PC dans `loader/src/github.rs`, `curl` dans `mac/src/github.rs`).
+  `marketplace.json` et `SKILL.md` sont lus en brut sur `raw.githubusercontent.com` (pas de
+  quota). L'arborescence d'un dépôt (skills par
+  défaut et fichiers annexes) passe par l'API GitHub `git/trees/<ref>?recursive=1` (60
+  requêtes/heure par IP sans authentification), mis en cache 24 h ; la liste des skills d'un
+  marketplace est mise en cache 12 h (`localStorage` `fsp-work:mk:list:…`, `fsp-work:mk:tree:…`,
+  arborescence stockée compactée en `[chemin, taille]`). En cas de quota dépassé (403), le
+  marketplace reste utilisable pour les skills à liste explicite ; les plugins externes sans
+  liste de skills sont ignorés et l'ajout se replie sur le seul `SKILL.md`.
+- **Lecture des skills** : le frontmatter YAML est lu par `frontmatter` (clés `name` et
+  `description`, y compris guillemets et blocs `|`/`>` ; les autres clés comme `license` sont
+  ignorées). `slug` reprend la normalisation de l'application (minuscules, sans accents,
+  séparateurs en tirets) pour reconnaître un skill déjà ajouté ; `humanTitle` fabrique le nom
+  lisible (`pdf` → PDF, `frontend-design` → Frontend Design, acronymes courants en majuscules).
+  Les descriptions et instructions des skills Anthropic sont en anglais, contenu d'origine non
+  traduit. L'interface affiche les cartes avec le nom lisible, la description et le plugin
+  (catégorie), un filtre par plugin (`<select>`, barre `.fsw-sk-extbar`) et une recherche texte.
+- **Ajout** (`packageSkill`, `makeZip`) : le `SKILL.md` et les fichiers annexes du dossier du
+  skill (`references/`, `scripts/`, `assets/`…) sont téléchargés en brut puis rangés dans un ZIP
+  non compressé (méthode stored, UTF-8, `SKILL.md` à la racine, annexes dans leurs sous-dossiers,
+  entrées de dossiers), envoyé en multipart champ `files` sous `<slug>.zip` sur `POST /skills`,
+  comme le constructeur de skills de l'application (`skExtAdd`). Au-delà de 140 fichiers annexes
+  ou 6 Mo, seul le `SKILL.md` est envoyé et un message « sans ses fichiers annexes (trop lourds) »
+  s'affiche ; si l'arborescence GitHub n'est pas disponible, seul `SKILL.md` est envoyé. Les
+  erreurs serveur (413 trop lourd, 409 doublon, session expirée) passent par `skProblem` et les
+  notifications existantes ; le rafraîchissement de « Mes skills » reste `skWake`. Les commandes,
+  agents, hooks et serveurs MCP d'un plugin Claude ne sont pas installés : seuls les skills sont
+  listés et ajoutés. Les marketplaces tiers sont du contenu externe non vérifié par FS Plus ;
+  les skills ne sont pas exécutés par FS Plus, ils sont enregistrés dans le compte FranceStudent.
+- **UI et état** : dans `loader/src/work/app.js`, `sk.market` (marketplace sélectionné), `sk.ext`
+  (cache mémoire par marketplace : `loading`, `error`, `data`), `sk.form` (formulaire d'ajout),
+  filtres externes plugin/recherche ; fonctions `skExtLoad` (charge un marketplace à la demande) et
+  `skExtAdd` (prépare le ZIP et l'envoie). Rangée `.fsw-sk-markets` (pastilles, actif
+  `aria-pressed=true`, customs avec **×**, bouton **+ Ajouter**), intro `.fsw-sk-lead` adaptée,
+  barre `.fsw-sk-extbar`, note `.fsw-sk-note`, compteur « X sur N ajoutés ». Styles `.fsw-sk-*`
+  dans `work.css`. Le test `tools/market.test.mjs` (`node --test tools/market.test.mjs`) couvre
+  `parseInput`, `frontmatter`, `slug`/`humanTitle`, `makeZip`, `load`/`inspect`/`packageSkill`
+  avec un `fetch` factice, sans réseau.
+
 ### Compagnon de bureau (Windows)
 
 Le Compagnon est adapté du projet open source

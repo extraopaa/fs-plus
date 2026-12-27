@@ -15,6 +15,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 /// Version du serveur MCP GitHub officiel installé par FS Plus.
 const RELEASE: &str = "v2.4.2";
 const MAX_ARCHIVE: usize = 48 << 20;
+/// Taille maximale d'un fichier lu pour les marketplaces de skills (arbre, SKILL.md, annexe).
+const MAX_FETCH: usize = 16 << 20;
 
 fn data_dir() -> Option<PathBuf> {
     crate::log::dir()
@@ -56,12 +58,46 @@ fn perform(request: &Value) -> Result<Value, String> {
     match request["op"].as_str().unwrap_or("") {
         "status" => Ok(work_core::mcp::github_status(&dir)),
         "connect" => connect(&dir),
+        "fetch" => fetch(request["url"].as_str().unwrap_or("")),
         "disconnect" => {
             work_core::mcp::github_remove(&dir)?;
             Ok(work_core::mcp::github_status(&dir))
         }
         other => Err(format!("Unknown GitHub command \"{other}\".")),
     }
+}
+
+/// Lecture pour les marketplaces de skills : uniquement GitHub (contenu brut et API), en GET,
+/// avec les certificats et le proxy du système. La politique de sécurité de l'application
+/// interdit les requêtes de la page vers GitHub : elles passent par ce composant.
+/// Réponse : code HTTP et contenu encodé en base64.
+fn fetch(url: &str) -> Result<Value, String> {
+    if !(url.starts_with("https://raw.githubusercontent.com/")
+        || url.starts_with("https://api.github.com/"))
+    {
+        return Err("adresse refusée".into());
+    }
+    let headers = if url.starts_with("https://api.github.com/") {
+        vec!["Accept: application/vnd.github+json".to_owned()]
+    } else {
+        Vec::new()
+    };
+    let (status, body) = curl_get(url, MAX_FETCH, &headers, 30)?;
+    Ok(json!({ "status": status, "body": base64(&body) }))
+}
+
+fn base64(bytes: &[u8]) -> String {
+    const ABC: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let at = |i: usize| *chunk.get(i).unwrap_or(&0) as u32;
+        let n = at(0) << 16 | at(1) << 8 | at(2);
+        for i in 0..4 {
+            let letter = ABC[(n >> (18 - 6 * i)) as usize & 63] as char;
+            out.push(if i <= chunk.len() { letter } else { '=' });
+        }
+    }
+    out
 }
 
 /// Installe le serveur, l'ajoute à `mcp.json` sans jeton puis lance la connexion OAuth : le

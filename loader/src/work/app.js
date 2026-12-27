@@ -5384,6 +5384,37 @@
     Sciences: 'play',
     Organisation: 'actions',
   };
+  // Marketplaces personnalisés enregistrés (dépôts GitHub au format marketplace Claude Code).
+  // Forme : { id: 'custom:<repo minuscule>[@<ref>]', repo, ref, label }.
+  function skCustoms() {
+    const raw = store.get('markets', []);
+    const list = [];
+    const seen = new Set();
+    for (const entry of Array.isArray(raw) ? raw : []) {
+      if (!entry || typeof entry !== 'object' || typeof entry.repo !== 'string') continue;
+      const repo = entry.repo.trim();
+      if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)) continue;
+      const ref = typeof entry.ref === 'string' && entry.ref.trim() ? entry.ref.trim() : null;
+      const id = `custom:${repo.toLowerCase()}${ref ? `@${ref}` : ''}`;
+      if (entry.id !== id || seen.has(id)) continue;
+      seen.add(id);
+      list.push({ id, repo, ref, label: typeof entry.label === 'string' && entry.label.trim() ? entry.label.trim() : repo });
+    }
+    return list;
+  }
+
+  // Marketplaces Anthropic fournis par le moteur (loader/src/work/market.js).
+  function skPresets() {
+    const raw = Array.isArray(window.fsWorkMarket?.PRESETS) ? window.fsWorkMarket.PRESETS : [];
+    const list = [];
+    for (const p of raw) {
+      if (!p || typeof p.id !== 'string' || typeof p.repo !== 'string') continue;
+      if (p.id === 'fsplus' || list.some((x) => x.id === p.id)) continue;
+      list.push({ id: p.id, label: String(p.label || p.repo), repo: p.repo, ref: p.ref || null, note: String(p.note || '') });
+    }
+    return list;
+  }
+
   const sk = {
     catalog: Array.isArray(window.fsWorkSkills?.catalog) ? window.fsWorkSkills.catalog : [],
     node: null,
@@ -5392,9 +5423,15 @@
     loading: false,
     loaded: false,
     error: '',
-    busy: {}, // identifiant -> true pendant l'ajout
+    busy: {}, // identifiant (ou « market:id » pour un marketplace externe) -> true pendant l'ajout
     filter: '*',
     open: store.get('market', true) !== false,
+    market: store.get('marketplace', 'fsplus'), // marketplace sélectionné
+    customs: skCustoms(), // marketplaces ajoutés par la personne
+    ext: {}, // id -> { loading, loaded, error, progress, data }
+    extPlugin: '*', // filtre par plugin du marketplace externe
+    extQuery: '', // recherche dans un marketplace externe
+    form: { open: false, value: '', busy: false, error: '' }, // ajout d'un marketplace
   };
 
   const skSlug = (name) =>
@@ -5406,6 +5443,32 @@
       .replace(/^-+|-+$/g, '');
 
   const skKey = (item) => skSlug(item?.name) || String(item?.id || '');
+
+  function skMarkets() {
+    return [
+      { id: 'fsplus', label: 'FS Plus', repo: '', ref: null, note: '' },
+      ...skPresets(),
+      ...sk.customs.map((m) => ({ ...m, custom: true })),
+    ];
+  }
+
+  function skMarket() {
+    const list = skMarkets();
+    return list.find((m) => m.id === sk.market) || list[0];
+  }
+  if (!skMarkets().some((m) => m.id === sk.market)) sk.market = 'fsplus';
+
+  function skExtState(id) {
+    if (!sk.ext[id]) sk.ext[id] = { loading: false, loaded: false, error: '', progress: '', data: null };
+    return sk.ext[id];
+  }
+
+  // Minuscules sans accents, pour la recherche dans les titres et descriptions.
+  const skFold = (value) =>
+    String(value || '')
+      .normalize('NFD')
+      .replace(/\p{Diacritic}/gu, '')
+      .toLowerCase();
 
   function skCategories() {
     const list = [];
@@ -5462,6 +5525,17 @@
       return t("FranceStudent n'a pas reconnu le skill envoyé.", 'FranceStudent did not recognize the uploaded skill.');
     }
     return detail || t(`L'ajout a échoué (code ${response.status}).`, `Adding failed (code ${response.status}).`);
+  }
+
+  // La politique de sécurité (CSP) de l'application interdit les requêtes de la page vers
+  // GitHub : les marketplaces passent par le composant natif (fsplus:github, op « fetch »),
+  // limité à raw.githubusercontent.com et api.github.com. Réponse au format Response.
+  async function skFetch(url) {
+    const value = await native('fetch', { url: String(url) }, 'github', null, 60000);
+    const binary = atob(String(value?.body || ''));
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return new Response(bytes, { status: Number(value?.status) || 502 });
   }
 
   // SKILL.md du skill : en-tête name/description (comme le constructeur de l'application) puis la méthode.
@@ -5569,16 +5643,26 @@
     }
   }
 
-  function skCard(item) {
-    const key = skKey(item);
+  function skCard(item, marketId) {
+    const external = Boolean(marketId);
+    const key = external ? String(item.id) : skKey(item);
+    const busy = Boolean(sk.busy[external ? `${marketId}:${key}` : key]);
+    const title = external ? item.title || item.name || key : item.name;
+    const desc = item.description || '';
+    const category = external ? item.pluginTitle || '' : item.category || '';
     const card = U.el('article', 'fsw-sk-card');
     card.setAttribute('data-fsw-sk-id', key);
+    if (external) {
+      card.setAttribute('data-fsw-sk-market', marketId);
+      card.setAttribute('data-fsw-sk-plugin', category);
+      card.setAttribute('data-fsw-sk-q', skFold(`${title} ${desc} ${category}`));
+    }
     const cat = U.el('span', 'fsw-sk-cat');
-    cat.append(U.icon(SK_ICONS[item.category] || 'info', 'fsw-sk-cat-icon'), U.el('span', '', item.category || ''));
-    const name = U.el('h3', 'fsw-sk-card-name', item.name);
-    const desc = U.el('p', 'fsw-sk-card-desc', item.description || '');
+    cat.append(U.icon(SK_ICONS[category] || 'info', 'fsw-sk-cat-icon'), U.el('span', '', category));
+    const name = U.el('h3', 'fsw-sk-card-name', title);
+    const descEl = U.el('p', 'fsw-sk-card-desc', desc);
     const foot = U.el('div', 'fsw-sk-foot');
-    if (sk.busy[key]) {
+    if (busy) {
       const wait = U.el('button', 'fsw-sk-add', t('Ajout…', 'Adding…'));
       wait.type = 'button';
       wait.disabled = true;
@@ -5591,12 +5675,255 @@
       const add = U.el('button', 'fsw-sk-add', t('Ajouter', 'Add'));
       add.type = 'button';
       add.setAttribute('data-fsw-sk-act', 'add');
+      if (external) add.setAttribute('data-market', marketId);
       add.setAttribute('data-id', item.id);
-      add.setAttribute('aria-label', t(`Ajouter le skill ${item.name}`, `Add the ${item.name} skill`));
+      add.setAttribute('aria-label', t(`Ajouter le skill ${title}`, `Add the ${title} skill`));
       foot.append(add);
     }
-    card.append(cat, name, desc, foot);
+    card.append(cat, name, descEl, foot);
     return card;
+  }
+
+  // Champs du formulaire d'ajout d'un marketplace (mis à jour sans reconstruire le formulaire,
+  // pour ne pas perdre le focus pendant la saisie).
+  function skFormPaint() {
+    if (!sk.parts) return;
+    const { formBox, formInput, formSubmit, formErr } = sk.parts;
+    formBox.hidden = !sk.form.open;
+    formSubmit.disabled = sk.form.busy;
+    formSubmit.textContent = sk.form.busy ? t('Vérification…', 'Checking…') : t('Ajouter', 'Add');
+    formInput.disabled = sk.form.busy;
+    formErr.textContent = sk.form.error || '';
+    formErr.hidden = !sk.form.error;
+  }
+
+  function skSelectMarket(id) {
+    if (!skMarkets().some((m) => m.id === id)) id = 'fsplus';
+    const changed = sk.market !== id;
+    if (changed) {
+      sk.market = id;
+      sk.extPlugin = '*';
+      sk.extQuery = '';
+      sk.form.open = false;
+      sk.form.error = '';
+      store.set('marketplace', id);
+      skPaint();
+    }
+    if (id !== 'fsplus') skExtLoad(id);
+  }
+
+  function skDelMarket(id) {
+    if (!sk.customs.some((m) => m.id === id)) return;
+    sk.customs = sk.customs.filter((m) => m.id !== id);
+    store.set('markets', sk.customs);
+    delete sk.ext[id];
+    if (sk.market === id) {
+      sk.market = 'fsplus';
+      sk.extPlugin = '*';
+      sk.extQuery = '';
+      store.set('marketplace', 'fsplus');
+    }
+    skPaint();
+  }
+
+  async function skAddMarket() {
+    if (sk.form.busy) return;
+    const engine = window.fsWorkMarket;
+    const input = sk.parts?.formInput;
+    const value = String(input?.value ?? sk.form.value ?? '').trim();
+    sk.form.value = value;
+    if (!value) return;
+    const fail = (message) => {
+      sk.form.error = message;
+      skFormPaint();
+    };
+    if (!engine?.parseInput || !engine?.inspect) {
+      fail(t('Le moteur des marketplaces est indisponible.', 'The marketplace engine is unavailable.'));
+      return;
+    }
+    let parsed;
+    try {
+      parsed = engine.parseInput(value);
+    } catch (e) {
+      fail(e?.message || t('Lien de marketplace non reconnu.', 'Marketplace link not recognized.'));
+      return;
+    }
+    const repo = String(parsed?.repo || '').trim();
+    const ref = parsed?.ref ? String(parsed.ref).trim() : null;
+    if (!repo) {
+      fail(t('Lien de marketplace non reconnu.', 'Marketplace link not recognized.'));
+      return;
+    }
+    const exists = skMarkets().some(
+      (m) => m.repo && m.repo.toLowerCase() === repo.toLowerCase() && (m.ref || null) === ref
+    );
+    if (exists) {
+      fail(t('Ce marketplace est déjà dans la liste.', 'This marketplace is already in the list.'));
+      return;
+    }
+    sk.form.busy = true;
+    sk.form.error = '';
+    skFormPaint();
+    try {
+      const info = await engine.inspect({ repo, ref }, { fetch: skFetch });
+      const id = `custom:${repo.toLowerCase()}${ref ? `@${ref}` : ''}`;
+      const label = String(info?.name || repo).trim() || repo;
+      sk.customs = [...sk.customs.filter((m) => m.id !== id), { id, repo, ref, label }];
+      store.set('markets', sk.customs);
+      sk.form.busy = false;
+      sk.form.open = false;
+      sk.form.value = '';
+      sk.form.error = '';
+      if (sk.parts?.formInput) sk.parts.formInput.value = '';
+      sk.market = id;
+      sk.extPlugin = '*';
+      sk.extQuery = '';
+      store.set('marketplace', id);
+      skPaint();
+      toast(t(`Marketplace « ${label} » ajouté.`, `Marketplace “${label}” added.`), 'ok');
+      skExtLoad(id);
+    } catch (e) {
+      sk.form.busy = false;
+      fail(e?.message || t('Impossible de vérifier ce marketplace.', 'Could not check this marketplace.'));
+    }
+  }
+
+  async function skExtAdd(marketId, item) {
+    if (!item) return;
+    const key = `${marketId}:${item.id}`;
+    if (sk.busy[key]) return;
+    const engine = window.fsWorkMarket;
+    if (!engine?.packageSkill) {
+      toast(t('Le moteur des marketplaces est indisponible.', 'The marketplace engine is unavailable.'), 'error');
+      return;
+    }
+    sk.busy[key] = true;
+    skPaint();
+    try {
+      const token = await skToken();
+      const pkg = await engine.packageSkill(item, { fetch: skFetch });
+      if (!pkg?.blob) throw new Error(t("L'ajout a échoué. Réessaie.", 'Adding failed. Try again.'));
+      const form = new FormData();
+      form.append('files', new File([pkg.blob], pkg.filename || `${item.id}.zip`, { type: 'application/zip' }));
+      const response = await fetch(`${SK_API}/skills`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${token}` },
+        body: form,
+      });
+      if (!response.ok) throw new Error(await skProblem(response));
+      await response.json().catch(() => null);
+      delete sk.busy[key];
+      if (!sk.installed) sk.installed = new Set();
+      sk.installed.add(item.id);
+      sk.error = '';
+      skPaint();
+      const title = item.title || item.name || item.id;
+      toast(
+        pkg.limited
+          ? t(
+              `« ${title} » ajouté à Mes skills, sans ses fichiers annexes (trop lourds).`,
+              `“${title}” added to My skills, without its extra files (too large).`
+            )
+          : t(`« ${title} » ajouté à Mes skills.`, `“${title}” added to My skills.`),
+        'ok'
+      );
+      skWake(item.id);
+    } catch (e) {
+      delete sk.busy[key];
+      skPaint();
+      toast(e?.message || t("L'ajout a échoué. Réessaie.", 'Adding failed. Try again.'), 'error');
+    }
+  }
+
+  // Chargement d'un marketplace externe (Anthropic ou personnalisé) via window.fsWorkMarket.
+  async function skExtLoad(id, force = false) {
+    const market = skMarkets().find((m) => m.id === id);
+    if (!market || id === 'fsplus') return;
+    const st = skExtState(id);
+    if (st.loading) return;
+    if (st.loaded && !force) return;
+    const engine = window.fsWorkMarket;
+    if (!engine?.load) {
+      st.error = t('Le moteur des marketplaces est indisponible.', 'The marketplace engine is unavailable.');
+      st.loading = false;
+      st.loaded = false;
+      skPaint();
+      return;
+    }
+    st.loading = true;
+    st.loaded = false;
+    st.error = '';
+    st.data = null;
+    st.progress = t('Chargement du marketplace…', 'Loading marketplace…');
+    sk.extPlugin = '*';
+    sk.extQuery = '';
+    skPaint();
+    try {
+      const data = await engine.load(
+        { repo: market.repo, ref: market.ref || null },
+        {
+          force,
+          fetch: skFetch,
+          onProgress: (text) => {
+            st.progress = String(text || '');
+            skPaintProgress(id);
+          },
+        }
+      );
+      if (!skMarkets().some((m) => m.id === id)) return; // marketplace retiré entre-temps
+      st.data = data && Array.isArray(data.skills) ? data : { ...(data || {}), skills: [] };
+      st.loaded = true;
+      st.loading = false;
+      st.error = '';
+      if (sk.market === id) skPaint();
+    } catch (e) {
+      if (!skMarkets().some((m) => m.id === id)) return;
+      st.error = e?.message || t('Impossible de charger ce marketplace.', 'Could not load this marketplace.');
+      st.loading = false;
+      st.loaded = false;
+      if (sk.market === id) skPaint();
+    }
+  }
+
+  // Progression du chargement : ne remplace que le texte du statut (pas toute la grille).
+  function skPaintProgress(id) {
+    if (!sk.node || !sk.parts || !sk.open || sk.market !== id) return;
+    const st = sk.ext[id];
+    if (!st || !st.loading) return;
+    const { status } = sk.parts;
+    status.textContent = '';
+    status.classList.remove('is-error');
+    status.hidden = false;
+    status.append(U.el('span', 'fsw-sk-progress', st.progress || t('Chargement du marketplace…', 'Loading marketplace…')));
+  }
+
+  // Filtre les cartes externes déjà construites (plugin et recherche), sans reconstruire la grille.
+  function skExtApplyFilter() {
+    if (!sk.node || !sk.parts || sk.market === 'fsplus') return;
+    const st = sk.ext[sk.market];
+    const data = st?.data;
+    if (!st || !st.loaded || !data) return;
+    const { grid, status } = sk.parts;
+    const skills = Array.isArray(data.skills) ? data.skills : [];
+    if (!skills.length) return;
+    const q = skFold(String(sk.extQuery || '').trim());
+    const plugin = sk.extPlugin || '*';
+    let shown = 0;
+    for (const card of grid.children) {
+      const okPlugin = plugin === '*' || card.getAttribute('data-fsw-sk-plugin') === plugin;
+      const okQuery = !q || (card.getAttribute('data-fsw-sk-q') || '').includes(q);
+      const show = okPlugin && okQuery;
+      card.hidden = !show;
+      if (show) shown++;
+    }
+    status.textContent = '';
+    status.classList.remove('is-error');
+    if (shown === 0) {
+      status.hidden = false;
+      status.append(U.el('span', '', t('Aucun skill ne correspond à ta recherche.', 'No skill matches your search.')));
+    } else {
+      status.hidden = true;
+    }
   }
 
   function skBuild() {
@@ -5617,24 +5944,69 @@
     head.append(title, toggle);
 
     const body = U.el('div', 'fsw-sk-body');
-    body.append(
-      U.el(
-        'p',
-        'fsw-sk-lead',
-        t(
-          "Des skills prêts à l'emploi, créés par FS Plus. « Ajouter » les enregistre vraiment dans ton compte FranceStudent : ils arrivent dans « Mes skills » et l'IA les utilise dans le chat.",
-          'Ready-made skills from FS Plus. "Add" really saves them to your FranceStudent account: they show up in "My skills" and the AI uses them in chat.'
-        )
-      )
-    );
+    const lead = U.el('p', 'fsw-sk-lead', '');
+    const note = U.el('p', 'fsw-sk-note', '');
+    note.hidden = true;
+    const markets = U.el('div', 'fsw-sk-markets');
+    markets.setAttribute('role', 'group');
+    markets.setAttribute('aria-label', t('Marketplaces', 'Marketplaces'));
+
+    // Formulaire d'ajout d'un marketplace : construit une fois, jamais reconstruit par skPaint.
+    const formBox = U.el('form', 'fsw-sk-addform');
+    formBox.hidden = true;
+    const formInput = U.el('input', 'fsw-sk-input');
+    formInput.type = 'text';
+    formInput.placeholder = t('owner/repo ou lien GitHub du marketplace', 'GitHub owner/repo or marketplace link');
+    formInput.setAttribute('aria-label', t('Dépôt GitHub du marketplace', 'Marketplace GitHub repository'));
+    formInput.autocomplete = 'off';
+    formInput.spellcheck = false;
+    const formSubmit = U.el('button', 'fsw-sk-submit', t('Ajouter', 'Add'));
+    formSubmit.type = 'submit';
+    const formCancel = U.el('button', 'fsw-sk-chip', t('Annuler', 'Cancel'));
+    formCancel.type = 'button';
+    formCancel.setAttribute('data-fsw-sk-act', 'cancelmarket');
+    const formErr = U.el('div', 'fsw-sk-formerr');
+    formErr.hidden = true;
+    formErr.setAttribute('role', 'alert');
+    formBox.append(formInput, formSubmit, formCancel, formErr);
+
     const filters = U.el('div', 'fsw-sk-filters');
     filters.setAttribute('role', 'group');
+    const extbar = U.el('div', 'fsw-sk-extbar');
+    extbar.hidden = true;
+    const extSelect = U.el('select', 'fsw-sk-select');
+    extSelect.setAttribute('aria-label', t('Filtrer par plugin', 'Filter by plugin'));
+    const extSearch = U.el('input', 'fsw-sk-input');
+    extSearch.type = 'search';
+    extSearch.placeholder = t('Rechercher un skill…', 'Search for a skill…');
+    extSearch.setAttribute('aria-label', t('Rechercher un skill', 'Search for a skill'));
+    extbar.append(extSelect, extSearch);
+
     const grid = U.el('div', 'fsw-sk-grid');
     const status = U.el('div', 'fsw-sk-status');
     status.hidden = true;
-    body.append(filters, grid, status);
+    status.setAttribute('role', 'status');
+    body.append(lead, note, markets, formBox, filters, extbar, grid, status);
     section.append(head, body);
-    sk.parts = { body, toggle, toggleText, count, filters, grid, status };
+    sk.parts = {
+      body,
+      toggle,
+      toggleText,
+      count,
+      lead,
+      note,
+      markets,
+      formBox,
+      formInput,
+      formSubmit,
+      formErr,
+      filters,
+      extbar,
+      extSelect,
+      extSearch,
+      grid,
+      status,
+    };
 
     section.addEventListener('click', (e) => {
       const button = e.target?.closest?.('[data-fsw-sk-act]');
@@ -5644,69 +6016,244 @@
         sk.open = !sk.open;
         store.set('market', sk.open);
         skPaint();
+      } else if (act === 'market') {
+        skSelectMarket(button.getAttribute('data-market') || 'fsplus');
+      } else if (act === 'addmarket') {
+        sk.form.open = !sk.form.open;
+        sk.form.error = '';
+        skPaint();
+        if (sk.form.open) {
+          try {
+            sk.parts?.formInput?.focus();
+          } catch {
+            // Rien à faire.
+          }
+        }
+      } else if (act === 'cancelmarket') {
+        sk.form.open = false;
+        sk.form.error = '';
+        sk.form.value = '';
+        if (sk.parts?.formInput) sk.parts.formInput.value = '';
+        skPaint();
+      } else if (act === 'delmarket') {
+        skDelMarket(button.getAttribute('data-market') || '');
       } else if (act === 'filter') {
         sk.filter = button.getAttribute('data-cat') || '*';
         skPaint();
       } else if (act === 'retry') {
         skLoad();
+      } else if (act === 'extretry') {
+        skExtLoad(button.getAttribute('data-market') || sk.market, true);
       } else if (act === 'add') {
-        const item = sk.catalog.find((x) => x.id === button.getAttribute('data-id'));
-        if (item) skAdd(item);
+        const mid = button.getAttribute('data-market') || 'fsplus';
+        const id = button.getAttribute('data-id');
+        if (mid === 'fsplus') {
+          const item = sk.catalog.find((x) => x.id === id);
+          if (item) skAdd(item);
+        } else {
+          const item = (sk.ext[mid]?.data?.skills || []).find((x) => x.id === id);
+          if (item) skExtAdd(mid, item);
+        }
       }
+    });
+    formBox.addEventListener('submit', (e) => {
+      e.preventDefault();
+      skAddMarket();
+    });
+    formInput.addEventListener('input', () => {
+      sk.form.value = formInput.value;
+      if (sk.form.error) {
+        sk.form.error = '';
+        formErr.textContent = '';
+        formErr.hidden = true;
+      }
+    });
+    extSelect.addEventListener('change', () => {
+      sk.extPlugin = extSelect.value || '*';
+      skPaint();
+    });
+    extSearch.addEventListener('input', () => {
+      sk.extQuery = extSearch.value || '';
+      skExtApplyFilter();
     });
     return section;
   }
 
   function skPaint() {
     if (!sk.node || !sk.parts) return;
-    const { body, toggle, toggleText, count, filters, grid, status } = sk.parts;
+    const { body, toggle, toggleText, count, lead, note, markets, filters, extbar, extSelect, extSearch, grid, status } =
+      sk.parts;
     body.hidden = !sk.open;
     toggle.setAttribute('aria-expanded', String(sk.open));
     toggleText.textContent = sk.open ? t('Masquer', 'Hide') : t('Afficher', 'Show');
-    const total = sk.catalog.length;
-    const done = sk.installed ? sk.catalog.filter((item) => sk.installed.has(skKey(item))).length : 0;
+    const market = skMarket();
+    const external = market.id !== 'fsplus';
+    const st = external ? sk.ext[market.id] || null : null;
+    const data = st?.data || null;
+    const skills = Array.isArray(data?.skills) ? data.skills : [];
+
+    // Compteur d'en-tête : skills du marketplace sélectionné déjà présents dans le compte.
+    let total = sk.catalog.length;
+    let done = sk.installed ? sk.catalog.filter((item) => sk.installed.has(skKey(item))).length : 0;
+    if (external) {
+      total = skills.length;
+      done = sk.installed ? skills.filter((item) => sk.installed.has(item.id)).length : 0;
+    }
     count.hidden = !sk.installed || done === 0;
     count.textContent = t(`${done} sur ${total} ajoutés`, `${done} of ${total} added`);
     if (!sk.open) return;
 
-    filters.textContent = '';
-    const cats = skCategories();
-    if (cats.length > 1) {
-      for (const cat of ['*', ...cats]) {
-        const chip = U.el('button', 'fsw-sk-chip', cat === '*' ? t('Tous', 'All') : cat);
-        chip.type = 'button';
-        chip.setAttribute('data-fsw-sk-act', 'filter');
-        chip.setAttribute('data-cat', cat);
-        chip.setAttribute('aria-pressed', String(sk.filter === cat));
-        filters.append(chip);
+    // Pastilles des marketplaces.
+    markets.textContent = '';
+    for (const m of skMarkets()) {
+      const active = m.id === market.id;
+      const chip = U.el('button', 'fsw-sk-chip', m.label);
+      chip.type = 'button';
+      chip.setAttribute('data-fsw-sk-act', 'market');
+      chip.setAttribute('data-market', m.id);
+      chip.setAttribute('aria-pressed', String(active));
+      if (m.repo) chip.title = m.note ? `${m.repo} — ${m.note}` : m.repo;
+      if (m.custom) {
+        const wrap = U.el('span', 'fsw-sk-mchip');
+        const del = U.el('button', 'fsw-sk-x', '×');
+        del.type = 'button';
+        del.setAttribute('data-fsw-sk-act', 'delmarket');
+        del.setAttribute('data-market', m.id);
+        del.setAttribute('aria-label', t(`Retirer le marketplace ${m.label}`, `Remove the ${m.label} marketplace`));
+        del.title = t('Retirer ce marketplace', 'Remove this marketplace');
+        wrap.append(chip, del);
+        markets.append(wrap);
+      } else {
+        markets.append(chip);
       }
-      filters.hidden = false;
-    } else {
-      filters.hidden = true;
+    }
+    const addMarket = U.el('button', 'fsw-sk-addmarket', t('+ Ajouter', '+ Add'));
+    addMarket.type = 'button';
+    addMarket.setAttribute('data-fsw-sk-act', 'addmarket');
+    addMarket.setAttribute('aria-expanded', String(sk.form.open));
+    markets.append(addMarket);
+
+    skFormPaint();
+
+    // Intro et note (entrées ignorées du marketplace).
+    lead.textContent = external
+      ? t(
+          `Skills du marketplace « ${market.label} » (${market.repo}). « Ajouter » les enregistre dans ton compte FranceStudent : ils arrivent dans « Mes skills » et l'IA les utilise dans le chat.`,
+          `Skills from the “${market.label}” marketplace (${market.repo}). "Add" saves them to your FranceStudent account: they show up in "My skills" and the AI uses them in chat.`
+        )
+      : t(
+          "Des skills prêts à l'emploi, créés par FS Plus. « Ajouter » les enregistre vraiment dans ton compte FranceStudent : ils arrivent dans « Mes skills » et l'IA les utilise dans le chat.",
+          'Ready-made skills from FS Plus. "Add" really saves them to your FranceStudent account: they show up in "My skills" and the AI uses them in chat.'
+        );
+    const ignored = external && data && Number(data.ignored) > 0 ? Number(data.ignored) : 0;
+    note.hidden = !ignored;
+    note.textContent = ignored
+      ? t(
+          `${ignored} entrées sans skill dans ce dépôt (ou hébergées ailleurs) ne sont pas listées.`,
+          `${ignored} entries without a skill in this repository (or hosted elsewhere) are not listed.`
+        )
+      : '';
+
+    // Filtres par catégorie : catalogue FS Plus seulement.
+    filters.textContent = '';
+    filters.hidden = true;
+    if (!external) {
+      const cats = skCategories();
+      if (cats.length > 1) {
+        for (const cat of ['*', ...cats]) {
+          const chip = U.el('button', 'fsw-sk-chip', cat === '*' ? t('Tous', 'All') : cat);
+          chip.type = 'button';
+          chip.setAttribute('data-fsw-sk-act', 'filter');
+          chip.setAttribute('data-cat', cat);
+          chip.setAttribute('aria-pressed', String(sk.filter === cat));
+          filters.append(chip);
+        }
+        filters.hidden = false;
+      }
     }
 
-    grid.textContent = '';
-    const list = sk.catalog.filter((item) => sk.filter === '*' || item.category === sk.filter);
-    for (const item of list) grid.append(skCard(item));
+    // Barre des marketplaces externes : filtre par plugin + recherche (éléments conservés).
+    extbar.hidden = true;
+    if (external && data && skills.length) {
+      const plugins = [];
+      const counts = new Map();
+      for (const item of skills) {
+        const name = item.pluginTitle || item.plugin || '';
+        if (!counts.has(name)) {
+          plugins.push(name);
+          counts.set(name, 0);
+        }
+        counts.set(name, counts.get(name) + 1);
+      }
+      if (sk.extPlugin !== '*' && !counts.has(sk.extPlugin)) sk.extPlugin = '*';
+      const sig = plugins.map((p) => `${p}:${counts.get(p)}`).join('|');
+      if (extSelect.getAttribute('data-sig') !== sig) {
+        extSelect.textContent = '';
+        const all = U.el('option', '', `${t('Tous les plugins', 'All plugins')} (${skills.length})`);
+        all.value = '*';
+        extSelect.append(all);
+        for (const p of plugins) {
+          const opt = U.el('option', '', `${p} (${counts.get(p)})`);
+          opt.value = p;
+          extSelect.append(opt);
+        }
+        extSelect.setAttribute('data-sig', sig);
+      }
+      extSelect.value = sk.extPlugin;
+      extSelect.hidden = plugins.length <= 1;
+      if (extSearch.value !== sk.extQuery) extSearch.value = sk.extQuery;
+      extbar.hidden = false;
+    }
 
+    // Grille.
+    grid.textContent = '';
+    if (!external) {
+      const list = sk.catalog.filter((item) => sk.filter === '*' || item.category === sk.filter);
+      for (const item of list) grid.append(skCard(item));
+    } else if (data && skills.length) {
+      for (const item of skills) grid.append(skCard(item, market.id));
+    }
+
+    // Statut.
     status.textContent = '';
     status.classList.remove('is-error');
-    if (sk.error) {
+    status.hidden = true;
+    if (!external) {
+      if (sk.error) {
+        status.hidden = false;
+        status.classList.add('is-error');
+        status.append(U.el('span', '', sk.error));
+        const retry = U.el('button', 'fsw-sk-retry', t('Réessayer', 'Retry'));
+        retry.type = 'button';
+        retry.setAttribute('data-fsw-sk-act', 'retry');
+        status.append(retry);
+      } else if (sk.loading && !sk.loaded) {
+        status.hidden = false;
+        status.append(U.el('span', '', t('Vérification de tes skills…', 'Checking your skills…')));
+      } else if (!grid.children.length) {
+        status.hidden = false;
+        status.append(U.el('span', '', t('Aucun skill dans cette catégorie.', 'No skill in this category.')));
+      }
+    } else if (!st) {
+      status.hidden = false;
+      status.append(U.el('span', 'fsw-sk-progress', t('Chargement du marketplace…', 'Loading marketplace…')));
+    } else if (st.error) {
       status.hidden = false;
       status.classList.add('is-error');
-      status.append(U.el('span', '', sk.error));
+      status.append(U.el('span', '', st.error));
       const retry = U.el('button', 'fsw-sk-retry', t('Réessayer', 'Retry'));
       retry.type = 'button';
-      retry.setAttribute('data-fsw-sk-act', 'retry');
+      retry.setAttribute('data-fsw-sk-act', 'extretry');
+      retry.setAttribute('data-market', market.id);
       status.append(retry);
-    } else if (sk.loading && !sk.loaded) {
+    } else if (st.loading || !st.loaded) {
       status.hidden = false;
-      status.append(U.el('span', '', t('Vérification de tes skills…', 'Checking your skills…')));
-    } else if (!list.length) {
+      status.append(U.el('span', 'fsw-sk-progress', st.progress || t('Chargement du marketplace…', 'Loading marketplace…')));
+    } else if (!skills.length) {
       status.hidden = false;
-      status.append(U.el('span', '', t('Aucun skill dans cette catégorie.', 'No skill in this category.')));
+      status.append(U.el('span', '', t('Aucun skill trouvé dans ce marketplace.', 'No skill found in this marketplace.')));
     } else {
-      status.hidden = true;
+      skExtApplyFilter();
     }
   }
 
@@ -5729,6 +6276,7 @@
     anchor.insertAdjacentElement('afterend', sk.node);
     skPaint();
     skLoad();
+    if (sk.market !== 'fsplus') skExtLoad(sk.market);
   }
 
   // --- Dépôt de fichiers : glisser-déposer des documents et des photos dans le chat --------

@@ -17,6 +17,8 @@ use windows::Win32::Networking::WinHttp::*;
 /// Version du serveur MCP GitHub officiel installé par FS Plus.
 const RELEASE: &str = "v2.4.2";
 const MAX_ZIP: usize = 48 << 20;
+/// Taille maximale d'un fichier lu pour les marketplaces de skills (arbre, SKILL.md, annexe).
+const MAX_FETCH: usize = 16 << 20;
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 /// Réponses qui attendent le fil de la fenêtre, seul autorisé à parler à la page.
@@ -71,12 +73,32 @@ fn perform(request: &Value) -> Result<Value, String> {
     match request["op"].as_str().unwrap_or("") {
         "status" => Ok(work_core::mcp::github_status(&dir)),
         "connect" => connect(&dir),
+        "fetch" => fetch(request["url"].as_str().unwrap_or("")),
         "disconnect" => {
             work_core::mcp::github_remove(&dir)?;
             Ok(work_core::mcp::github_status(&dir))
         }
         other => Err(format!("Unknown GitHub command \"{other}\".")),
     }
+}
+
+/// Lecture pour les marketplaces de skills : uniquement GitHub (contenu brut et API), en GET,
+/// avec les services de Windows (proxy et certificats du PC). La politique de sécurité de
+/// l'application interdit les requêtes de la page vers GitHub : elle passent par ce composant.
+/// Réponse : code HTTP et contenu encodé en base64.
+fn fetch(url: &str) -> Result<Value, String> {
+    if !(url.starts_with("https://raw.githubusercontent.com/")
+        || url.starts_with("https://api.github.com/"))
+    {
+        return Err("adresse refusée".into());
+    }
+    let headers = if url.starts_with("https://api.github.com/") {
+        "Accept: application/vnd.github+json\r\nUser-Agent: FS-Plus\r\nX-GitHub-Api-Version: 2022-11-28\r\n"
+    } else {
+        "User-Agent: FS-Plus\r\n"
+    };
+    let (status, body) = http_get(url, MAX_FETCH, Some(headers))?;
+    Ok(json!({ "status": status, "body": crate::live::base64(&body) }))
 }
 
 /// Installe le serveur, l'ajoute à `mcp.json` sans jeton puis lance la connexion OAuth : le

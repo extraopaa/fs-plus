@@ -2573,8 +2573,12 @@ html[data-lg-on] .fsw-toast {
 }
 
 .fsw-sk-card-desc {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 8;
   flex: 1 1 auto;
   margin: 0;
+  overflow: hidden;
   font-size: 12.5px;
   line-height: 1.5;
   color: var(--muted-foreground, #a1a1aa);
@@ -2656,12 +2660,180 @@ html[data-lg-on] .fsw-toast {
   background: color-mix(in srgb, var(--foreground, #fff) 8%, transparent);
 }
 
+.fsw-sk-note {
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted-foreground, #a1a1aa);
+}
+
+.fsw-sk-markets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.fsw-sk-mchip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.fsw-sk-mchip .fsw-sk-x {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted-foreground, #a1a1aa);
+  font-size: 14px;
+  line-height: 1;
+}
+
+.fsw-sk-mchip .fsw-sk-x:hover {
+  color: #f87171;
+  background: color-mix(in srgb, #f87171 14%, transparent);
+}
+
+.fsw-sk-addmarket {
+  height: 26px;
+  padding: 0 11px;
+  border: 1px dashed var(--border, #94a3b824);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--foreground, #f4f7fa);
+  font-size: 12px;
+  line-height: 1;
+}
+
+.fsw-sk-addmarket:hover,
+.fsw-sk-addmarket[aria-expanded="true"] {
+  border-color: color-mix(in srgb, var(--foreground, #fff) 35%, transparent);
+  background: color-mix(in srgb, var(--foreground, #fff) 8%, transparent);
+}
+
+.fsw-sk-addform {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.fsw-sk-addform .fsw-sk-input {
+  flex: 1 1 220px;
+  min-width: 180px;
+}
+
+.fsw-sk-formerr {
+  flex-basis: 100%;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--destructive, #e03e3e);
+}
+
+.fsw-sk-input,
+.fsw-sk-select {
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--border, #94a3b824);
+  border-radius: 8px;
+  color: var(--foreground, #f4f7fa);
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1;
+}
+
+.fsw-sk-input {
+  background: color-mix(in srgb, var(--background, #05070c) 70%, transparent);
+}
+
+.fsw-sk-select {
+  max-width: 100%;
+  padding-right: 6px;
+  background: var(--background, #05070c);
+}
+
+.fsw-sk-input::placeholder {
+  color: var(--muted-foreground, #a1a1aa);
+  opacity: 1;
+}
+
+.fsw-sk-addform .fsw-sk-submit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--primary, #c7d2fe);
+  color: var(--primary-foreground, #0b1020);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.fsw-sk-addform .fsw-sk-submit:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.fsw-sk-addform .fsw-sk-submit:disabled {
+  opacity: .6;
+  cursor: default;
+}
+
+.fsw-sk-extbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0 10px;
+}
+
+.fsw-sk-extbar .fsw-sk-input {
+  flex: 1 1 180px;
+  min-width: 160px;
+}
+
+.fsw-sk-progress {
+  opacity: .9;
+}
+
 .fsw-sk-add:focus-visible,
 .fsw-sk-toggle:focus-visible,
 .fsw-sk-chip:focus-visible,
-.fsw-sk-retry:focus-visible {
+.fsw-sk-retry:focus-visible,
+.fsw-sk-addmarket:focus-visible,
+.fsw-sk-x:focus-visible,
+.fsw-sk-input:focus-visible,
+.fsw-sk-select:focus-visible,
+.fsw-sk-submit:focus-visible {
   outline: 2px solid var(--ring, #6366f1);
   outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+  .fsw-sk-addform {
+    align-items: stretch;
+  }
+
+  .fsw-sk-addform .fsw-sk-input {
+    flex-basis: 100%;
+    min-width: 0;
+    width: 100%;
+  }
+
+  .fsw-sk-extbar .fsw-sk-input {
+    flex-basis: 100%;
+  }
 }
 
 /* --- Compagnon de bureau : réglages (inspiré du projet de leo51500) ------------------------- */
