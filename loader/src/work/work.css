@@ -488,10 +488,10 @@ html[data-lg-on] #fsw-dock {
 .fsw-dtab {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
   flex: none;
   height: 28px;
-  padding: 0 7px;
+  padding: 0 6px;
   border-radius: 8px;
   font-size: 11.5px;
   color: var(--muted-foreground, #b0b5bf);
@@ -1141,6 +1141,289 @@ html[data-lg-on] #fsw-dock {
 
 .fsw-team-report .fsw-output {
   margin-top: 6px;
+}
+
+/* --- Activité (fil en direct) --------------------------------------------------------------- */
+
+.fsw-act-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  flex-wrap: wrap;
+  padding: 2px 2px 4px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--foreground, #f3f4f7);
+}
+
+.fsw-act-head-text {
+  overflow-wrap: anywhere;
+}
+
+.fsw-act-head-sub {
+  flex-basis: 100%;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--muted-foreground, #a1a1aa);
+}
+
+.fsw-act-spin {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: fsw-spin .8s linear infinite;
+}
+
+.fsw-act-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.fsw-act-item {
+  flex: none;
+  border-radius: 10px;
+}
+
+.fsw-act-item > summary {
+  list-style: none;
+}
+
+.fsw-act-item > summary::-webkit-details-marker {
+  display: none;
+}
+
+.fsw-act-tools > summary::after,
+.fsw-act-end > summary::after {
+  content: "▸";
+  margin-left: auto;
+  padding-left: 4px;
+  font-size: 10px;
+  color: var(--muted-foreground, #a1a1aa);
+  opacity: .7;
+}
+
+.fsw-act-tools[open] > summary::after,
+.fsw-act-end[open] > summary::after {
+  content: "▾";
+}
+
+.fsw-act-tools > summary,
+.fsw-act-end > summary {
+  cursor: pointer;
+  padding: 5px 6px;
+  border-radius: 9px;
+}
+
+.fsw-act-tools > summary:hover,
+.fsw-act-end > summary:hover {
+  background: color-mix(in srgb, var(--foreground, #fff) 6%, transparent);
+}
+
+.fsw-act-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+  padding: 5px 6px;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.fsw-act-ico {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+.fsw-act-ico[data-family=read],
+.fsw-act-ico[data-family=search] {
+  color: #4ade80;
+}
+
+.fsw-act-ico[data-family=edit] {
+  color: #c084fc;
+}
+
+.fsw-act-ico[data-family=run] {
+  color: #fb923c;
+}
+
+.fsw-act-ico[data-family=browse] {
+  color: #60a5fa;
+}
+
+.fsw-act-ico[data-family=other] {
+  color: var(--muted-foreground, #a1a1aa);
+}
+
+.fsw-act-bad {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: #e0483a;
+}
+
+.fsw-act-title {
+  min-width: 0;
+  color: var(--foreground, #f3f4f7);
+  overflow-wrap: anywhere;
+}
+
+.fsw-act-item[data-state=failed] .fsw-act-title {
+  color: #f87171;
+}
+
+.fsw-act-item[data-state=done] .fsw-act-title {
+  opacity: .92;
+}
+
+.fsw-act-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 4px 6px 8px 24px;
+}
+
+.fsw-act-sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--muted-foreground, #b0b5bf);
+}
+
+.fsw-act-sub-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fsw-act-state {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  opacity: .75;
+}
+
+.fsw-act-sub[data-state=failed] .fsw-act-state,
+.fsw-act-sub[data-state=blocked] .fsw-act-state {
+  color: #e0483a;
+  opacity: 1;
+}
+
+/* Couleur propre à chaque sous-agent (badge, nom, point et carte). */
+
+#fsw-dock [data-tone=teal] { --fsw-tone: #2dd4bf; }
+#fsw-dock [data-tone=violet] { --fsw-tone: #a78bfa; }
+#fsw-dock [data-tone=amber] { --fsw-tone: #fbbf24; }
+#fsw-dock [data-tone=sky] { --fsw-tone: #60a5fa; }
+#fsw-dock [data-tone=orange] { --fsw-tone: #fb923c; }
+#fsw-dock [data-tone=pink] { --fsw-tone: #f472b6; }
+
+.fsw-act-badge {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  color: #0b0b0e;
+  background: var(--fsw-tone, #9ca3af);
+}
+
+.fsw-act-badge svg {
+  width: 12px;
+  height: 12px;
+}
+
+.fsw-act-agent {
+  font-weight: 600;
+  color: var(--fsw-tone, inherit);
+}
+
+.fsw-act-join,
+.fsw-act-text {
+  font-size: 12px;
+  color: var(--foreground, #e5e7eb);
+  opacity: .88;
+}
+
+.fsw-act-dur {
+  font-size: 11px;
+  color: var(--muted-foreground, #a1a1aa);
+}
+
+.fsw-act-live {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 0 6px 4px 24px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--muted-foreground, #b0b5bf);
+}
+
+.fsw-act-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-top: 5px;
+  border-radius: 50%;
+  background: var(--fsw-tone, #9ca3af);
+  animation: fsw-pulse 1.2s ease-in-out infinite;
+}
+
+.fsw-act-live-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.fsw-act-more {
+  margin: 0 6px 4px 24px;
+}
+
+.fsw-act-more > summary {
+  cursor: pointer;
+  padding: 2px 0;
+  font-size: 11px;
+  color: var(--muted-foreground, #a1a1aa);
+}
+
+.fsw-act-more > summary:hover {
+  color: var(--foreground, #f3f4f7);
+}
+
+.fsw-act-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px 0 2px;
+}
+
+/* Pastille animée sur l'onglet Activité quand un travail est en cours. */
+
+.fsw-dtab[data-tab=activity][data-busy=true]::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #3b8cff;
+  animation: fsw-pulse 1.2s ease-in-out infinite;
+}
+
+.fsw-team-card[data-tone] .fsw-team-head b {
+  color: var(--fsw-tone);
 }
 
 /* --- Terminal ------------------------------------------------------------------------------- */
@@ -3481,6 +3764,12 @@ html[data-lg-on] .fsw-toast {
 
   .fsw-winter-snow {
     display: none !important;
+  }
+
+  .fsw-act-spin,
+  .fsw-act-dot,
+  .fsw-dtab[data-tab=activity][data-busy=true]::after {
+    animation: none !important;
   }
 
   html[data-fsp-top] .app-shell,

@@ -225,3 +225,153 @@ test('commandes fswork agent : lancer, attendre, lister, arrêter, refus', () =>
   assert.match(L.NOTES.equipe, /fswork agent wait/);
   assert.match(L.AGENT_HELP, /in the background/);
 });
+
+test('activité : tons, familles et cibles', () => {
+  eq([...L.ACTIVITY_TONES], ['teal', 'violet', 'amber', 'sky', 'orange', 'pink']);
+  assert.equal(L.activityTone(1), 'teal');
+  assert.equal(L.activityTone(2), 'violet');
+  assert.equal(L.activityTone(7), 'teal');
+  assert.equal(L.activityTone('Codeur 3'), 'amber');
+  assert.equal(L.activityTone('x'), L.ACTIVITY_TONES['x'.charCodeAt(0) % 6]);
+  assert.equal(L.activityTone(null), 'teal');
+  assert.equal(L.activityTone(undefined), 'teal');
+  assert.equal(L.activityFamily('read_file'), 'read');
+  assert.equal(L.activityFamily('list_directory'), 'read');
+  assert.equal(L.activityFamily('search_files'), 'search');
+  assert.equal(L.activityFamily('edit_file'), 'edit');
+  assert.equal(L.activityFamily('write_file'), 'edit');
+  assert.equal(L.activityFamily('run_command'), 'run');
+  assert.equal(L.activityFamily('browse'), 'browse');
+  assert.equal(L.activityFamily('inconnu'), 'other');
+  assert.equal(L.activityTarget({ args: { path: 'a/b.js' } }), 'a/b.js');
+  assert.equal(L.activityTarget({ args: { command: '  npm   test\n --x ' } }), 'npm test --x');
+  assert.equal(L.activityTarget({ args: { query: 'mot' } }), 'mot');
+  assert.equal(L.activityTarget({ args: { role: 'codeur' } }), 'codeur');
+  assert.equal(L.activityTarget({ args: {} }), '');
+  assert.equal(L.activityTarget(null), '');
+});
+
+test('activité : durée écoulée', () => {
+  assert.equal(L.formatElapsed(0), '0 s');
+  assert.equal(L.formatElapsed(-5), '0 s');
+  assert.equal(L.formatElapsed(NaN), '0 s');
+  assert.equal(L.formatElapsed(900), '0 s');
+  assert.equal(L.formatElapsed(1500), '1 s');
+  assert.equal(L.formatElapsed(59000), '59 s');
+  assert.equal(L.formatElapsed(60000), '1 min 0 s');
+  assert.equal(L.formatElapsed(65000), '1 min 5 s');
+  assert.equal(L.formatElapsed(3661000), '1 h 01 min');
+});
+
+test('activité : étapes principales regroupées, sous-agents exclus', () => {
+  const steps = [
+    { id: 's1', name: 'read_file', args: { path: 'a.js' }, state: 'done', startedAt: 1000, endedAt: 1100 },
+    { id: 's2', name: 'run_command', args: { command: 'npm test' }, state: 'done', startedAt: 1200, endedAt: 2000 },
+    { id: 's3', name: 'read_file', args: { path: 'b.js' }, state: 'done', startedAt: 2100, endedAt: 2200 },
+    { id: 'a1', name: 'agent', args: { command: 'codeur fais' }, state: 'done', startedAt: 2300, endedAt: 2300 },
+    { id: 'r1', name: 'role', args: { role: 'help' }, state: 'done', startedAt: 2300, endedAt: 2300 },
+    { id: 's4', name: 'edit_file', args: { path: 'a.js' }, state: 'running', startedAt: 3000 },
+  ];
+  const entries = L.activityTimeline(steps, []);
+  assert.equal(entries.length, 1);
+  eq(entries[0].kind, 'tools');
+  assert.equal(entries[0].single, false);
+  eq(entries[0].families, ['read', 'run', 'edit']);
+  eq(entries[0].steps.map((s) => s.id), ['s1', 's2', 's3', 's4']);
+  eq(entries[0].steps.map((s) => s.family), ['read', 'run', 'read', 'edit']);
+  eq(entries[0].steps[1].target, 'npm test');
+  assert.equal(entries[0].running, true);
+  assert.equal(entries[0].failed, false);
+  eq(entries[0].id, 'tools-s1');
+});
+
+test('activité : une pause de plus de 1,2 s ouvre un nouveau paquet', () => {
+  const entries = L.activityTimeline(
+    [
+      { id: 'a', name: 'run_command', args: { command: 'echo 1' }, state: 'done', startedAt: 1000, endedAt: 1500 },
+      { id: 'b', name: 'run_command', args: { command: 'echo 2' }, state: 'done', startedAt: 2000, endedAt: 2400 },
+      { id: 'c', name: 'run_command', args: { command: 'echo 3' }, state: 'done', startedAt: 5000, endedAt: 5200 },
+    ],
+    [],
+  );
+  eq(entries.map((e) => e.kind), ['tools', 'tools']);
+  eq(entries[0].steps.map((s) => s.id), ['a', 'b']);
+  assert.equal(entries[0].single, false);
+  assert.equal(entries[1].single, true);
+  eq(entries[1].steps.map((s) => s.id), ['c']);
+});
+
+test('activité : une seule étape et échec', () => {
+  const one = L.activityTimeline([{ id: 'x', name: 'read_file', args: { path: 'work.css' }, state: 'done', startedAt: 10 }], []);
+  assert.equal(one.length, 1);
+  assert.equal(one[0].single, true);
+  eq(one[0].families, ['read']);
+  eq(one[0].steps, [{ id: 'x', name: 'read_file', family: 'read', target: 'work.css', state: 'done' }]);
+  const bad = L.activityTimeline(
+    [
+      { id: 'y', name: 'run_command', args: { command: 'false' }, state: 'failed', startedAt: 20 },
+      { id: 'z', name: 'write_file', args: { path: 'c' }, state: 'blocked', startedAt: 30 },
+    ],
+    [],
+  );
+  assert.equal(bad[0].failed, true);
+  assert.equal(bad[0].running, false);
+  eq(bad[0].families, ['run', 'edit']);
+  eq(L.activityTimeline([], []), []);
+});
+
+test('activité : débuts groupés <= 5 s, fins et étapes rattachées', () => {
+  const agents = [
+    { id: 1, label: 'Plan 1', role: 'plan', status: 'running', startedAt: 10000, activity: 'Lecture de a.js' },
+    { id: 2, label: 'Codeur 2', role: 'codeur', status: 'running', startedAt: 12000 },
+    { id: 3, label: 'Testeur 3', role: 'testeur', status: 'done', startedAt: 20000, endedAt: 23500 },
+    { id: 4, label: 'Reviewer 4', role: 'reviewer', status: 'failed', startedAt: 40000, endedAt: 41000 },
+  ];
+  const steps = [
+    { id: 'm1', name: 'search_files', args: { query: 'dock' }, state: 'done', startedAt: 9000 },
+    { id: 't1', name: 'read_file', args: { path: 'a.js' }, state: 'done', startedAt: 10500, endedAt: 11000, agentId: 1, agent: 'Plan 1' },
+    { id: 't2', name: 'edit_file', args: { path: 'b.js' }, state: 'done', startedAt: 21000, endedAt: 22000, agentId: 3, agent: 'Testeur 3' },
+    { id: 't3', name: 'run_command', args: { command: 'npm test' }, state: 'done', startedAt: 22100, endedAt: 23000, agentId: 3, agent: 'Testeur 3' },
+    { id: 'm2', name: 'write_file', args: { path: 'out.txt' }, state: 'running', startedAt: 50000 },
+  ];
+  const entries = L.activityTimeline(steps, agents);
+  eq(entries.map((e) => e.kind), ['tools', 'agent-start', 'agent-start', 'agent-end', 'agent-start', 'agent-end', 'tools']);
+  assert.equal(entries[0].single, true);
+  eq(entries[0].steps.map((s) => s.id), ['m1']);
+  eq(entries[1].agents.map((a) => a.id), [1, 2]);
+  eq(entries[1].agents.map((a) => a.tone), ['teal', 'violet']);
+  assert.equal(entries[1].agents[0].activity, 'Lecture de a.js');
+  eq(entries[1].agents[0].steps.map((s) => s.id), ['t1']);
+  eq(entries[1].agents[1].steps, []);
+  eq(entries[2].agents.map((a) => a.id), [3]);
+  eq(entries[2].agents[0].steps.map((s) => s.id), ['t2', 't3']);
+  assert.equal(entries[2].agents[0].status, 'done');
+  assert.equal(entries[2].agents[0].endedAt, 23500);
+  eq(entries[3].agent.id, 3);
+  assert.equal(entries[3].at, 23500);
+  assert.equal(entries[3].agent.tone, 'amber');
+  eq(entries[4].agents.map((a) => a.id), [4]);
+  eq(entries[5].agent.id, 4);
+  assert.equal(entries[5].agent.status, 'failed');
+  eq(entries[6].steps.map((s) => s.id), ['m2']);
+  assert.equal(entries[6].running, true);
+});
+
+test('activité : agent synthétique pour un agentId inconnu', () => {
+  const steps = [
+    { id: 'p1', name: 'read_file', args: { path: 'x' }, state: 'done', startedAt: 100, endedAt: 150, agentId: 9, agent: 'Codeur 9' },
+    { id: 'p2', name: 'edit_file', args: { path: 'y' }, state: 'done', startedAt: 200, endedAt: 260, agentId: 9, agent: 'Codeur 9' },
+    { id: 'm', name: 'list_directory', args: { path: '.' }, state: 'done', startedAt: 300, endedAt: 310 },
+  ];
+  const entries = L.activityTimeline(steps, []);
+  eq(entries.map((e) => e.kind), ['agent-start', 'agent-end', 'tools']);
+  assert.equal(entries[0].agents[0].label, 'Codeur 9');
+  assert.equal(entries[0].agents[0].status, 'done');
+  assert.equal(entries[0].agents[0].startedAt, 100);
+  assert.equal(entries[0].agents[0].endedAt, 260);
+  assert.equal(entries[0].agents[0].tone, 'amber');
+  eq(entries[0].agents[0].steps.map((s) => s.id), ['p1', 'p2']);
+  eq(entries[1].agent.id, 9);
+  assert.equal(entries[1].agent.endedAt, 260);
+  eq(entries[2].steps.map((s) => s.id), ['m']);
+});

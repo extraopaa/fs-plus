@@ -60,7 +60,7 @@
     home: '/',
     winter: store.get('winter', true) !== false,
     dockOpen: store.get('ui', {}).dockOpen !== false,
-    dockTab: store.get('ui', {}).dockTab || 'changes',
+    dockTab: store.get('ui', {}).dockTab || 'activity',
     dockWidth: clamp(Number(store.get('ui', {}).dockWidth) || 400, 340, 560),
     filesCache: null,
     filesAt: 0,
@@ -71,15 +71,15 @@
   if (store.get('v', 0) < 2) {
     store.set('v', 2);
     store.set('mode', 'off');
-    store.set('ui', { dockOpen: true, dockTab: 'changes', dockWidth: 400 });
+    store.set('ui', { dockOpen: true, dockTab: 'activity', dockWidth: 400 });
   }
   const savedMode = store.get('mode', 'off');
   if (savedMode === 'off' || Object.hasOwn(L.AGENTS, savedMode)) state.mode = savedMode;
   const savedLast = store.get('last', 'build');
   if (Object.hasOwn(L.AGENTS, savedLast)) state.last = savedLast;
   if (!state.mode) state.mode = 'off';
-  const validTabs = ['changes', 'files', 'actions', 'agents', 'terminal'].concat(IS_MAC ? [] : ['browse']);
-  if (!validTabs.includes(state.dockTab)) state.dockTab = 'changes';
+  const validTabs = ['activity', 'changes', 'files', 'actions', 'agents', 'terminal'].concat(IS_MAC ? [] : ['browse']);
+  if (!validTabs.includes(state.dockTab)) state.dockTab = 'activity';
 
   (function loadSteps() {
     const list = store.get('steps', []);
@@ -563,6 +563,7 @@
 
   function tabDefs() {
     const defs = [
+      { id: 'activity', label: 'Activity', icon: 'activity', title: t("Activité de l'IA et des sous-agents", 'AI and sub-agent activity') },
       { id: 'changes', label: 'Changes', icon: 'changes', title: t('Fichiers modifiés', 'Modified files') },
       { id: 'files', label: 'Files', icon: 'files', title: t('Fichiers du projet', 'Project files') },
       { id: 'actions', label: 'Actions', icon: 'actions', title: t("Actions de l'IA", 'AI actions') },
@@ -709,6 +710,8 @@
 
   function updateChangeBadges() {
     if (!ui) return;
+    const act = ui.dock.tabs.querySelector('.fsw-dtab[data-tab=activity]');
+    if (act) act.dataset.busy = String(activityBusy());
     const btn = ui.dock.tabs.querySelector('.fsw-dtab[data-tab=changes] .fsw-tab-count');
     if (btn) {
       btn.textContent = state.changes.length ? String(state.changes.length) : '';
@@ -1003,6 +1006,7 @@
 
   let actionFilter = 'all';
   const openSteps = new Set();
+  const openActivity = new Set();
   const stepLines = new Map();
 
   function renderActions() {
@@ -1116,6 +1120,7 @@
       refresh();
       if (state.dockOpen && state.dockTab === 'changes') showChanges();
       if (state.dockOpen && state.dockTab === 'files') showFiles();
+      if (state.dockOpen && state.dockTab === 'activity') renderActivity();
     } catch (e) {
       step.problem = e.message;
       renderActions();
@@ -1607,6 +1612,17 @@
     const recent = recentSteps();
     if (state.stopped) return { text: t('Arrêté : les prochaines actions sont refusées.', 'Stopped: further actions are refused.'), kind: 'stopped' };
     if (state.toolsMissing) return { text: t('Outils absents : Paramètres > Ordinateur.', 'Tools missing: Settings > Computer.'), kind: 'warn' };
+    if (activityWorking()) {
+      const duration = L.formatElapsed(Date.now() - (turn.startedAt || Date.now()));
+      const active = teamRunning();
+      const sub = active
+        ? t(` · ${active} sous-agent${active > 1 ? 's' : ''}`, ` · ${active} sub-agent${active > 1 ? 's' : ''}`)
+        : '';
+      return {
+        text: t(`Travaille depuis ${duration}${sub}`, `Working for ${duration}${sub}`),
+        kind: 'running',
+      };
+    }
     if (recent.some((s) => s.state === 'running')) return { text: t("En cours ou en attente de ton accord…", 'Running or waiting for your approval…'), kind: 'running' };
     const running = teamRunning();
     if (running) {
@@ -1618,6 +1634,15 @@
     const n = changedCount();
     if (n) return { text: t(`${n} fichier${n > 1 ? 's' : ''} modifié${n > 1 ? 's' : ''}`, `${n} file${n > 1 ? 's' : ''} changed`), kind: 'done' };
     return { text: '', kind: '' };
+  }
+
+  function applyStatus() {
+    if (!ui) return;
+    const st = statusInfo();
+    ui.top.statusDot.dataset.kind = st.kind;
+    ui.top.statusDot.hidden = !st.text;
+    ui.top.statusText.textContent = st.text;
+    ui.top.status.hidden = !isWork() || !st.text;
   }
 
   function applyDockState() {
@@ -1737,11 +1762,7 @@
     ui.top.winter.title = winterTitle;
     ui.top.winter.setAttribute('aria-label', winterTitle);
 
-    const st = statusInfo();
-    ui.top.statusDot.dataset.kind = st.kind;
-    ui.top.statusDot.hidden = !st.text;
-    ui.top.statusText.textContent = st.text;
-    ui.top.status.hidden = !work || !st.text;
+    applyStatus();
 
     const recent = recentSteps();
     ui.top.stop.hidden = !work || !(state.stopped || recent.some((s) => s.state === 'running') || teamRunning() > 0);
@@ -1770,7 +1791,7 @@
     state.mode = value;
     if (value !== 'equipe') {
       stopTeam();
-      if (state.dockTab === 'agents') state.dockTab = 'changes';
+      if (state.dockTab === 'agents') state.dockTab = 'activity';
     }
     if (value !== 'off') state.last = value;
     state.role = 'orchestrateur';
@@ -1780,6 +1801,15 @@
     closeMenu();
     syncComposer();
     refresh();
+    if (value === 'off') {
+      stopActivityTicker();
+      if (activity.grace) {
+        clearTimeout(activity.grace);
+        activity.grace = 0;
+      }
+    } else {
+      wakeActivity();
+    }
     if (isWork()) {
       refreshProject(false);
       if (state.dockOpen) activateDockTab();
@@ -1809,7 +1839,10 @@
   function activateDockTab() {
     if (!ui) return;
     const tab = state.dockTab;
-    if (tab === 'changes') showChanges();
+    if (tab === 'activity') {
+      renderActivity();
+      if (ui.views.activity) ui.views.activity.scrollTop = ui.views.activity.scrollHeight;
+    } else if (tab === 'changes') showChanges();
     else if (tab === 'files') showFiles();
     else if (tab === 'actions') renderActions();
     else if (tab === 'agents') renderTeam();
@@ -1885,6 +1918,7 @@
     if (state.steps.length > LIMIT) state.steps.shift();
     refresh();
     if (ui && state.dockOpen && state.dockTab === 'actions') renderActions();
+    wakeActivity();
     return step;
   }
 
@@ -1893,6 +1927,7 @@
     step.output = L.clip(output ?? '', 6000);
     step.endedAt = Date.now();
     saveSteps();
+    wakeActivity();
     if (ui) {
       refresh();
       if (state.dockOpen) {
@@ -2070,6 +2105,134 @@
     return { ...options, body: JSON.stringify(body) };
   }
 
+  // --- Activité : chrono de travail et fil en direct --------------------------------------------
+
+  const activity = { grace: 0, ticker: 0, idleAt: 0 };
+  const turn = { startedAt: 0, endedAt: 0 };
+  let chatPending = 0;
+  const activityBusy = () => isRunning() || teamRunning() > 0 || chatPending > 0;
+  // Travail encore affiché pendant la courte pause qui précède la fin du tour.
+  const activityWorking = () => activityBusy() || Boolean(activity.grace && turn.startedAt && !turn.endedAt);
+
+  function stopActivityTicker() {
+    if (activity.ticker) {
+      clearInterval(activity.ticker);
+      activity.ticker = 0;
+    }
+  }
+
+  function startActivityTicker() {
+    if (activity.ticker) return;
+    activity.ticker = setInterval(() => {
+      if (!isWork()) {
+        stopActivityTicker();
+        return;
+      }
+      refreshActivityChrome();
+    }, 1000);
+  }
+
+  function refreshActivityChrome() {
+    if (!ui || !isWork()) return;
+    applyStatus();
+    updateChangeBadges();
+    if (state.dockOpen && state.dockTab === 'activity') renderActivity();
+  }
+
+  function beginTurn() {
+    turn.startedAt = Date.now();
+    turn.endedAt = 0;
+    if (activity.grace) {
+      clearTimeout(activity.grace);
+      activity.grace = 0;
+    }
+  }
+
+  function touchTurn() {
+    if (!turn.startedAt || turn.endedAt) beginTurn();
+  }
+
+  /// Démarre ou termine le tour de travail : occupé tant qu'une étape tourne, qu'un sous-agent
+  /// travaille ou qu'une réponse de l'API coule encore ; le tour se clôt après 1,5 s sans activité.
+  function wakeActivity() {
+    if (!isWork()) return;
+    if (activityBusy()) {
+      if (activity.grace) {
+        clearTimeout(activity.grace);
+        activity.grace = 0;
+      }
+      if (!turn.startedAt || turn.endedAt) {
+        turn.startedAt = Date.now();
+        turn.endedAt = 0;
+      }
+      activity.idleAt = 0;
+      startActivityTicker();
+    } else if (turn.startedAt && !turn.endedAt && !activity.grace) {
+      activity.idleAt = Date.now();
+      activity.grace = setTimeout(() => {
+        activity.grace = 0;
+        if (!isWork() || activityBusy()) {
+          wakeActivity();
+          return;
+        }
+        turn.endedAt = activity.idleAt || Date.now();
+        activity.idleAt = 0;
+        stopActivityTicker();
+        refreshActivityChrome();
+      }, 1500);
+    }
+    refreshActivityChrome();
+  }
+
+  /// Message de conversation en Work : suit le début du tour et la fin du flux de réponse.
+  function sendChat(input, options, target) {
+    if (!isWork()) return prevFetch.call(window, input, options);
+    let body = null;
+    try {
+      body = JSON.parse(options.body);
+    } catch {
+      body = null;
+    }
+    const text = String(body?.[target.field] ?? '').trim();
+    if (target.field === 'initialContent' && text) beginTurn();
+    else touchTurn();
+    chatPending++;
+    wakeActivity();
+    let settled = false;
+    const settle = () => {
+      if (settled) return;
+      settled = true;
+      chatPending = Math.max(0, chatPending - 1);
+      wakeActivity();
+    };
+    let answer;
+    try {
+      answer = prevFetch.call(window, input, options);
+    } catch (e) {
+      settle();
+      throw e;
+    }
+    answer.then((res) => {
+      try {
+        const copy = res.clone();
+        const reader = copy.body?.getReader?.();
+        if (reader) {
+          (async () => {
+            for (;;) {
+              const { done } = await reader.read();
+              if (done) break;
+            }
+          })().then(settle, settle);
+        } else {
+          copy.text().then(settle, settle);
+        }
+      } catch {
+        settle();
+      }
+    }, settle);
+    return answer;
+  }
+
   // --- Interception des appels de l'application ------------------------------------------------
 
   const prevFetch = window.fetch;
@@ -2090,7 +2253,7 @@
           } catch {
             // Le message d'origine part tel quel.
           }
-          return prevFetch.call(window, input, sent);
+          return sendChat(input, sent, target);
         }
       }
     }
@@ -2125,7 +2288,9 @@
         team.timer = 0;
       }
       try {
+        wakeActivity();
         if (state.dockOpen && state.dockTab === 'agents') renderTeam();
+        else if (state.dockOpen && state.dockTab === 'activity') renderActivity();
         refresh();
       } catch (e) {
         report(e);
@@ -2136,7 +2301,9 @@
     team.timer = setTimeout(() => {
       team.timer = 0;
       try {
+        wakeActivity();
         if (state.dockOpen && state.dockTab === 'agents') renderTeam();
+        else if (state.dockOpen && state.dockTab === 'activity') renderActivity();
         refresh();
       } catch (e) {
         report(e);
@@ -2173,6 +2340,7 @@
     for (const agent of [...team.list].reverse()) {
       const box = U.el('div', 'fsw-step fsw-team-card');
       box.dataset.state = agent.status;
+      box.dataset.tone = L.activityTone(agent.id);
       const line = U.el('div', 'fsw-step-head fsw-team-head');
       const icon = agent.status === 'done' ? 'check' : agent.status === 'failed' ? 'alert' : agent.status === 'stopped' ? 'stop' : 'dot';
       const kind = agent.status === 'done' ? 'done' : agent.status === 'failed' ? 'failed' : agent.status === 'stopped' ? 'blocked' : 'running';
@@ -2211,6 +2379,246 @@
       ),
     );
     view.replaceChildren(frag);
+  }
+
+  // --- Activité : fil en direct (actions de l'IA et sous-agents) --------------------------------
+
+  const ACT_ICONS = { read: 'file', search: 'search', edit: 'changes', run: 'terminal', browse: 'browse', other: 'dot' };
+
+  function activityPlural(family) {
+    const map = {
+      read: t('lecture de fichiers', 'read files'),
+      search: t('recherche dans les fichiers', 'searched files'),
+      edit: t('fichiers modifiés', 'edited files'),
+      run: t('commandes exécutées', 'ran commands'),
+      browse: t('navigateur', 'browser'),
+      other: t('outils', 'tools'),
+    };
+    return map[family] ?? map.other;
+  }
+
+  function activityPluralList(families) {
+    const text = families.map(activityPlural).join(', ');
+    return text.charAt(0).toUpperCase() + text.slice(1);
+  }
+
+  function activitySingleLabel(step) {
+    const name = String(step?.name ?? '');
+    const target = L.clip(String(step?.target ?? '').trim(), 90) || '…';
+    switch (name) {
+      case 'read_file':
+        return t(`Lecture de ${target}`, `Read ${target}`);
+      case 'list_directory':
+        return t(`Liste ${target}`, `Listed ${target}`);
+      case 'search_files':
+        return t(`Recherche « ${target} »`, `Searched "${target}"`);
+      case 'edit_file':
+        return t(`Modification de ${target}`, `Edited ${target}`);
+      case 'write_file':
+        return t(`Écriture de ${target}`, `Wrote ${target}`);
+      case 'run_command':
+        return t(`Commande : ${target}`, `Ran: ${target}`);
+      case 'browse':
+        return t(`Navigateur : ${target}`, `Browser: ${target}`);
+      default:
+        return `${labelOfStep(name)} ${target}`.trim();
+    }
+  }
+
+  function activityIcon(family) {
+    const ico = U.icon(ACT_ICONS[family] ?? ACT_ICONS.other, 'fsw-act-ico');
+    ico.dataset.family = family || 'other';
+    return ico;
+  }
+
+  function activityStepState(item) {
+    if (item.state === 'running') return U.icon('dot', 'fsw-act-state fsw-icon-running');
+    if (item.state === 'failed') return U.icon('alert', 'fsw-act-state');
+    if (item.state === 'blocked') return U.icon('block', 'fsw-act-state');
+    return U.icon('check', 'fsw-act-state');
+  }
+
+  function activityStepsList(steps) {
+    const box = U.el('div', 'fsw-act-steps');
+    for (const item of steps) {
+      const row = U.el('div', 'fsw-act-sub');
+      row.dataset.state = item.state || 'done';
+      const label = activitySingleLabel(item);
+      row.title = label;
+      row.append(activityIcon(item.family), U.el('span', 'fsw-act-sub-text', label), activityStepState(item));
+      box.append(row);
+    }
+    return box;
+  }
+
+  function activityMore(key, steps) {
+    const det = U.el('details', 'fsw-act-more');
+    det.open = openActivity.has(key);
+    det.append(U.el('summary', '', t(`Actions (${steps.length})`, `Actions (${steps.length})`)));
+    const body = U.el('div', 'fsw-act-body');
+    body.append(activityStepsList(steps));
+    det.append(body);
+    det.addEventListener('toggle', () => {
+      if (det.open) openActivity.add(key);
+      else openActivity.delete(key);
+    });
+    return det;
+  }
+
+  /// Onglet Activity : fil chronologique des actions de l'IA et des sous-agents, avec chrono.
+  function renderActivity() {
+    const view = ui?.views.activity;
+    if (!view) return;
+    const recent = recentSteps();
+    const entries = L.activityTimeline(recent, team.list);
+    const byId = new Map(recent.map((s) => [s.id, s]));
+    const working = activityWorking();
+    const keepBottom = view.scrollHeight - view.scrollTop - view.clientHeight < 60;
+    const frag = document.createDocumentFragment();
+    const showTimer = working || Boolean(turn.startedAt && turn.endedAt && turn.endedAt - turn.startedAt >= 1000);
+    if (showTimer) {
+      const head = U.el('div', 'fsw-act-head');
+      head.dataset.busy = String(working);
+      if (working) head.append(U.el('i', 'fsw-act-spin'));
+      let text;
+      if (working) {
+        text = turn.startedAt
+          ? t(`Travaille depuis ${L.formatElapsed(Date.now() - turn.startedAt)}`, `Working for ${L.formatElapsed(Date.now() - turn.startedAt)}`)
+          : t('Travaille…', 'Working…');
+      } else {
+        text = t(`A travaillé pendant ${L.formatElapsed(turn.endedAt - turn.startedAt)}`, `Worked for ${L.formatElapsed(turn.endedAt - turn.startedAt)}`);
+      }
+      head.append(U.el('span', 'fsw-act-head-text', text));
+      const running = teamRunning();
+      if (working && running) {
+        head.append(
+          U.el(
+            'span',
+            'fsw-act-head-sub',
+            t(`${running} sous-agent${running > 1 ? 's' : ''} en cours`, `${running} sub-agent${running > 1 ? 's' : ''} running`),
+          ),
+        );
+      }
+      frag.append(head);
+    }
+    if (!entries.length) {
+      frag.append(
+        U.empty(
+          'activity',
+          t('Aucune activité', 'No activity yet'),
+          t("Les actions de l'IA et des sous-agents s'affichent ici en direct.", 'AI and sub-agent actions show here live.'),
+        ),
+      );
+      view.replaceChildren(frag);
+      return;
+    }
+    const list = U.el('div', 'fsw-act-list');
+    for (const entry of entries) {
+      if (entry.kind === 'tools') {
+        const det = U.el('details', 'fsw-act-item fsw-act-tools');
+        det.open = openActivity.has(entry.id);
+        det.dataset.state = entry.running ? 'running' : entry.failed ? 'failed' : 'done';
+        const line = U.el('summary', 'fsw-act-line');
+        const families = entry.single ? [entry.steps[0].family] : entry.families;
+        for (const family of families) line.append(activityIcon(family));
+        const title = entry.single ? activitySingleLabel(entry.steps[0]) : activityPluralList(entry.families);
+        line.append(U.el('span', 'fsw-act-title', title));
+        if (entry.running) line.append(U.el('i', 'fsw-act-spin'));
+        else if (entry.failed) line.append(U.icon('alert', 'fsw-act-bad'));
+        det.append(line);
+        const body = U.el('div', 'fsw-act-body');
+        if (entry.single) {
+          const raw = byId.get(entry.steps[0].id);
+          if (raw?.problem) body.append(U.note(raw.problem, true));
+          if (raw?.output) body.append(U.el('pre', 'fsw-output', L.clip(raw.output, 2000)));
+          if (raw && undoable(raw)) {
+            const label =
+              raw.existed === false
+                ? t('Annuler (supprime ce nouveau fichier)', 'Undo (deletes this new file)')
+                : t('Annuler cette modification', 'Undo this edit');
+            body.append(U.button(label, 'fsw-btn fsw-undo', () => undoStep(raw)));
+          }
+          if (!raw?.output && !raw?.problem && !(raw && undoable(raw))) body.append(U.note(t('Aucune sortie.', 'No output.')));
+        } else {
+          body.append(activityStepsList(entry.steps));
+        }
+        det.append(body);
+        det.addEventListener('toggle', () => {
+          if (det.open) openActivity.add(entry.id);
+          else openActivity.delete(entry.id);
+        });
+        list.append(det);
+      } else if (entry.kind === 'agent-start') {
+        const box = U.el('div', 'fsw-act-item fsw-act-start');
+        const line = U.el('div', 'fsw-act-line');
+        entry.agents.forEach((agent, index) => {
+          if (index) line.append(U.el('span', 'fsw-act-join', index === entry.agents.length - 1 ? t(' et ', ' and ') : ', '));
+          const badge = U.el('span', 'fsw-act-badge');
+          badge.dataset.tone = agent.tone;
+          badge.append(U.icon('users'));
+          const name = U.el('b', 'fsw-act-agent', agent.label);
+          name.dataset.tone = agent.tone;
+          line.append(badge, name);
+        });
+        line.append(
+          U.el(
+            'span',
+            'fsw-act-text',
+            entry.agents.length > 1 ? t('ont commencé à travailler', 'started working') : t('a commencé à travailler', 'started working'),
+          ),
+        );
+        box.append(line);
+        for (const agent of entry.agents) {
+          if (agent.status !== 'running') continue;
+          const live = U.el('div', 'fsw-act-live');
+          live.dataset.tone = agent.tone;
+          const name = U.el('b', 'fsw-act-agent', agent.label);
+          name.dataset.tone = agent.tone;
+          live.append(U.el('i', 'fsw-act-dot'), name, U.el('span', 'fsw-act-live-text', ` · ${agent.activity || t('Travaille…', 'Working…')}`));
+          box.append(live);
+          if (agent.steps.length) box.append(activityMore('agent-' + agent.id, agent.steps));
+        }
+        list.append(box);
+      } else if (entry.kind === 'agent-end') {
+        const agent = entry.agent;
+        const hasSteps = agent.steps.length > 0;
+        const box = U.el(hasSteps ? 'details' : 'div', 'fsw-act-item fsw-act-end');
+        box.dataset.state = agent.status;
+        if (hasSteps) {
+          box.open = openActivity.has(entry.id);
+          box.addEventListener('toggle', () => {
+            if (box.open) openActivity.add(entry.id);
+            else openActivity.delete(entry.id);
+          });
+        }
+        const line = U.el(hasSteps ? 'summary' : 'div', 'fsw-act-line');
+        const badge = U.el('span', 'fsw-act-badge');
+        badge.dataset.tone = agent.tone;
+        badge.append(U.icon(agent.status === 'done' ? 'check' : agent.status === 'stopped' ? 'stop' : 'alert'));
+        const name = U.el('b', 'fsw-act-agent', agent.label);
+        name.dataset.tone = agent.tone;
+        const verb =
+          agent.status === 'done'
+            ? t('a terminé', 'finished')
+            : agent.status === 'stopped'
+              ? t('a été arrêté', 'stopped')
+              : t('a échoué', 'failed');
+        line.append(badge, name, U.el('span', 'fsw-act-text', verb));
+        if (agent.endedAt > agent.startedAt) {
+          line.append(U.el('span', 'fsw-act-dur', ` · ${L.formatElapsed(agent.endedAt - agent.startedAt)}`));
+        }
+        box.append(line);
+        if (hasSteps) {
+          const body = U.el('div', 'fsw-act-body');
+          body.append(activityStepsList(agent.steps));
+          box.append(body);
+        }
+        list.append(box);
+      }
+    }
+    frag.append(list);
+    view.replaceChildren(frag);
+    if (keepBottom) view.scrollTop = view.scrollHeight;
   }
 
   function teamListText() {
@@ -2430,7 +2838,7 @@
         const name = String(call.name ?? 'inconnu');
         const args = call.arguments && typeof call.arguments === 'object' ? call.arguments : {};
         const target = args.command ?? args.path ?? args.query ?? '';
-        agent.activity = `${name} ${L.clip(String(target).replace(/\s+/g, ' '), 120)}`.trim();
+        agent.activity = activitySingleLabel({ name, target: String(target).replace(/\s+/g, ' ').trim() });
         teamChanged();
         const outcome = await agentTool(agent, name, args);
         const entry = { callId: call.callId, output: L.clip(String(outcome?.output ?? ''), 24000) };
@@ -6640,6 +7048,7 @@
       refreshProject(false);
       if (state.dockOpen) activateDockTab();
       visit();
+      wakeActivity();
     }
 
     // Suivi léger : géométrie, onglets de session et navigateur intégré. Un intervalle court

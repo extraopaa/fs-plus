@@ -379,12 +379,45 @@ fini (chat de l'utilisateur à l'arrêt ou au changement de mode, sans toucher �
 principale ; un appel sur l'API ne passe pas par `prepareChat`). Les appels réseau utilisent la
 chaîne `prevFetch` (sans les wrappers Work) et un drapeau `subToolCall` laisse passer l'appel
 `synchronous` de l'outil dans le wrapper `fetch`. Les étapes des sous-agents apparaissent dans
-**Actions** avec le libellé du sous-agent (ex. « Codeur 3 ») ; l'onglet **Agents** (visible en mode
-Équipe) montre les cartes (état, durée, tâche, activité, bouton **Arrêter**, rapport). Le bouton
+**Actions** avec le libellé du sous-agent (ex. « Codeur 3 ») et dans le fil **Activity** rattachées à
+leur agent ; l'onglet **Agents** (visible en mode Équipe) montre les cartes (état, durée, tâche,
+activité, bouton **Arrêter**, rapport) avec le nom à la couleur du sous-agent. Le bouton
 **Arrêter** d'une carte arrête ce sous-agent : l'attente de l'orchestrateur se termine tout de suite
 (rapport « Stopped ») et sa conversation temporaire est supprimée sans attendre la fin de l'outil
 natif en cours. **Stop**, l'envoi d'un nouveau message ou le changement de mode arrêtent tous les
 sous-agents en cours de la même façon.
+
+Onglet **Activity** (premier du panneau par défaut, `renderActivity()` dans `app.js`, styles
+`.fsw-act-*` dans `work.css`, icône `activity` dans `ui.js`) : fil d'activité en direct.
+
+- Logique pure dans `logic.js` : `ACTIVITY_TONES` (teal, violet, amber, sky, orange, pink) et
+  `activityTone(id)` (couleur d'un sous-agent d'après son numéro), `activityFamily(name)` (read,
+  search, edit, run, browse, other), `activityTarget(step)`, `formatElapsed(ms)` et
+  `activityTimeline(steps, agents)`. `activityTimeline` transforme les étapes récentes
+  (`recentSteps()`) et `team.list` en entrées chronologiques : `tools` (étapes principales
+  consécutives regroupées, une pause de plus de 1,2 s après la fin de la précédente ouvrant un
+  nouveau paquet : une seule -> libellé précis avec la cible, plusieurs -> genres
+  dédupliqués, ex. « Lecture de fichiers, commandes exécutées »), `agent-start` (débuts consécutifs
+  à 5 s près groupés : « Codeur 1, Testeur 2 ont commencé à travailler ») et `agent-end`
+  (« Codeur 1 a terminé · 2 min 5 s »). Les étapes de nom `agent` et `role` sont ignorées ; les
+  étapes des sous-agents (`agentId`) sont rattachées à leur agent (agent synthétique si l'agent
+  n'est plus dans `team.list`) et n'apparaissent pas dans le fil principal.
+- `renderActivity()` construit l'en-tête (`.fsw-act-head`, chrono « Travaille depuis … » / « A
+  travaillé pendant … ») et la liste `.fsw-act-list` : lignes `.fsw-act-item` (`fsw-act-tools`,
+  `fsw-act-start`, `fsw-act-end`), icônes colorées par famille (`.fsw-act-ico[data-family]`),
+  badges, noms et points à la couleur du sous-agent (`data-tone` -> `--fsw-tone`), activité en direct
+  (`.fsw-act-live`) et détails dépliables (`fsw-act-more`, sortie et bouton **Annuler** pour une
+  action seule). L'état ouvert est gardé dans `openActivity` ; le fil suit le bas de la liste.
+- Chrono du tour : `sendChat()` (branche conversation du wrapper `fetch`) compte les requêtes en
+  cours (`chatPending`) et attend la fin du flux (`Response.clone()` lu jusqu'au bout) ;
+  `beginTurn()` démarre le tour à l'envoi d'un message, `touchTurn()` le reprend sinon, et
+  `wakeActivity()` regarde `isRunning() || teamRunning() > 0 || chatPending > 0`. Pendant l'activité,
+  un intervalle d'une seconde (`refreshActivityChrome`) met à jour la barre du haut, la pastille de
+  l'onglet (`data-busy`, `updateChangeBadges()`) et le fil ; le tour se termine après 1,5 s sans
+  activité (`turn.endedAt`). `record()`, `finish()`, `teamChanged()` et `setMode()` appellent
+  `wakeActivity()`. `statusInfo()` affiche « Travaille depuis … · N sous-agents ». Tests :
+  `node --test tools/work.test.mjs` (tons, familles, cibles, `formatElapsed`, regroupement des
+  actions, débuts et fins des sous-agents).
 
 Intégration : la barre `#fsw-topbar` se pose dans l'en-tête vide de 40 px en haut de la colonne de
 contenu (`main`), avec les mêmes bords mesurés par `--fsw-left`, `--fsw-top-offset` et `--fsw-right`.

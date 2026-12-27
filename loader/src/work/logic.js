@@ -455,6 +455,205 @@
     return c === '?' ? 'U' : c;
   };
 
+  // --- Activité : fil en direct de l'IA et des sous-agents --------------------------------------
+
+  const ACTIVITY_TONES = ['teal', 'violet', 'amber', 'sky', 'orange', 'pink'];
+
+  /// Couleur d'un agent : numéro d'identifiant, chiffres finaux d'un texte, sinon somme des caractères.
+  const activityTone = (id) => {
+    if (typeof id === 'number' && Number.isFinite(id)) {
+      return ACTIVITY_TONES[(Math.max(1, Math.floor(id)) - 1) % ACTIVITY_TONES.length];
+    }
+    const text = String(id ?? '');
+    const digits = /(\d+)$/.exec(text);
+    if (digits) return ACTIVITY_TONES[(Math.max(1, Number(digits[1])) - 1) % ACTIVITY_TONES.length];
+    let sum = 0;
+    for (let i = 0; i < text.length; i++) sum += text.charCodeAt(i);
+    return ACTIVITY_TONES[sum % ACTIVITY_TONES.length];
+  };
+
+  const ACTIVITY_FAMILIES = {
+    list_directory: 'read',
+    read_file: 'read',
+    search_files: 'search',
+    edit_file: 'edit',
+    write_file: 'edit',
+    run_command: 'run',
+    browse: 'browse',
+  };
+
+  /// Famille d'une étape : lecture, recherche, modification, commande, navigateur ou autre.
+  const activityFamily = (name) => ACTIVITY_FAMILIES[name] ?? 'other';
+
+  /// Cible lisible d'une étape : chemin, commande, recherche ou rôle.
+  const activityTarget = (step) => {
+    const args = step && typeof step === 'object' && step.args && typeof step.args === 'object' ? step.args : {};
+    const flat = (value) => String(value ?? '').replace(/\s+/g, ' ').trim();
+    if (args.path !== undefined && args.path !== null && String(args.path).trim() !== '') return String(args.path).trim();
+    if (args.command !== undefined && args.command !== null && flat(args.command) !== '') return flat(args.command);
+    if (args.query !== undefined && args.query !== null && flat(args.query) !== '') return flat(args.query);
+    return flat(args.role);
+  };
+
+  /// Durée écoulée compacte : « 12 s », « 1 min 5 s », « 1 h 01 min ».
+  const formatElapsed = (ms) => {
+    if (!Number.isFinite(ms) || ms < 0) return '0 s';
+    const total = Math.floor(ms / 1000);
+    if (total < 60) return `${total} s`;
+    if (total < 3600) return `${Math.floor(total / 60)} min ${total % 60} s`;
+    const hours = Math.floor(total / 3600);
+    const minutes = Math.floor((total % 3600) / 60);
+    return `${hours} h ${String(minutes).padStart(2, '0')} min`;
+  };
+
+  const ACTIVITY_SKIP = new Set(['agent', 'role']);
+
+  const activityStep = (step) => ({
+    id: step.id,
+    name: step.name,
+    family: activityFamily(step.name),
+    target: activityTarget(step),
+    state: step.state || 'done',
+  });
+
+  /// Fil chronologique : étapes principales regroupées par paquets, débuts et fins de sous-agents.
+  /// Les étapes d'un sous-agent sont rattachées à cet agent et sortent du fil principal.
+  const activityTimeline = (steps, agents = []) => {
+    const list = Array.isArray(steps)
+      ? steps.filter((s) => s && typeof s === 'object' && !ACTIVITY_SKIP.has(s.name))
+      : [];
+    const known = new Map();
+    for (const agent of Array.isArray(agents) ? agents : []) {
+      if (!agent || agent.id === undefined || agent.id === null) continue;
+      known.set(String(agent.id), agent);
+    }
+    const attached = new Map();
+    const synthetic = new Map();
+    const main = [];
+    for (const step of list) {
+      const hasAgent = step.agentId !== undefined && step.agentId !== null && step.agentId !== '';
+      if (!hasAgent) {
+        main.push(step);
+        continue;
+      }
+      const key = String(step.agentId);
+      const started = Number(step.startedAt) || 0;
+      const ended = Number(step.endedAt) || started;
+      if (!known.has(key)) {
+        let pseudo = synthetic.get(key);
+        if (!pseudo) {
+          pseudo = {
+            id: step.agentId,
+            label: String(step.agent || 'Agent'),
+            role: '',
+            status: 'done',
+            activity: '',
+            startedAt: started,
+            endedAt: ended,
+          };
+          synthetic.set(key, pseudo);
+        } else {
+          if (started && (!pseudo.startedAt || started < pseudo.startedAt)) pseudo.startedAt = started;
+          if (ended > pseudo.endedAt) pseudo.endedAt = ended;
+        }
+      }
+      if (!attached.has(key)) attached.set(key, []);
+      attached.get(key).push(step);
+    }
+
+    const agentInfo = (agent) => {
+      const key = String(agent.id);
+      const own = attached.get(key) || [];
+      const started = Number(agent.startedAt) || 0;
+      let ended = Number(agent.endedAt) || 0;
+      if (!ended && agent.status !== 'running') {
+        for (const s of own) ended = Math.max(ended, Number(s.endedAt) || Number(s.startedAt) || 0);
+        if (!ended) ended = started;
+      }
+      return {
+        id: agent.id,
+        label: String(agent.label || 'Agent'),
+        role: String(agent.role || ''),
+        tone: activityTone(agent.id),
+        status: agent.status || 'done',
+        activity: String(agent.activity || ''),
+        startedAt: started,
+        endedAt: ended,
+        steps: own.map(activityStep),
+      };
+    };
+
+    const events = [];
+    let seq = 0;
+    for (const agent of [...known.values(), ...synthetic.values()]) {
+      const info = agentInfo(agent);
+      events.push({ t: 'start', at: info.startedAt, order: 0, seq: seq++, agent: info });
+      if (info.status !== 'running') {
+        events.push({ t: 'end', at: info.endedAt || info.startedAt, order: 2, seq: seq++, agent: info });
+      }
+    }
+    for (const step of main) {
+      events.push({ t: 'step', at: Number(step.startedAt) || 0, order: 1, seq: seq++, step });
+    }
+    events.sort((a, b) => a.at - b.at || a.order - b.order || a.seq - b.seq);
+
+    const entries = [];
+    let i = 0;
+    while (i < events.length) {
+      const event = events[i];
+      if (event.t === 'step') {
+        const batch = [];
+        // Une pause de plus de 1,2 s après la fin de l'étape précédente (nouvelle réponse du
+        // modèle) ouvre un nouveau paquet d'actions.
+        while (i < events.length && events[i].t === 'step') {
+          const next = events[i].step;
+          if (batch.length) {
+            const prev = batch[batch.length - 1];
+            const prevEnd = Number(prev.endedAt) || Number(prev.startedAt) || 0;
+            const nextStart = Number(next.startedAt) || 0;
+            if (nextStart - prevEnd > 1200) break;
+          }
+          batch.push(next);
+          i++;
+        }
+        const items = batch.map(activityStep);
+        const families = [];
+        for (const s of items) if (!families.includes(s.family)) families.push(s.family);
+        entries.push({
+          kind: 'tools',
+          id: `tools-${items[0].id ?? i}`,
+          at: Number(batch[0].startedAt) || 0,
+          single: items.length === 1,
+          families,
+          steps: items,
+          running: items.some((s) => s.state === 'running'),
+          failed: items.some((s) => s.state === 'failed' || s.state === 'blocked'),
+        });
+        continue;
+      }
+      if (event.t === 'start') {
+        const group = [event.agent];
+        let lastAt = event.at;
+        i++;
+        while (i < events.length && events[i].t === 'start' && events[i].at - lastAt <= 5000) {
+          group.push(events[i].agent);
+          lastAt = events[i].at;
+          i++;
+        }
+        entries.push({
+          kind: 'agent-start',
+          id: `start-${group.map((a) => a.id).join('-')}`,
+          at: event.at,
+          agents: group,
+        });
+        continue;
+      }
+      entries.push({ kind: 'agent-end', id: `end-${event.agent.id}`, at: event.at, agent: event.agent });
+      i++;
+    }
+    return entries;
+  };
+
   window.fsWorkLogic = {
     AGENTS,
     AGENT_ORDER,
@@ -496,5 +695,11 @@
     formatDuration,
     formatSize,
     stateFromChange,
+    ACTIVITY_TONES,
+    activityTone,
+    activityFamily,
+    activityTarget,
+    activityTimeline,
+    formatElapsed,
   };
 })();
