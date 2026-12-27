@@ -40,7 +40,7 @@ fn main() {
     println!("cargo:rerun-if-changed=../loader/src/mcp.js");
     println!("cargo:rerun-if-changed=src/shim.js");
     println!("cargo:rerun-if-changed=src/work/work.css");
-    for part in ["logic.js", "ui.js", "app.js"] {
+    for part in ["logic.js", "ui.js", "skills.js", "app.js"] {
         println!("cargo:rerun-if-changed=src/work/{part}");
     }
     let read = |path: &Path| {
@@ -51,7 +51,7 @@ fn main() {
     if work_dir.is_dir() {
         let css = fs::read_to_string(work_dir.join("work.css")).unwrap_or_default();
         work.push_str(&format!("window.__fspWorkCss = \"{}\";\n", escape(&css)));
-        for part in ["logic.js", "ui.js", "app.js"] {
+        for part in ["logic.js", "ui.js", "skills.js", "app.js"] {
             if let Ok(source) = fs::read_to_string(work_dir.join(part)) {
                 work.push_str(&source);
                 work.push('\n');

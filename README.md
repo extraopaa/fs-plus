@@ -3,8 +3,8 @@
 </p>
 
 <p align="center">
-  <b><a href="../../releases/download/v0.3.0-alpha.32/FS-Plus-Setup.exe">⬇️ Télécharger l'alpha pour Windows</a></b>
-  &nbsp;·&nbsp; <b><a href="../../releases/download/v0.3.0-alpha.32/FS-Plus-macOS.dmg">🍎 Télécharger l'alpha pour macOS</a></b>
+  <b><a href="../../releases/download/v0.3.0-alpha.33/FS-Plus-Setup.exe">⬇️ Télécharger l'alpha pour Windows</a></b>
+  &nbsp;·&nbsp; <b><a href="../../releases/download/v0.3.0-alpha.33/FS-Plus-macOS.dmg">🍎 Télécharger l'alpha pour macOS</a></b>
   &nbsp;·&nbsp; <a href="../../releases">Nouveautés</a>
   &nbsp;·&nbsp; <a href="../../issues/new/choose">Signaler un problème</a>
 </p>
@@ -24,6 +24,7 @@ retire quand tu veux.
 | 🫧 **Liquid Glass** | L'interface devient du verre et déforme en direct ce qui se trouve derrière. Six styles (Regular, Frosted, Dome, Clair, Océan, Discret), 11 réglages et une apparence automatique (suivre Windows ou la nuit). Sur Windows, le verre en direct reprend aussi un fond d'écran animé (Wallpaper Engine, Lively...) à la place du fond fixe ; sans fond animé, rien ne change. Sur Mac, le verre en direct réfracte aussi ce qui se trouve derrière la fenêtre ; sans l'autorisation d'enregistrement de l'écran, il utilise une photo du fond d'écran. |
 | 🖱️ **Contrôle du PC** | Demande à l'IA d'agir sur ton PC : elle voit l'écran, bouge la souris et tape au clavier. Elle peut cliquer par nom, attendre un élément, lire le texte d'une fenêtre ou ne voir qu'une seule fenêtre. Un bandeau avec **Arrêter** suit le travail, et une option demande ton accord avant chaque clic. Désactivé par défaut. Sur Mac, autorise FS Plus dans **Réglages Système > Confidentialité et sécurité** (Accessibilité et Enregistrement de l'écran). |
 | 🧩 **MCP locaux** | L'IA utilise les serveurs MCP installés sur ton PC (Blender, Roblox Studio...) avec ses outils habituels, sans serveur public ni tunnel. FS Plus a son propre fichier de serveurs, `mcp.json` dans son dossier : il est créé au premier lancement avec Blender et Roblox Studio s'ils sont détectés sur le PC. Dans **Paramètres > MCP**, le bloc **Serveurs locaux** les liste et permet d'en ajouter ou d'en retirer un à la main (commande ou URL locale). La ligne **GitHub** de la section Apps a un bouton **Connecter** propre à FS Plus : il installe le serveur MCP GitHub officiel et branche ton compte GitHub dans tes conversations par une autorisation dans le navigateur, sans jeton à créer. |
+| 🎓 **Marketplace de skills** | Dans **Skills**, un bloc **Marketplace** (badge FS PLUS) propose 12 skills prêts à l'emploi : fiche de révision, quiz d'entraînement, tuteur maths, plan de devoirs, dissertation, explication simple, correction de devoir, vocabulaire de langue, Grand oral, résumé de livre, recherche fiable, prise de notes. Le bouton **Ajouter** enregistre vraiment le skill dans ton compte FranceStudent : il arrive dans **Mes skills**, devient actif dans le chat et s'appelle avec `$Nom-du-skill`. Filtres par catégorie, bouton **Masquer** et mention **Ajouté** pour les skills déjà dans ton compte. |
 | 🧪 **Mode Work (ultra expérimental)** | Un espace de travail intégré à l'application : agents (Plan, Build, Équipe, Codeur, Reviewer, Testeur), fichiers modifiés, fichiers du projet, actions de l'IA avec annulation, terminal et sessions. La barre supérieure et le panneau de droite prennent leur place sans rien recouvrir. Détails ci-dessous. |
 | ❄️ **Effet hiver** | Sur une nouvelle conversation, la neige tombe doucement dans le fond du chat : des flocons ronds et doux, de tailles différentes, qui passent derrière le texte d'accueil, la barre latérale, l'en-tête et le champ de saisie, qui restent nets et lisibles. Une congère arrondie avec quatre bonshommes de neige se pose sur le bord du champ de saisie. C'est un petit bac à neige : cliquer un bonhomme le fait s'effondrer en morceaux et laisse un monticule ; on attrape la boule libre à la souris, on la lève, on la lâche (elle retombe et s'écrase) ou on la fait rouler sur la congère, où elle creuse un sillon, ramollit les monticules et grossit en renversant les bonhommes qu'elle percute. Cliquer la congère fait apparaître une nouvelle petite boule. Quand les quatre bonshommes sont tombés, la scène se reconstruit toute seule après un instant. La congère est posée au ras du champ de saisie. Le calque laisse passer la souris partout ailleurs : l'accueil classique (logo, message, champ) et le reste de l'interface ne changent pas. Le flocon dans la barre du haut active ou coupe l'effet (gardé en mémoire). |
 | 🖼️ **Photo de profil** | Change la photo affichée en bas à gauche : clique sur l'avatar, puis sur « Modifier la photo de profil » dans le menu du compte et choisis une image (recadrée en carré). Elle remplace l'avatar généré partout dans l'application et reste sur ton PC. « Retirer la photo de profil », dans le même menu, remet l'avatar d'origine. Le menu du compte reste entièrement visible : il se remonte si besoin. |
@@ -37,7 +38,7 @@ retire quand tu veux.
 ## Installer
 
 1. Installe d'abord **FranceStudent IA**. Si tu as encore **FranceStudent GPT**, son ancien nom, mets-la à jour.
-2. Télécharge [**FS-Plus-Setup.exe**](../../releases/download/v0.3.0-alpha.32/FS-Plus-Setup.exe) et lance-le.
+2. Télécharge [**FS-Plus-Setup.exe**](../../releases/download/v0.3.0-alpha.33/FS-Plus-Setup.exe) et lance-le.
 3. Ferme l'application, puis rouvre-la.
 
 Les réglages sont dans **Paramètres > Apparence**.
@@ -47,7 +48,7 @@ Les réglages sont dans **Paramètres > Apparence**.
 ### Sur macOS (alpha)
 
 1. Installe d'abord **FranceStudent IA**, puis ferme-la.
-2. Télécharge [**FS-Plus-macOS.dmg**](../../releases/download/v0.3.0-alpha.32/FS-Plus-macOS.dmg), ouvre-le et glisse **FS Plus** dans Applications.
+2. Télécharge [**FS-Plus-macOS.dmg**](../../releases/download/v0.3.0-alpha.33/FS-Plus-macOS.dmg), ouvre-le et glisse **FS Plus** dans Applications.
 3. Au premier lancement, fais un clic droit sur **FS Plus** puis **Ouvrir** (l'application n'est pas notariée). Si macOS refuse : **Réglages Système > Confidentialité et sécurité > Ouvrir quand même**.
 4. Ouvre ensuite **FS Plus** : il lance une copie de FranceStudent IA avec l'addon, sans modifier l'application installée.
 
@@ -166,6 +167,22 @@ serveur officiel garde l'autorisation en mémoire seulement : après un redémar
 la ligne indique **À reconnecter** (ou la première utilisation de GitHub rouvre le navigateur) ;
 clique sur **Reconnecter** pour réautoriser. Seul ce serveur parle à GitHub (`github.com` et
 `api.github.com`).
+</details>
+
+<details>
+<summary><b>Comment marche le marketplace de skills ?</b></summary><br>
+
+Ouvre **Skills** dans la barre latérale : sous les onglets **Mes skills** et **Partagés avec moi**,
+un bloc **Marketplace** (badge FS PLUS) liste 12 skills prêts à l'emploi. Filtre-les par catégorie
+(Révisions, Rédaction, Méthode, Langues, Sciences, Organisation) ou masque le bloc avec **Masquer**
+(il reste mémorisé). Le bouton **Ajouter** crée le skill dans ton compte FranceStudent, comme si tu
+l'avais importé toi-même : il apparaît dans **Mes skills**, il est activé pour le chat et l'IA
+l'utilise quand ta demande correspond à sa description. Tu peux aussi l'appeler avec sa mention :
+`$Fiche-de-révision`, `$Tuteur-maths`, `$Plan-de-devoirs`... (le nom du skill avec des tirets à la
+place des espaces). Le bouton devient **Ajouté** pour les skills déjà présents dans ton compte.
+Pour retirer un skill, supprime-le depuis **Mes skills** dans l'application. FS Plus embarque le
+catalogue et utilise seulement la session de l'application pour parler à FranceStudent
+(`api.francestudent.org`) ; aucun jeton n'est créé ni stocké.
 </details>
 
 <details>

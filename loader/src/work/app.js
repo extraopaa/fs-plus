@@ -3806,6 +3806,11 @@
       } catch (e) {
         report(e);
       }
+      try {
+        skPlace();
+      } catch (e) {
+        report(e);
+      }
     }, 150);
   }
 
@@ -4282,6 +4287,371 @@
         ghReload();
         toast(ghError(e?.message || ''), 'error');
       });
+  }
+
+  // --- Skills : marketplace FS Plus dans la page Skills de l'application ----------------------
+  // La page Skills de l'application liste les skills du compte FranceStudent (API /skills). FS
+  // Plus ajoute, juste sous les onglets, un marketplace de skills prêts à l'emploi (catalogue
+  // `loader/src/work/skills.js`). « Ajouter » crée le skill dans le compte avec la session de
+  // l'application : SKILL.md (en-tête name/description puis la méthode) envoyé en multipart sur
+  // POST /skills, comme l'import de l'application. Le skill arrive dans « Mes skills » (la liste
+  // de l'application, gérée par SWR, est rafraîchie par l'événement focus) et l'IA l'utilise dans
+  // le chat (mention $Nom-du-skill).
+
+  const SK_API = 'https://api.francestudent.org';
+  const SK_ICONS = {
+    Révisions: 'files',
+    Rédaction: 'file',
+    Méthode: 'info',
+    Langues: 'chat',
+    Sciences: 'play',
+    Organisation: 'actions',
+  };
+  const sk = {
+    catalog: Array.isArray(window.fsWorkSkills?.catalog) ? window.fsWorkSkills.catalog : [],
+    node: null,
+    parts: null,
+    installed: null, // Set des skills déjà présents dans Mes skills (null tant que la liste n'est pas lue)
+    loading: false,
+    loaded: false,
+    error: '',
+    busy: {}, // identifiant -> true pendant l'ajout
+    filter: '*',
+    open: store.get('market', true) !== false,
+  };
+
+  const skSlug = (name) =>
+    String(name || '')
+      .normalize('NFD')
+      .replace(/\p{Diacritic}/gu, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '');
+
+  const skKey = (item) => skSlug(item?.name) || String(item?.id || '');
+
+  function skCategories() {
+    const list = [];
+    for (const item of sk.catalog) {
+      if (item.category && !list.includes(item.category)) list.push(item.category);
+    }
+    return list;
+  }
+
+  // Jeton de session de l'application (comme loader/src/mcp.js pour les fichiers).
+  async function skToken() {
+    if (!window.__TAURI_INTERNALS__?.invoke) {
+      throw new Error(t('Pont FS Plus indisponible.', 'FS Plus bridge unavailable.'));
+    }
+    let session = null;
+    try {
+      session = await window.__TAURI_INTERNALS__.invoke('desktop_session');
+    } catch {
+      session = null;
+    }
+    if (!session?.accessToken) {
+      throw new Error(
+        t('Session FranceStudent expirée : reconnecte-toi puis réessaie.', 'FranceStudent session expired: sign in again and retry.')
+      );
+    }
+    return session.accessToken;
+  }
+
+  async function skProblem(response) {
+    let text = '';
+    try {
+      text = await response.text();
+    } catch {
+      text = '';
+    }
+    let detail = '';
+    try {
+      const body = JSON.parse(text);
+      detail = String(body?.message || body?.error?.message || body?.error || body?.detail || '');
+    } catch {
+      detail = '';
+    }
+    const low = `${detail} ${text}`.toLowerCase();
+    if (response.status === 401 || low.includes('session') || low.includes('unauthorized')) {
+      return t('Session FranceStudent expirée : reconnecte-toi puis réessaie.', 'FranceStudent session expired: sign in again and retry.');
+    }
+    if (response.status === 409 || low.includes('already exists') || low.includes('existe déjà')) {
+      return t('Un skill porte déjà ce nom dans ton compte.', 'A skill with this name already exists in your account.');
+    }
+    if (response.status === 413 || low.includes('too large')) {
+      return t('Le skill est trop lourd pour FranceStudent.', 'The skill is too large for FranceStudent.');
+    }
+    if (low.includes('skill.md') || low.includes('skillmd')) {
+      return t("FranceStudent n'a pas reconnu le skill envoyé.", 'FranceStudent did not recognize the uploaded skill.');
+    }
+    return detail || t(`L'ajout a échoué (code ${response.status}).`, `Adding failed (code ${response.status}).`);
+  }
+
+  // SKILL.md du skill : en-tête name/description (comme le constructeur de l'application) puis la méthode.
+  function skMarkdown(item) {
+    const body = String(item.content || '')
+      .replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n*/, '')
+      .trim();
+    const description = JSON.stringify(String(item.description || '').trim());
+    return `---\nname: ${item.name}\ndescription: ${description}\n---\n\n${body}\n`;
+  }
+
+  async function skLoad() {
+    if (sk.loading) return;
+    sk.loading = true;
+    sk.error = '';
+    skPaint();
+    try {
+      const token = await skToken();
+      const headers = { authorization: `Bearer ${token}` };
+      const [own, shared] = await Promise.all([
+        fetch(`${SK_API}/skills?limit=100`, { headers, cache: 'no-store' }),
+        fetch(`${SK_API}/skills/shared`, { headers, cache: 'no-store' }).catch(() => null),
+      ]);
+      if (!own.ok) throw new Error(await skProblem(own));
+      const found = new Set();
+      const collect = (body) => {
+        for (const skill of Array.isArray(body?.data) ? body.data : []) {
+          const slug = skSlug(skill?.name);
+          if (slug) found.add(slug);
+        }
+      };
+      collect(await own.json().catch(() => null));
+      if (shared && shared.ok) collect(await shared.json().catch(() => null));
+      sk.installed = found;
+      sk.loaded = true;
+    } catch (e) {
+      sk.error = e?.message || t('Impossible de charger tes skills FranceStudent.', 'Could not load your FranceStudent skills.');
+    } finally {
+      sk.loading = false;
+      skPaint();
+    }
+  }
+
+  // La liste « Mes skills » de l'application (SWR) se recharge quand la fenêtre reçoit focus.
+  // Le serveur peut mettre une seconde avant de lister le nouveau skill : on attend qu'il y soit.
+  async function skWake(key) {
+    const fire = () => {
+      try {
+        window.dispatchEvent(new Event('focus'));
+      } catch {
+        // Rien à faire.
+      }
+    };
+    let token = '';
+    try {
+      token = await skToken();
+    } catch {
+      token = '';
+    }
+    for (let i = 0; token && i < 12; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 350));
+      try {
+        const response = await fetch(`${SK_API}/skills?limit=100`, {
+          headers: { authorization: `Bearer ${token}` },
+          cache: 'no-store',
+        });
+        if (!response.ok) continue;
+        const body = await response.json();
+        if ((body?.data || []).some((skill) => skSlug(skill?.name) === key)) break;
+      } catch {
+        // Nouvel essai au tour suivant.
+      }
+    }
+    fire();
+    setTimeout(fire, 2400);
+  }
+
+  async function skAdd(item) {
+    const key = skKey(item);
+    if (!item || sk.busy[key]) return;
+    sk.busy[key] = true;
+    skPaint();
+    try {
+      const token = await skToken();
+      const form = new FormData();
+      form.append('files', new File([skMarkdown(item)], 'SKILL.md', { type: 'text/markdown' }));
+      const response = await fetch(`${SK_API}/skills`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${token}` },
+        body: form,
+      });
+      if (!response.ok) throw new Error(await skProblem(response));
+      await response.json().catch(() => null);
+      delete sk.busy[key];
+      if (!sk.installed) sk.installed = new Set();
+      sk.installed.add(key);
+      sk.error = '';
+      skPaint();
+      toast(t(`« ${item.name} » ajouté à Mes skills.`, `“${item.name}” added to My skills.`), 'ok');
+      skWake(key);
+    } catch (e) {
+      delete sk.busy[key];
+      skPaint();
+      toast(e?.message || t("L'ajout a échoué. Réessaie.", 'Adding failed. Try again.'), 'error');
+    }
+  }
+
+  function skCard(item) {
+    const key = skKey(item);
+    const card = U.el('article', 'fsw-sk-card');
+    card.setAttribute('data-fsw-sk-id', key);
+    const cat = U.el('span', 'fsw-sk-cat');
+    cat.append(U.icon(SK_ICONS[item.category] || 'info', 'fsw-sk-cat-icon'), U.el('span', '', item.category || ''));
+    const name = U.el('h3', 'fsw-sk-card-name', item.name);
+    const desc = U.el('p', 'fsw-sk-card-desc', item.description || '');
+    const foot = U.el('div', 'fsw-sk-foot');
+    if (sk.busy[key]) {
+      const wait = U.el('button', 'fsw-sk-add', t('Ajout…', 'Adding…'));
+      wait.type = 'button';
+      wait.disabled = true;
+      foot.append(wait);
+    } else if (sk.installed && sk.installed.has(key)) {
+      const done = U.el('span', 'fsw-sk-done');
+      done.append(U.icon('check', 'fsw-sk-done-icon'), U.el('span', '', t('Ajouté', 'Added')));
+      foot.append(done);
+    } else {
+      const add = U.el('button', 'fsw-sk-add', t('Ajouter', 'Add'));
+      add.type = 'button';
+      add.setAttribute('data-fsw-sk-act', 'add');
+      add.setAttribute('data-id', item.id);
+      add.setAttribute('aria-label', t(`Ajouter le skill ${item.name}`, `Add the ${item.name} skill`));
+      foot.append(add);
+    }
+    card.append(cat, name, desc, foot);
+    return card;
+  }
+
+  function skBuild() {
+    const section = U.el('section', 'fsw-sk');
+    section.setAttribute('data-fsw-sk', '');
+    section.setAttribute('aria-label', t('Marketplace de skills FS Plus', 'FS Plus skills marketplace'));
+
+    const head = U.el('div', 'fsw-sk-head');
+    const title = U.el('div', 'fsw-sk-title');
+    const count = U.el('span', 'fsw-sk-count');
+    count.hidden = true;
+    title.append(U.el('h2', 'fsw-sk-heading', t('Marketplace', 'Marketplace')), U.el('span', 'fsw-sk-badge', 'FS PLUS'), count);
+    const toggle = U.el('button', 'fsw-sk-toggle');
+    toggle.type = 'button';
+    toggle.setAttribute('data-fsw-sk-act', 'toggle');
+    const toggleText = U.el('span', '', t('Masquer', 'Hide'));
+    toggle.append(toggleText, U.icon('chevron', 'fsw-sk-chevron'));
+    head.append(title, toggle);
+
+    const body = U.el('div', 'fsw-sk-body');
+    body.append(
+      U.el(
+        'p',
+        'fsw-sk-lead',
+        t(
+          "Des skills prêts à l'emploi, créés par FS Plus. « Ajouter » les enregistre vraiment dans ton compte FranceStudent : ils arrivent dans « Mes skills » et l'IA les utilise dans le chat.",
+          'Ready-made skills from FS Plus. "Add" really saves them to your FranceStudent account: they show up in "My skills" and the AI uses them in chat.'
+        )
+      )
+    );
+    const filters = U.el('div', 'fsw-sk-filters');
+    filters.setAttribute('role', 'group');
+    const grid = U.el('div', 'fsw-sk-grid');
+    const status = U.el('div', 'fsw-sk-status');
+    status.hidden = true;
+    body.append(filters, grid, status);
+    section.append(head, body);
+    sk.parts = { body, toggle, toggleText, count, filters, grid, status };
+
+    section.addEventListener('click', (e) => {
+      const button = e.target?.closest?.('[data-fsw-sk-act]');
+      if (!button || !section.contains(button)) return;
+      const act = button.getAttribute('data-fsw-sk-act');
+      if (act === 'toggle') {
+        sk.open = !sk.open;
+        store.set('market', sk.open);
+        skPaint();
+      } else if (act === 'filter') {
+        sk.filter = button.getAttribute('data-cat') || '*';
+        skPaint();
+      } else if (act === 'retry') {
+        skLoad();
+      } else if (act === 'add') {
+        const item = sk.catalog.find((x) => x.id === button.getAttribute('data-id'));
+        if (item) skAdd(item);
+      }
+    });
+    return section;
+  }
+
+  function skPaint() {
+    if (!sk.node || !sk.parts) return;
+    const { body, toggle, toggleText, count, filters, grid, status } = sk.parts;
+    body.hidden = !sk.open;
+    toggle.setAttribute('aria-expanded', String(sk.open));
+    toggleText.textContent = sk.open ? t('Masquer', 'Hide') : t('Afficher', 'Show');
+    const total = sk.catalog.length;
+    const done = sk.installed ? sk.catalog.filter((item) => sk.installed.has(skKey(item))).length : 0;
+    count.hidden = !sk.installed || done === 0;
+    count.textContent = t(`${done} sur ${total} ajoutés`, `${done} of ${total} added`);
+    if (!sk.open) return;
+
+    filters.textContent = '';
+    const cats = skCategories();
+    if (cats.length > 1) {
+      for (const cat of ['*', ...cats]) {
+        const chip = U.el('button', 'fsw-sk-chip', cat === '*' ? t('Tous', 'All') : cat);
+        chip.type = 'button';
+        chip.setAttribute('data-fsw-sk-act', 'filter');
+        chip.setAttribute('data-cat', cat);
+        chip.setAttribute('aria-pressed', String(sk.filter === cat));
+        filters.append(chip);
+      }
+      filters.hidden = false;
+    } else {
+      filters.hidden = true;
+    }
+
+    grid.textContent = '';
+    const list = sk.catalog.filter((item) => sk.filter === '*' || item.category === sk.filter);
+    for (const item of list) grid.append(skCard(item));
+
+    status.textContent = '';
+    status.classList.remove('is-error');
+    if (sk.error) {
+      status.hidden = false;
+      status.classList.add('is-error');
+      status.append(U.el('span', '', sk.error));
+      const retry = U.el('button', 'fsw-sk-retry', t('Réessayer', 'Retry'));
+      retry.type = 'button';
+      retry.setAttribute('data-fsw-sk-act', 'retry');
+      status.append(retry);
+    } else if (sk.loading && !sk.loaded) {
+      status.hidden = false;
+      status.append(U.el('span', '', t('Vérification de tes skills…', 'Checking your skills…')));
+    } else if (!list.length) {
+      status.hidden = false;
+      status.append(U.el('span', '', t('Aucun skill dans cette catégorie.', 'No skill in this category.')));
+    } else {
+      status.hidden = true;
+    }
+  }
+
+  // Onglets de la page Skills : le bloc marketplace se pose juste après.
+  function skAnchor() {
+    if (!/^\/skills(\/|$)/.test(location.pathname)) return null;
+    if (!sk.catalog.length || !window.__TAURI_INTERNALS__) return null;
+    const root = document.querySelector('main main') || document.querySelector('main');
+    return root ? root.querySelector('nav[data-slot="gooey-nav"]') : null;
+  }
+
+  function skPlace() {
+    const anchor = skAnchor();
+    if (!anchor) {
+      if (sk.node && sk.node.isConnected) sk.node.remove();
+      return;
+    }
+    if (sk.node && sk.node.isConnected && sk.node.previousElementSibling === anchor) return;
+    if (!sk.node) sk.node = skBuild();
+    anchor.insertAdjacentElement('afterend', sk.node);
+    skPaint();
+    skLoad();
   }
 
   // --- Dépôt de fichiers : glisser-déposer des documents et des photos dans le chat --------

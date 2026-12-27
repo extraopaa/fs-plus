@@ -99,6 +99,31 @@ fenêtre `FsPlusMcpCfg`, `window::mcp_config_answered`) ; macOS : `mac/src/mcp.r
 Tests : `cargo test --manifest-path work-core/Cargo.toml` (config, arguments,
 résultats, SSE, chunked).
 
+### Skills : marketplace FS Plus
+
+Dans la page **Skills** de l'application, FS Plus ajoute un bloc « Marketplace » (badge FS PLUS,
+styles `.fsw-sk-*` dans `work.css`, code `sk` dans `loader/src/work/app.js`) juste après les onglets
+`nav[data-slot="gooey-nav"]` (page repérée par `/skills` et `main main`, posé par le même observateur
+que les réglages MCP : `mcpCfgSchedule` appelle `skPlace`). Le catalogue est embarqué dans
+`loader/src/work/skills.js` (`window.fsWorkSkills.catalog`, ajouté par `loader/build.rs` et
+`mac/build.rs` à côté de `logic.js`, `ui.js` et `app.js`) : 12 skills (nom, catégorie, description,
+méthode en Markdown).
+
+**Ajouter** appelle l'API FranceStudent avec la session de l'application
+(`window.__TAURI_INTERNALS__.invoke('desktop_session')`, comme `mcp.js`) : `POST
+https://api.francestudent.org/skills` en multipart, champ `files`, avec un `SKILL.md` dont
+l'en-tête est `---`, `name: <nom>`, `description: "<description>"`, `---` suivi de la méthode (même
+format que le constructeur de l'application). Le skill créé est actif (`enabled`) : il apparaît dans
+« Mes skills » et l'IA l'utilise dans le chat (mention `$Nom-du-skill`, espaces remplacés par des
+tirets). La liste de l'application (SWR) se recharge quand `window` reçoit `focus` : `skWake` attend
+d'abord que `GET /skills?limit=100` contienne le nouveau skill (le serveur peut mettre une seconde),
+emit `focus`, puis le réémet 2,4 s plus tard. `skLoad` lit `GET /skills?limit=100` et
+`GET /skills/shared` pour marquer **Ajouté** les skills déjà présents (comparaison sur le nom sans
+accents ni casse, même règle que l'application). Les erreurs (session expirée, doublon, taille,
+réponse inconnue) passent par `skProblem` et une notification FS Plus. Le bloc se masque (bouton
+Masquer/Afficher, état `fsp-work:market`) et se filtre par catégorie. Aucun jeton n'est stocké et
+rien d'autre n'est envoyé à FranceStudent.
+
 ### Contrôle du PC
 
 L'IA lance `fsplus …` avec `run_command`, un outil de l'application. `loader/src/pc.js` reconnaît cette
