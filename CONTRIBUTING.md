@@ -135,7 +135,11 @@ compte, messages, réglages) et la retire quand on l'enlève. L'image est recadr
 dans un canvas et gardée dans le stockage local (`fsp-work:avatar`), sans envoi sur le réseau. Deux
 entrées sont ajoutées au menu du compte (en bas à gauche), copiées sur « Paramètres » pour garder le
 style de l'application : « Modifier la photo de profil » (ouvre un choix de fichier image) et
-« Retirer la photo de profil » (remet l'avatar d'origine).
+« Retirer la photo de profil » (remet l'avatar d'origine). Ces entrées en plus rendent le menu plus
+haut que celui prévu par l'application : `avatarFitMenu`, appelée dans `avatarMenu()`, mesure le
+panneau et lui met un `margin-top` négatif si son bas dépasse la fenêtre (8 px de marge), sans
+toucher au `transform` de Radix. Le calcul est refait à chaque rendu du menu et au redimensionnement
+de la fenêtre (`resize`).
 
 L'export en Markdown (section « Export de la conversation en Markdown » dans `loader/src/work/app.js`)
 lit les messages affichés (`[data-testid^="message-"][data-role]` et leur `[data-testid="message-content"]`)

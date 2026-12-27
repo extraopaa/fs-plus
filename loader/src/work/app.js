@@ -3306,6 +3306,20 @@
     return item;
   }
 
+  // Le menu du compte est positionné par l'application pour ses propres entrées. Avec les
+  // entrées photo de profil, il est plus haut et son bas sort de la fenêtre : on le remonte
+  // juste ce qu'il faut pour garder 8 px de marge en bas (et sans dépasser 8 px en haut).
+  // On passe par margin-top : le transform inline du menu (Radix) n'est pas touché.
+  function avatarFitMenu(panel) {
+    panel.style.marginTop = '';
+    const box = panel.getBoundingClientRect();
+    const overflow = Math.round(box.bottom - (innerHeight - 8));
+    if (overflow > 0) {
+      const lift = Math.min(overflow, Math.max(0, Math.round(box.top - 8)));
+      panel.style.marginTop = `-${lift}px`;
+    }
+  }
+
   function avatarMenu() {
     for (const panel of document.querySelectorAll('[data-testid="user-nav-menu"]')) {
       const ref = panel.querySelector('[data-testid="user-nav-item-settings"]');
@@ -3334,6 +3348,7 @@
       } else if (!avatar.custom && remove) {
         remove.remove();
       }
+      avatarFitMenu(panel);
     }
   }
 
@@ -3442,6 +3457,7 @@
       attributes: true,
       attributeFilter: ['src'],
     });
+    window.addEventListener('resize', () => avatarSchedule());
     avatarSchedule();
   }
   // --- Réglages MCP : serveurs locaux (menu dans Paramètres > MCP) -----------------------------
