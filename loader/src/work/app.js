@@ -246,7 +246,19 @@
   };
   function openColocs() {
     if (!window.fsWorkColocs?.open) return;
+    leavePlan();
     window.fsWorkColocs.open();
+    refresh();
+  }
+  // Onglet Planifier : surface autonome par-dessus la zone principale (module plan.js).
+  const planOpen = () => Boolean(window.fsWorkPlan?.isOpen?.());
+  const leavePlan = () => {
+    if (planOpen()) window.fsWorkPlan?.close?.({ silent: true });
+  };
+  function openPlan() {
+    if (!window.fsWorkPlan?.open) return;
+    leaveColocs();
+    window.fsWorkPlan.open();
     refresh();
   }
   const isHome = () => {
@@ -451,20 +463,24 @@
 
     const sw = U.el('div', 'fsw-switch');
     sw.setAttribute('role', 'group');
-    sw.setAttribute('aria-label', t('Chat, Work ou Colocs', 'Chat, Work or Colocs'));
+    sw.setAttribute('aria-label', t('Chat, Work, Colocs ou Planifier', 'Chat, Work, Colocs or Planifier'));
     const chatBtn = U.button('Chat', 'fsw-switch-btn', () => {
       leaveColocs();
+      leavePlan();
       setMode('off');
     });
     chatBtn.id = 'fsw-mode-chat';
     const workBtn = U.button('Work', 'fsw-switch-btn', () => {
       leaveColocs();
+      leavePlan();
       activateWork();
     });
     workBtn.id = 'fsw-mode-work';
     const colocsBtn = U.button('Colocs', 'fsw-switch-btn', () => openColocs());
     colocsBtn.id = 'fsw-mode-colocs';
-    sw.append(chatBtn, workBtn, colocsBtn);
+    const planBtn = U.button('Planifier', 'fsw-switch-btn', () => openPlan());
+    planBtn.id = 'fsw-mode-plan';
+    sw.append(chatBtn, workBtn, colocsBtn, planBtn);
 
     const winterBtn = U.iconButton('snowflake', t('Effet hiver', 'Winter effect'), () => toggleWinter(), 'fsw-winter-toggle');
     winterBtn.id = 'fsw-winter-toggle';
@@ -518,7 +534,7 @@
     dockBtn.setAttribute('aria-controls', 'fsw-dock');
 
     bar.append(sw, winterBtn, ...(compBtn ? [compBtn] : []), exportBtn, project, agent, tabs, status, stop, dockBtn);
-    return { bar, chatBtn, workBtn, colocsBtn, winter: winterBtn, comp: compBtn, export: exportBtn, project, projectLabel, agent, agentLabel, tabs, status, statusDot, statusText, stop, dockBtn };
+    return { bar, chatBtn, workBtn, colocsBtn, planBtn, winter: winterBtn, comp: compBtn, export: exportBtn, project, projectLabel, agent, agentLabel, tabs, status, statusDot, statusText, stop, dockBtn };
   }
 
   function drawTabs() {
@@ -1660,12 +1676,12 @@
     ui.top.statusDot.dataset.kind = st.kind;
     ui.top.statusDot.hidden = !st.text;
     ui.top.statusText.textContent = st.text;
-    ui.top.status.hidden = !isWork() || colocsOpen() || !st.text;
+    ui.top.status.hidden = !isWork() || colocsOpen() || planOpen() || !st.text;
   }
 
   function applyDockState() {
     const root = document.documentElement;
-    const open = isWork() && !colocsOpen() && state.dockOpen;
+    const open = isWork() && !colocsOpen() && !planOpen() && state.dockOpen;
     if (open) root.setAttribute('data-fsp-dock', 'open');
     else root.removeAttribute('data-fsp-dock');
     if (!ui) return;
@@ -1705,7 +1721,7 @@
   /// seule la position verticale du bloc d'origine change (translateY).
   function applyHome() {
     const root = document.documentElement;
-    if (colocsOpen()) {
+    if (colocsOpen() || planOpen()) {
       root.removeAttribute('data-fsp-home');
       return;
     }
@@ -1755,20 +1771,25 @@
     if (isWork()) root.setAttribute('data-fsp-work', 'work');
     else root.removeAttribute('data-fsp-work');
     const colocs = colocsOpen();
+    const plan = planOpen();
     if (colocs) root.setAttribute('data-fsp-colocs', '');
     else root.removeAttribute('data-fsp-colocs');
+    if (plan) root.setAttribute('data-fsp-plan', '');
+    else root.removeAttribute('data-fsp-plan');
     applyDockWidth();
     applyDockState();
     const agentsTab = ui.dock.tabs.querySelector('.fsw-dtab[data-tab=agents]');
     if (agentsTab) agentsTab.hidden = state.mode !== 'equipe';
 
-    const work = isWork() && !colocs;
-    ui.top.chatBtn.setAttribute('aria-pressed', String(!work && !colocs));
+    const work = isWork() && !colocs && !plan;
+    ui.top.chatBtn.setAttribute('aria-pressed', String(!work && !colocs && !plan));
     ui.top.workBtn.setAttribute('aria-pressed', String(work));
     ui.top.colocsBtn.setAttribute('aria-pressed', String(colocs));
-    ui.top.chatBtn.dataset.on = String(!work && !colocs);
+    ui.top.planBtn.setAttribute('aria-pressed', String(plan));
+    ui.top.chatBtn.dataset.on = String(!work && !colocs && !plan);
     ui.top.workBtn.dataset.on = String(work);
     ui.top.colocsBtn.dataset.on = String(colocs);
+    ui.top.planBtn.dataset.on = String(plan);
     ui.top.project.hidden = !work;
     ui.top.agent.hidden = !work;
     ui.top.tabs.hidden = !work;
@@ -1825,6 +1846,7 @@
 
   function setMode(value) {
     if (window.fsWorkColocs?.isOpen?.()) window.fsWorkColocs.close?.({ silent: true });
+    if (window.fsWorkPlan?.isOpen?.()) window.fsWorkPlan.close?.({ silent: true });
     state.mode = value;
     if (value !== 'equipe') {
       stopTeam();
@@ -7072,6 +7094,10 @@
         e.preventDefault();
         if (colocsOpen()) {
           leaveColocs();
+          leavePlan();
+          activateWork();
+        } else if (planOpen()) {
+          leavePlan();
           activateWork();
         } else if (isWork()) setMode('off');
         else activateWork();

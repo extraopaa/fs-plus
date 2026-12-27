@@ -42,7 +42,8 @@ fn main() {
     println!("cargo:rerun-if-changed=src/shim.js");
     println!("cargo:rerun-if-changed=src/work/work.css");
     println!("cargo:rerun-if-changed=src/work/colocs.css");
-    for part in ["logic.js", "ui.js", "skills.js", "market.js", "colocs-core.js", "colocs.js", "comp.js", "app.js"] {
+    println!("cargo:rerun-if-changed=src/work/plan.css");
+    for part in ["logic.js", "ui.js", "skills.js", "market.js", "colocs-core.js", "colocs.js", "plan-core.js", "plan.js", "comp.js", "app.js"] {
         println!("cargo:rerun-if-changed=src/work/{part}");
     }
     let read = |path: &Path| {
@@ -56,8 +57,12 @@ fn main() {
             css.push('\n');
             css.push_str(&extra);
         }
+        if let Ok(extra) = fs::read_to_string(work_dir.join("plan.css")) {
+            css.push('\n');
+            css.push_str(&extra);
+        }
         work.push_str(&format!("window.__fspWorkCss = \"{}\";\n", escape(&css)));
-        for part in ["logic.js", "ui.js", "skills.js", "market.js", "colocs-core.js", "colocs.js", "comp.js", "app.js"] {
+        for part in ["logic.js", "ui.js", "skills.js", "market.js", "colocs-core.js", "colocs.js", "plan-core.js", "plan.js", "comp.js", "app.js"] {
             if let Ok(source) = fs::read_to_string(work_dir.join(part)) {
                 work.push_str(&source);
                 work.push('\n');

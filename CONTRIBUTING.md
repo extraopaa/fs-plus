@@ -559,6 +559,52 @@ le fil avant toute modification de fichier ou commande, et une refus renvoie un 
 `isError` au modèle. Plusieurs Colocs tournent en parallèle (un `AbortController` et un état par
 Coloc).
 
+### Planifier (tâches du quotidien)
+
+L'onglet **Planifier** est un planificateur de tâches natif, sans réseau ni compte : tout vit dans
+la page, à côté du mode Work et des Colocs. `loader/src/work/plan-core.js` porte la logique pure
+(`window.fsPlanCore` : `TEMPLATES` avec 20 modèles, `CATEGORIES` avec 7 catégories, `TONES`,
+`EMOJIS`, helpers de dates `dayKey`, `isDayKey`, `parseDay`, `addDays`, `diffDays`, `timeValid`,
+`taskState`, `sortTasks`, `groupTasks`, `planStats`, `cleanTaskInput`, `updateTask`,
+`createPlanFromTemplate`, `createEmptyPlan`, `normalizePlan`, `normalizePlans`, bornes `MAX_PLANS`
+40 et `MAX_TASKS` 150). `loader/src/work/plan.js` gère l'interface et l'état (`window.fsWorkPlan` :
+`open()`, `close()`, `toggle()`, `isOpen()`) ; `loader/src/work/plan.css` contient les styles
+`.fsw-pl-*` et `#fsw-plan`. Les fichiers sont ajoutés aux listes de `loader/build.rs` et
+`mac/build.rs` : `plan-core.js` et `plan.js` après `colocs.js` et avant `comp.js` et `app.js`,
+`plan.css` concaténé après `work.css` et `colocs.css`. Tests : `tools/plan.test.mjs`
+(`node --test tools/plan.test.mjs`), sans DOM ni réseau.
+
+Données : `localStorage`, clés `fsp-plan:plans` (liste de plans `{id, title, emoji, tone,
+templateId, createdAt, tasks}` où chaque tâche vaut `{id, title, date, time, done, doneAt}`, date
+`AAAA-MM-JJ` ou vide, heure `HH:MM` ou vide) et `fsp-plan:selected` (plan ouvert, ou vide pour
+afficher la galerie de modèles). Chaque modèle de `TEMPLATES` vaut `{id, label, emoji, tone,
+category, hint, tasks: [{title, day, time?}]}` : `day` est un décalage en jours à partir
+d'aujourd'hui (0 = aujourd'hui), recopié en date réelle par `createPlanFromTemplate` ; `time` est
+facultatif. Pour ajouter un modèle, l'ajouter au tableau `TEMPLATES` de `plan-core.js` avec une
+catégorie de `CATEGORIES` (autre que `all`), un ton de `TONES`, un emoji et au moins une tâche
+`{title, day}` ; `tools/plan.test.mjs` vérifie la cohérence de la liste. Les fonctions
+`groupTasks(plan, today)` et `planStats(plan, today)` rangent les tâches en `overdue`, `today`,
+`tomorrow`, `upcoming`, `someday` et `done` et calculent la progression.
+
+Interface (`plan.js`) : la racine `#fsw-plan.fsw-pl` est posée dans `body` au premier `open()` et
+affichée par `html[data-fsp-plan] #fsw-plan` (mêmes marges que `#fsw-colocs`, `z-index` 45, fond
+opaque `#0b0d12`). Comme pour les Colocs, `stripGlass` / `guardGlass` retirent les attributs
+`data-lg*` et le `backdrop-filter` en URL posés par l'effet de verre de l'application, et un
+`MutationObserver` les enlève à nouveau si le verre les repose. La colonne de gauche liste les
+plans, la zone principale affiche la galerie de modèles (filtre par catégorie, cartes d'aperçu,
+plan vide) ou le plan ouvert (en-tête, progression, ajout rapide titre/date/heure, sections,
+tâches à cocher, édition, suppression). Les modales (tâche, plan avec choix d'emoji, confirmation)
+sont des enfants de `#fsw-plan` (`.fsw-pl-modal`), les notifications `.fsw-pl-toast` sont posées
+dans `.fsw-pl-toasts` ; tout est construit avec `createElement` / `textContent`, sans HTML
+dynamique, en français ou en anglais selon la langue de la page.
+
+Intégration à la barre du haut (`loader/src/work/app.js`) : quatrième bouton `#fsw-mode-plan` de
+`.fsw-switch` (après `#fsw-mode-chat`, `#fsw-mode-work` et `#fsw-mode-colocs`) ; `open()` /
+`close()` alimentent `planOpen()` et `refresh()`, qui pose ou retire `html[data-fsp-plan]`, masque
+les contrôles propres à Work (projet, agent, onglets, statut, Stop, panneau) et laisse
+`applyHome()` en repos, comme pour les Colocs. Les boutons Chat, Work et Colocs ferment l'onglet
+Planifier (`leavePlan()`) avant d'ouvrir leur vue, et `Alt+W` le ferme aussi.
+
 ## Compiler
 
 Il faut Rust (avec la cible `wasm32-unknown-unknown`), `wasm-bindgen-cli` 0.2.100 et Node.js, puis :
