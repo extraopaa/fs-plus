@@ -3,8 +3,8 @@
 </p>
 
 <p align="center">
-  <b><a href="../../releases/download/v0.3.0-alpha.38/FS-Plus-Setup.exe">⬇️ Télécharger l'alpha pour Windows</a></b>
-  &nbsp;·&nbsp; <b><a href="../../releases/download/v0.3.0-alpha.38/FS-Plus-macOS.dmg">🍎 Télécharger l'alpha pour macOS</a></b>
+  <b><a href="../../releases/download/v0.3.0-alpha.39/FS-Plus-Setup.exe">⬇️ Télécharger l'alpha pour Windows</a></b>
+  &nbsp;·&nbsp; <b><a href="../../releases/download/v0.3.0-alpha.39/FS-Plus-macOS.dmg">🍎 Télécharger l'alpha pour macOS</a></b>
   &nbsp;·&nbsp; <a href="../../releases">Nouveautés</a>
   &nbsp;·&nbsp; <a href="../../issues/new/choose">Signaler un problème</a>
 </p>
@@ -39,7 +39,7 @@ retire quand tu veux.
 ## Installer
 
 1. Installe d'abord **FranceStudent IA**. Si tu as encore **FranceStudent GPT**, son ancien nom, mets-la à jour.
-2. Télécharge [**FS-Plus-Setup.exe**](../../releases/download/v0.3.0-alpha.38/FS-Plus-Setup.exe) et lance-le.
+2. Télécharge [**FS-Plus-Setup.exe**](../../releases/download/v0.3.0-alpha.39/FS-Plus-Setup.exe) et lance-le.
 3. Ferme l'application, puis rouvre-la.
 
 Les réglages sont dans **Paramètres > Apparence**.
@@ -49,7 +49,7 @@ Les réglages sont dans **Paramètres > Apparence**.
 ### Sur macOS (alpha)
 
 1. Installe d'abord **FranceStudent IA**, puis ferme-la.
-2. Télécharge [**FS-Plus-macOS.dmg**](../../releases/download/v0.3.0-alpha.38/FS-Plus-macOS.dmg), ouvre-le et glisse **FS Plus** dans Applications.
+2. Télécharge [**FS-Plus-macOS.dmg**](../../releases/download/v0.3.0-alpha.39/FS-Plus-macOS.dmg), ouvre-le et glisse **FS Plus** dans Applications.
 3. Au premier lancement, fais un clic droit sur **FS Plus** puis **Ouvrir** (l'application n'est pas notariée). Si macOS refuse : **Réglages Système > Confidentialité et sécurité > Ouvrir quand même**.
 4. Ouvre ensuite **FS Plus** : il lance une copie de FranceStudent IA avec l'addon, sans modifier l'application installée.
 
@@ -95,7 +95,9 @@ Dans **Paramètres > Contrôle du PC**, l'option « Demander avant chaque clic e
 Le sélecteur **Chat | Work** en haut de l'application (une pastille arrondie façon OpenAI) ouvre un espace de travail intégré. Sur une nouvelle conversation, la zone de saisie est placée au milieu de l'écran, sous le message d'accueil, sans rien retirer à ses fonctions (pièces jointes, modèle, dictée). La barre est posée dans l'en-tête de l'application, sans bande ni fond séparé, et le panneau de droite reprend le style de la barre latérale. Tous deux réservent leur place : ils ne recouvrent ni le texte ni les boutons de l'application.
 
 - **Agents** : **Plan** lit seulement, **Build** peut tout faire, **Équipe** lance un orchestrateur qui
-distribue le travail (`fswork role codeur`, `testeur` ou `reviewer`), **Codeur** modifie les fichiers,
+distribue le travail (`fswork role codeur`, `testeur` ou `reviewer`) et peut lancer jusqu'à 6
+sous-agents en parallèle (`fswork agent codeur <tâche>`, `testeur`, `reviewer`, `plan`), chacun avec
+sa propre conversation et les droits de son rôle, **Codeur** modifie les fichiers,
 **Reviewer** lit, **Testeur** lance les commandes. L'IA reste dans le dossier de travail choisi dans
 **Paramètres > Ordinateur**.
 - **Changes** : les fichiers modifiés du projet (avec Git : ajouts et retraits, diff coloré ; sinon
@@ -104,6 +106,9 @@ distribue le travail (`fswork role codeur`, `testeur` ou `reviewer`), **Codeur**
   le bouton **Afficher dans l'explorateur** et **Copier le chemin**.
 - **Actions** : chaque outil utilisé par l'IA, avec son résultat et le bouton **Annuler** pour remettre
   le fichier dans son état d'avant. L'annulation est refusée si le fichier a changé depuis.
+- **Agents** (mode Équipe) : les sous-agents lancés par l'orchestrateur, leur état, leur tâche, leur
+  activité en cours, un bouton **Arrêter** par sous-agent et leur rapport. Leur conversation temporaire
+  est supprimée dès qu'ils ont fini.
 - **Terminal** : un lanceur de commandes dans le dossier du projet, avec **Stop**, le code de sortie et
   la durée. L'IA n'écrit jamais dans ce terminal.
 - **Browse** (Windows seulement) : un navigateur intégré que l'IA peut lire, cliquer et remplir.
@@ -119,7 +124,8 @@ saisie pour voir les commandes, `@` pour citer un fichier, `Alt+W` pour passer d
 Limites de l'alpha : sur Mac, l'onglet **Browse** n'existe pas encore ; le **Terminal** lance des
 commandes, ce n'est pas un terminal interactif (pas de programme qui attend une saisie) ; le mode
 Work ne s'applique qu'aux nouveaux messages et qu'aux conversations où les outils de l'ordinateur
-sont activés.
+sont activés. Les sous-agents du mode Équipe : 6 au plus à la fois, 24 étapes au plus chacun, rapport
+limité à 5000 caractères ; **Stop** ou un nouveau message les arrête.
 
 ## Questions fréquentes
 

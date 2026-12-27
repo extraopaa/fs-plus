@@ -251,6 +251,30 @@ La page parle au natif par `window.chrome.webview` :
 - `fsplus:browse:<json>` (Windows seulement) : `loader/src/browse.rs` pilote une seconde WebView2 avec
   un dossier de données séparé (`FS Plus/browse`).
 
+Multi-agent (mode Équipe) : dans `loader/src/work/app.js` (section « Multi-agent »), l'orchestrateur
+lance de vrais sous-agents en arrière-plan avec `run_command` (`fswork agent <rôle> <tâche>`, rôle
+parmi `plan`, `codeur`, `testeur`, `reviewer`), les attend avec `fswork agent wait <id|all>`, les
+liste avec `fswork agent list` et les arrête avec `fswork agent stop <id|all>`. Règles pures dans
+`logic.js` (`SUB_ROLES`, `subTools`, `subRefusal`, `subPrompt`, `parseFswork`). Chaque sous-agent a
+sa propre conversation : `runAgent()` envoie `POST https://api.francestudent.org/chats/stream` (jeton
+de la session Tauri `desktop_session`, en-têtes de l'application et liste `clientTools` réduite aux
+outils de son rôle), lit le flux SSE (`response.output_text.delta`, `completed` avec `toolCalls`),
+exécute chaque outil (les `fswork` restent locaux : `role` et `agent` sont refusés aux sous-agents ;
+les autres passent par `desktop_tools_run`, avec les droits `L.allowed('equipe', rôle, outil)` et
+l'enregistrement avant/après pour **Annuler**), puis renvoie les résultats par `POST /chats/<id>`
+(`toolResults`). Limites : 6 sous-agents en cours, 24 tours et un rapport de 5000 caractères au plus.
+La conversation temporaire de chaque sous-agent est supprimée par `DELETE /chats/<id>` dès qu'il a
+fini (chat de l'utilisateur à l'arrêt ou au changement de mode, sans toucher à sa conversation
+principale ; un appel sur l'API ne passe pas par `prepareChat`). Les appels réseau utilisent la
+chaîne `prevFetch` (sans les wrappers Work) et un drapeau `subToolCall` laisse passer l'appel
+`synchronous` de l'outil dans le wrapper `fetch`. Les étapes des sous-agents apparaissent dans
+**Actions** avec le libellé du sous-agent (ex. « Codeur 3 ») ; l'onglet **Agents** (visible en mode
+Équipe) montre les cartes (état, durée, tâche, activité, bouton **Arrêter**, rapport). Le bouton
+**Arrêter** d'une carte arrête ce sous-agent : l'attente de l'orchestrateur se termine tout de suite
+(rapport « Stopped ») et sa conversation temporaire est supprimée sans attendre la fin de l'outil
+natif en cours. **Stop**, l'envoi d'un nouveau message ou le changement de mode arrêtent tous les
+sous-agents en cours de la même façon.
+
 Intégration : la barre `#fsw-topbar` se pose dans l'en-tête vide de 40 px en haut de la colonne de
 contenu (`main`), avec les mêmes bords mesurés par `--fsw-left`, `--fsw-top-offset` et `--fsw-right`.
 Elle n'a ni fond ni liseré propre et laisse passer la souris hors de ses contrôles. Le panneau

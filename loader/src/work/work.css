@@ -515,6 +515,10 @@ html[data-lg-on] #fsw-dock {
   background: var(--accent, #ffffff14);
 }
 
+.fsw-dtab[hidden] {
+  display: none !important;
+}
+
 .fsw-tab-count {
   display: inline-grid;
   place-items: center;
@@ -1098,6 +1102,45 @@ html[data-lg-on] #fsw-dock {
   color: var(--foreground, #f4f4f5);
   font-weight: 600;
   background: color-mix(in srgb, var(--foreground, #fff) 14%, transparent);
+}
+
+/* --- Multi-agent (Équipe) ------------------------------------------------------------------- */
+
+.fsw-team-card[data-state=running] {
+  border-color: color-mix(in srgb, #3b8cff 45%, transparent);
+}
+
+.fsw-team-head {
+  cursor: default;
+}
+
+.fsw-team-head:hover {
+  background: transparent;
+}
+
+.fsw-team-task {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.fsw-team-live {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--muted-foreground, #a1a1aa);
+  overflow-wrap: anywhere;
+}
+
+.fsw-team-report summary {
+  cursor: pointer;
+  font-size: 11.5px;
+  color: var(--muted-foreground, #a1a1aa);
+}
+
+.fsw-team-report .fsw-output {
+  margin-top: 6px;
 }
 
 /* --- Terminal ------------------------------------------------------------------------------- */

@@ -23,6 +23,7 @@
   const CHAT_ID = /[0-9a-f]{8}-[0-9a-f-]{27}/;
   const LIMIT = 100;
   const MAX_FILES = 5000;
+  const FS_API = 'https://api.francestudent.org';
 
   // --- Stockage local --------------------------------------------------------------------------
 
@@ -77,7 +78,7 @@
   const savedLast = store.get('last', 'build');
   if (Object.hasOwn(L.AGENTS, savedLast)) state.last = savedLast;
   if (!state.mode) state.mode = 'off';
-  const validTabs = ['changes', 'files', 'actions', 'terminal'].concat(IS_MAC ? [] : ['browse']);
+  const validTabs = ['changes', 'files', 'actions', 'agents', 'terminal'].concat(IS_MAC ? [] : ['browse']);
   if (!validTabs.includes(state.dockTab)) state.dockTab = 'changes';
 
   (function loadSteps() {
@@ -308,6 +309,7 @@
       write_file: t('Écriture', 'Write'),
       run_command: t('Commande', 'Command'),
       role: t('Rôle', 'Role'),
+      agent: t('Sous-agent', 'Sub-agent'),
       work: 'Work',
       browse: t('Navigateur', 'Browser'),
     };
@@ -564,6 +566,7 @@
       { id: 'changes', label: 'Changes', icon: 'changes', title: t('Fichiers modifiés', 'Modified files') },
       { id: 'files', label: 'Files', icon: 'files', title: t('Fichiers du projet', 'Project files') },
       { id: 'actions', label: 'Actions', icon: 'actions', title: t("Actions de l'IA", 'AI actions') },
+      { id: 'agents', label: 'Agents', icon: 'users', title: t('Sous-agents', 'Sub-agents') },
       { id: 'terminal', label: 'Terminal', icon: 'terminal', title: t('Commandes du projet', 'Project commands') },
     ];
     if (!IS_MAC) defs.push({ id: 'browse', label: 'Browse', icon: 'browse', title: t('Navigateur intégré', 'Built-in browser') });
@@ -716,6 +719,12 @@
       const n = recentSteps().length;
       abtn.textContent = n ? String(n) : '';
       abtn.hidden = !n;
+    }
+    const gtn = ui.dock.tabs.querySelector('.fsw-dtab[data-tab=agents] .fsw-tab-count');
+    if (gtn) {
+      const n = teamRunning();
+      gtn.textContent = n ? String(n) : '';
+      gtn.hidden = !n;
     }
   }
 
@@ -1595,6 +1604,13 @@
     if (state.stopped) return { text: t('Arrêté : les prochaines actions sont refusées.', 'Stopped: further actions are refused.'), kind: 'stopped' };
     if (state.toolsMissing) return { text: t('Outils absents : Paramètres > Ordinateur.', 'Tools missing: Settings > Computer.'), kind: 'warn' };
     if (recent.some((s) => s.state === 'running')) return { text: t("En cours ou en attente de ton accord…", 'Running or waiting for your approval…'), kind: 'running' };
+    const running = teamRunning();
+    if (running) {
+      return {
+        text: t(`${running} sous-agent${running > 1 ? 's' : ''} en cours…`, `${running} sub-agent${running > 1 ? 's' : ''} running…`),
+        kind: 'running',
+      };
+    }
     const n = changedCount();
     if (n) return { text: t(`${n} fichier${n > 1 ? 's' : ''} modifié${n > 1 ? 's' : ''}`, `${n} file${n > 1 ? 's' : ''} changed`), kind: 'done' };
     return { text: '', kind: '' };
@@ -1689,6 +1705,8 @@
     else root.removeAttribute('data-fsp-work');
     applyDockWidth();
     applyDockState();
+    const agentsTab = ui.dock.tabs.querySelector('.fsw-dtab[data-tab=agents]');
+    if (agentsTab) agentsTab.hidden = state.mode !== 'equipe';
 
     const work = isWork();
     ui.top.chatBtn.setAttribute('aria-pressed', String(!work));
@@ -1722,7 +1740,7 @@
     ui.top.status.hidden = !work || !st.text;
 
     const recent = recentSteps();
-    ui.top.stop.hidden = !work || !(state.stopped || recent.some((s) => s.state === 'running'));
+    ui.top.stop.hidden = !work || !(state.stopped || recent.some((s) => s.state === 'running') || teamRunning() > 0);
     ui.top.stop.textContent = state.stopped ? t('Reprendre', 'Resume') : 'Stop';
     ui.top.stop.dataset.stopped = String(state.stopped);
 
@@ -1746,6 +1764,10 @@
 
   function setMode(value) {
     state.mode = value;
+    if (value !== 'equipe') {
+      stopTeam();
+      if (state.dockTab === 'agents') state.dockTab = 'changes';
+    }
     if (value !== 'off') state.last = value;
     state.role = 'orchestrateur';
     state.stopped = false;
@@ -1767,6 +1789,7 @@
 
   function toggleStop() {
     state.stopped = !state.stopped;
+    if (state.stopped) stopTeam();
     refresh();
     if (state.stopped) toast(t('Arrêt demandé : les prochaines actions seront refusées.', 'Stop requested: further actions will be refused.'));
   }
@@ -1785,6 +1808,7 @@
     if (tab === 'changes') showChanges();
     else if (tab === 'files') showFiles();
     else if (tab === 'actions') renderActions();
+    else if (tab === 'agents') renderTeam();
     else if (tab === 'terminal') updateTerminalControls();
     else if (tab === 'browse') browse.placed = ''; // force la nouvelle géométrie
   }
@@ -1842,12 +1866,13 @@
   let autoShown = false;
   const newStepId = () => `${Date.now().toString(36)}-${++stepSerial}`;
 
-  function record(name, args) {
+  function record(name, args, who, agentKey) {
     const step = {
       id: newStepId(),
       name,
       args: args && typeof args === 'object' ? args : {},
-      agent: agentName(),
+      agent: who || agentName(),
+      agentId: agentKey,
       state: 'running',
       output: '',
       startedAt: Date.now(),
@@ -1900,6 +1925,7 @@
     if (L.isFswork(command)) {
       const parsed = L.parseFswork(command, { browse: !IS_MAC });
       if (!parsed) return reply('Unknown fswork command. See: fswork help', true);
+      if (parsed.kind === 'agent') return handleAgentCommand(parsed, command);
       if (parsed.kind === 'help') {
         const step = record('role', { role: 'help' });
         if (state.stopped) return refuse(step, L.STOP_MESSAGE);
@@ -1997,10 +2023,12 @@
 
   function prepareChat(options, target) {
     const body = JSON.parse(options.body);
+    if (Number.isFinite(body?.agentId)) team.lastAgentId = body.agentId;
     if (Array.isArray(body.toolResults) && body.toolResults.length) return options;
     const fieldName = target.field;
     if (typeof body[fieldName] !== 'string' || !body[fieldName]) return options;
     // Nouveau message de la personne : la tâche reprend, le rôle repart de l'orchestrateur.
+    if (teamRunning() > 0) stopTeam();
     state.stopped = false;
     state.role = 'orchestrateur';
     state.toolsMissing = L.toolsMissingFor(state.mode, body);
@@ -2020,6 +2048,8 @@
     const url = typeof input === 'string' ? input : (input?.href ?? input?.url ?? '');
     if (options?.method === 'POST') {
       if (isWork() && L.isToolsUrl(url)) {
+        // Les sous-agents exécutent leurs outils avec leurs propres droits, hors handleTool.
+        if (subToolCall) return prevFetch.call(window, input, options);
         return handleTool(input, options);
       }
       if (typeof options.body === 'string') {
@@ -2037,6 +2067,613 @@
     }
     return prevFetch.apply(window, arguments);
   };
+
+  // --- Multi-agent : sous-agents de l'équipe ---------------------------------------------------
+  // En mode Équipe, l'orchestrateur lance des sous-agents (fswork agent) qui travaillent en
+  // parallèle, chacun avec sa propre conversation et les droits de son rôle. Les appels au
+  // modèle passent par l'API de l'application (jeton de la session) ; la conversation temporaire
+  // de chaque sous-agent est supprimée dès qu'il a fini.
+
+  const team = { list: [], serial: 0, lastAgentId: 0, timer: 0, ticker: 0 };
+  const openReports = new Set();
+  let subToolCall = false;
+
+  const teamRunning = () => team.list.filter((a) => a.status === 'running').length;
+  const teamStatusLabel = (status) =>
+    status === 'done'
+      ? t('Terminé', 'Done')
+      : status === 'failed'
+        ? t('Échec', 'Failed')
+        : status === 'stopped'
+          ? t('Arrêté', 'Stopped')
+          : t('En cours', 'Running');
+
+  /// Prévient l'interface (au plus une fois toutes les 150 ms) sans bloquer le moteur.
+  function teamChanged(now) {
+    if (now) {
+      if (team.timer) {
+        clearTimeout(team.timer);
+        team.timer = 0;
+      }
+      try {
+        if (state.dockOpen && state.dockTab === 'agents') renderTeam();
+        refresh();
+      } catch (e) {
+        report(e);
+      }
+      return;
+    }
+    if (team.timer) return;
+    team.timer = setTimeout(() => {
+      team.timer = 0;
+      try {
+        if (state.dockOpen && state.dockTab === 'agents') renderTeam();
+        refresh();
+      } catch (e) {
+        report(e);
+      }
+    }, 150);
+  }
+
+  /// Onglet Agents : cartes des sous-agents (état, tâche, activité, rapport).
+  function renderTeam() {
+    const view = ui?.views.agents;
+    if (!view) return;
+    const total = team.list.length;
+    const running = teamRunning();
+    const head = U.el('div', 'fsw-view-head');
+    head.append(U.el('b', '', t(`Sous-agents (${total})`, `Sub-agents (${total})`)));
+    if (running) head.append(U.el('em', 'fsw-chip-mini', t(`${running} en cours`, `${running} running`)));
+    const frag = document.createDocumentFragment();
+    frag.append(head);
+    if (!total) {
+      frag.append(
+        U.empty(
+          'users',
+          t('Aucun sous-agent', 'No sub-agents yet'),
+          t(
+            "En mode Équipe, l'orchestrateur peut lancer plusieurs sous-agents en parallèle avec fswork agent <rôle> <tâche>. Leurs rapports arrivent ici.",
+            'In Équipe mode, the orchestrator can start several sub-agents in parallel with fswork agent <role> <task>. Their reports appear here.',
+          ),
+        ),
+      );
+      view.replaceChildren(frag);
+      return;
+    }
+    const list = U.el('div', 'fsw-actions-list');
+    for (const agent of [...team.list].reverse()) {
+      const box = U.el('div', 'fsw-step fsw-team-card');
+      box.dataset.state = agent.status;
+      const line = U.el('div', 'fsw-step-head fsw-team-head');
+      const icon = agent.status === 'done' ? 'check' : agent.status === 'failed' ? 'alert' : agent.status === 'stopped' ? 'stop' : 'dot';
+      const kind = agent.status === 'done' ? 'done' : agent.status === 'failed' ? 'failed' : agent.status === 'stopped' ? 'blocked' : 'running';
+      line.append(U.icon(icon, `fsw-step-icon fsw-icon-${kind}`), U.el('b', '', agent.label));
+      line.append(U.el('em', 'fsw-chip-mini', teamStatusLabel(agent.status)));
+      const span = (agent.endedAt || Date.now()) - agent.startedAt;
+      line.append(U.el('small', 'fsw-muted', L.formatDuration(span)));
+      const body = U.el('div', 'fsw-step-body');
+      body.append(U.el('p', 'fsw-team-task', agent.task));
+      if (agent.status === 'running') {
+        if (agent.activity) body.append(U.el('div', 'fsw-team-live', L.clip(agent.activity, 200)));
+        body.append(U.button(t('Arrêter', 'Stop'), 'fsw-btn fsw-undo', () => stopAgent(agent)));
+      } else if (agent.report) {
+        const det = U.el('details', 'fsw-team-report');
+        if (openReports.has(agent.id)) det.open = true;
+        det.append(U.el('summary', '', t('Rapport', 'Report')));
+        det.append(U.el('pre', 'fsw-output', L.clip(agent.report, 4000)));
+        det.addEventListener('toggle', () => {
+          if (det.open) openReports.add(agent.id);
+          else openReports.delete(agent.id);
+        });
+        body.append(det);
+      } else if (agent.error) {
+        body.append(U.note(agent.error, true));
+      }
+      box.append(line, body);
+      list.append(box);
+    }
+    frag.append(list);
+    frag.append(
+      U.note(
+        t(
+          'Chaque sous-agent a son propre contexte et les droits de son rôle. Sa conversation temporaire est supprimée une fois terminé.',
+          "Each sub-agent has its own context and its role's permissions. Its temporary chat is deleted when it ends.",
+        ),
+      ),
+    );
+    view.replaceChildren(frag);
+  }
+
+  function teamListText() {
+    if (!team.list.length) return 'No sub-agent yet. Start one with: fswork agent <role> <task>';
+    return team.list
+      .map((a) => {
+        const status =
+          a.status === 'running'
+            ? `running: ${a.activity || '...'}`
+            : a.status === 'done'
+              ? 'done'
+              : a.status === 'failed'
+                ? `failed: ${L.clip(a.error, 120)}`
+                : 'stopped';
+        return `#${a.id} ${a.label} — ${status} — task: ${L.clip(a.task.replace(/\s+/g, ' '), 120)}`;
+      })
+      .join('\n');
+  }
+
+  function teamReports(agents) {
+    return agents
+      .map((a) => {
+        const secs = Math.round(((a.endedAt || Date.now()) - a.startedAt) / 1000);
+        const head = `=== Sub-agent ${a.id} — ${a.label} — ${a.status} (${secs} s) ===`;
+        const task = `Task: ${L.clip(a.task.replace(/\s+/g, ' '), 400)}`;
+        if (a.status === 'done') return `${head}\n${task}\nReport:\n${L.clip(a.report || '(empty report)', L.SUB_REPORT)}`;
+        if (a.status === 'failed') return `${head}\n${task}\nFailed: ${L.clip(a.error || 'unknown error', 800)}`;
+        if (a.status === 'stopped') return `${head}\n${task}\nStopped before the end.`;
+        return `${head}\n${task}\nStill running: ${a.activity || ''}`;
+      })
+      .join('\n\n');
+  }
+
+  function pickAgents(target) {
+    if (target === 'all') {
+      return team.list.length
+        ? { list: [...team.list] }
+        : { error: 'No sub-agent yet. Start one with: fswork agent <role> <task>' };
+    }
+    const agent = team.list.find((a) => a.id === target);
+    return agent ? { list: [agent] } : { error: `Unknown sub-agent: ${target}. See: fswork agent list` };
+  }
+
+  /// Arrête un sous-agent : l'attente de l'orchestrateur se termine tout de suite, la
+  /// conversation temporaire est supprimée et l'outil natif en cours (commande) finit sans suite.
+  function haltAgent(agent) {
+    agent.stopRequested = true;
+    agent.status = 'stopped';
+    agent.endedAt = agent.endedAt || Date.now();
+    try {
+      agent.abort?.abort();
+    } catch {
+      // Rien à faire.
+    }
+    cleanupAgentChat(agent);
+    agent.settle?.();
+  }
+
+  function stopAgent(agent) {
+    if (!agent || agent.status !== 'running') return false;
+    haltAgent(agent);
+    teamChanged();
+    return true;
+  }
+
+  /// Arrête tous les sous-agents en cours (Stop, changement de mode, nouveau message).
+  function stopTeam() {
+    let changed = false;
+    for (const agent of team.list) {
+      if (agent.status !== 'running') continue;
+      haltAgent(agent);
+      changed = true;
+    }
+    if (changed) teamChanged();
+  }
+
+  const subToken = async () => {
+    const session = await window.__TAURI_INTERNALS__?.invoke?.('desktop_session');
+    if (!session?.accessToken) throw new Error(t('Session expirée : reconnecte-toi.', 'Session expired: sign in again.'));
+    return session.accessToken;
+  };
+
+  /// Même modèle que la conversation en cours (dernier agentId vu), sinon le choix enregistré.
+  const subAgentId = () => {
+    if (team.lastAgentId) return team.lastAgentId;
+    try {
+      const saved = Number(localStorage.getItem('fs.agentId'));
+      if (Number.isFinite(saved) && saved !== 0) return saved;
+    } catch {
+      // Stockage indisponible.
+    }
+    return -1002;
+  };
+
+  const subHeaders = async (stream) => {
+    const token = await subToken();
+    const headers = {
+      authorization: `Bearer ${token}`,
+      'content-type': 'application/json',
+      accept: stream ? 'text/event-stream' : 'application/json',
+      'francestudent-client-platform': 'web_fs_ai',
+    };
+    try {
+      const device = localStorage.getItem('francestudent-device-id');
+      if (device) headers['francestudent-device-id'] = device;
+    } catch {
+      // En-tête facultatif.
+    }
+    return headers;
+  };
+
+  /// Lit le flux SSE de l'API : texte écrit au fil de l'eau et message final (`completed`).
+  async function readAgentStream(agent, res) {
+    if (!res.ok) {
+      let detail = '';
+      try {
+        detail = (await res.text()).replace(/\s+/g, ' ').slice(0, 180);
+      } catch {
+        // Corps illisible.
+      }
+      throw new Error(`API ${res.status}${detail ? ` : ${detail}` : ''}`);
+    }
+    let buffer = '';
+    let text = '';
+    let message = null;
+    let failure = '';
+    const handle = (block) => {
+      const data = block
+        .split(/\r?\n/)
+        .filter((line) => line.startsWith('data:'))
+        .map((line) => line.slice(5).trim())
+        .join('\n');
+      if (!data) return;
+      let event;
+      try {
+        event = JSON.parse(data);
+      } catch {
+        return;
+      }
+      const type = event?.type ?? '';
+      if (type === 'response.output_text.delta') {
+        text += event.delta ?? '';
+        agent.activity = `${t('Écrit', 'Writing')} : ${L.clip(text.replace(/\s+/g, ' ').trim(), 160)}`;
+        teamChanged();
+      } else if (type === 'completed' && event.message) {
+        message = event.message;
+      } else if (type === 'error' || type === 'failed' || type === 'response.failed' || type === 'response.error') {
+        failure = event.message || event.error?.message || 'API error';
+      }
+    };
+    const reader = res.body?.getReader?.();
+    if (!reader) {
+      buffer = await res.text();
+      for (const block of buffer.split(/\r?\n\r?\n/)) handle(block);
+    } else {
+      const decoder = new TextDecoder();
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        let cut;
+        while ((cut = buffer.indexOf('\n\n')) >= 0) {
+          handle(buffer.slice(0, cut));
+          buffer = buffer.slice(cut + 2);
+        }
+      }
+      if (buffer.trim()) handle(buffer);
+    }
+    if (failure) throw new Error(failure);
+    if (!message) throw new Error(t('Flux interrompu sans réponse finale.', 'Stream ended without a final message.'));
+    return { message, text };
+  }
+
+  const agentFetch = (agent, url, headers, body) =>
+    prevFetch.call(window, url, { method: 'POST', headers, body: JSON.stringify(body), signal: agent.abort.signal });
+
+  /// Boucle d'un sous-agent : demandes au modèle, exécution de ses outils, rapport final.
+  async function runAgent(agent) {
+    const model = subAgentId();
+    const tools = L.subTools(agent.role);
+    const headers = await subHeaders(true);
+    let request = {
+      url: `${FS_API}/chats/stream`,
+      body: {
+        agentId: model,
+        chatId: agent.chatId,
+        enableCanvas: false,
+        enableWebSearch: false,
+        clientTools: tools,
+        initialContent: L.subPrompt(agent.role, agent.task, state.project?.path || ''),
+        isIncognito: false,
+        isPrivate: true,
+      },
+    };
+    for (let round = 0; round < L.SUB_ROUNDS; round++) {
+      if (agent.stopRequested || state.stopped) {
+        agent.status = 'stopped';
+        return;
+      }
+      agent.activity = round === 0 ? t('Lecture de la tâche…', 'Reading the task…') : t('Réflexion…', 'Thinking…');
+      teamChanged();
+      const result = await readAgentStream(agent, await agentFetch(agent, request.url, headers, request.body));
+      const message = result.message ?? {};
+      const calls = Array.isArray(message.toolCalls) ? message.toolCalls : [];
+      const content = typeof message.content === 'string' ? message.content : '';
+      if (!calls.length) {
+        agent.report = content.trim() || result.text.trim() || t('(aucune réponse)', '(no answer)');
+        agent.status = 'done';
+        return;
+      }
+      const results = [];
+      for (const call of calls) {
+        if (agent.stopRequested || state.stopped) {
+          results.push({ callId: call.callId, output: L.STOP_MESSAGE, isError: true });
+          continue;
+        }
+        const name = String(call.name ?? 'inconnu');
+        const args = call.arguments && typeof call.arguments === 'object' ? call.arguments : {};
+        const target = args.command ?? args.path ?? args.query ?? '';
+        agent.activity = `${name} ${L.clip(String(target).replace(/\s+/g, ' '), 120)}`.trim();
+        teamChanged();
+        const outcome = await agentTool(agent, name, args);
+        const entry = { callId: call.callId, output: L.clip(String(outcome?.output ?? ''), 24000) };
+        if (outcome?.isError) entry.isError = true;
+        results.push(entry);
+      }
+      if (agent.stopRequested || state.stopped) {
+        agent.status = 'stopped';
+        return;
+      }
+      request = {
+        url: `${FS_API}/chats/${agent.chatId}`,
+        body: { content: '', enableCanvas: false, enableWebSearch: false, agentId: model, clientTools: tools, toolResults: results },
+      };
+    }
+    throw new Error(t(`Arrêté après ${L.SUB_ROUNDS} étapes (limite).`, `Stopped after ${L.SUB_ROUNDS} steps (limit).`));
+  }
+
+  /// Supprime la conversation temporaire du sous-agent dans le compte (au mieux, une seule fois).
+  function cleanupAgentChat(agent) {
+    if (!agent.chatId) return agent.cleaning ?? Promise.resolve();
+    const chatId = agent.chatId;
+    agent.chatId = '';
+    agent.cleaning = (async () => {
+      try {
+        const token = await subToken();
+        await prevFetch.call(window, `${FS_API}/chats/${chatId}`, {
+          method: 'DELETE',
+          headers: { authorization: `Bearer ${token}`, accept: 'application/json' },
+        });
+      } catch {
+        // Nettoyage au mieux : un échec ne change pas le résultat du sous-agent.
+      }
+    })();
+    return agent.cleaning;
+  }
+
+  function startAgent(role, task) {
+    const id = ++team.serial;
+    const agent = {
+      id,
+      role,
+      label: L.subLabel(role, id),
+      task: String(task ?? '').trim(),
+      status: 'running',
+      activity: '',
+      report: '',
+      error: '',
+      chatId: crypto.randomUUID(),
+      abort: new AbortController(),
+      stopRequested: false,
+      startedAt: Date.now(),
+      endedAt: 0,
+    };
+    let settle;
+    agent.done = new Promise((resolve) => {
+      settle = resolve;
+    });
+    agent.settle = () => settle();
+    team.list.push(agent);
+    while (team.list.length > 16) team.list.shift();
+    if (!team.ticker) {
+      team.ticker = setInterval(() => {
+        if (!teamRunning()) {
+          clearInterval(team.ticker);
+          team.ticker = 0;
+        }
+        if (state.dockOpen && state.dockTab === 'agents') {
+          try {
+            renderTeam();
+          } catch {
+            // Rendu au mieux.
+          }
+        }
+      }, 1000);
+    }
+    teamChanged(true);
+    (async () => {
+      try {
+        await runAgent(agent);
+        if (agent.status === 'running') agent.status = 'done';
+      } catch (e) {
+        if (agent.stopRequested || state.stopped || e?.name === 'AbortError') agent.status = 'stopped';
+        else {
+          agent.status = 'failed';
+          agent.error = String(e?.message ?? e);
+        }
+      } finally {
+        agent.endedAt = agent.endedAt || Date.now();
+        agent.abort = null;
+        await cleanupAgentChat(agent);
+        teamChanged(true);
+        settle();
+      }
+    })();
+    return agent;
+  }
+
+  async function blockedAgentStep(agent, name, args, reason) {
+    const step = record(name, args, agent.label, agent.id);
+    finish(step, 'blocked', reason);
+    return { output: reason, isError: true };
+  }
+
+  /// Outils dans `run_command` d'un sous-agent : fswork reste local, le reste suit ses droits.
+  async function agentTool(agent, name, args) {
+    const command = name === 'run_command' ? String(args?.command ?? '').trim() : '';
+    if (L.isFswork(command)) {
+      const parsed = L.parseFswork(command, { browse: !IS_MAC });
+      if (!parsed) return blockedAgentStep(agent, 'role', { command }, 'Unknown fswork command. See: fswork help');
+      if (parsed.kind === 'help') {
+        const step = record('role', { role: 'help' }, agent.label, agent.id);
+        finish(step, 'done', '');
+        return { output: parsed.text, isError: false };
+      }
+      if (parsed.kind === 'role') {
+        return blockedAgentStep(agent, 'role', { role: parsed.role }, 'Refused: sub-agents keep their role. Do not retry; finish with a report.');
+      }
+      if (parsed.kind === 'agent') {
+        return blockedAgentStep(agent, 'agent', { command: L.clip(command, 300) }, 'Refused: only the orchestrator can start or manage sub-agents.');
+      }
+      if (parsed.kind === 'refuse') return blockedAgentStep(agent, 'browse', { command: L.clip(command, 300) }, parsed.message);
+      if (parsed.kind === 'browse') {
+        const step = record('browse', { command: command.replace(/^fswork\s+browse\s*/i, '') }, agent.label, agent.id);
+        if (!L.allowed('equipe', agent.role, 'run_command')) {
+          const reason = L.subRefusal(agent.role, 'run_command');
+          finish(step, 'blocked', reason);
+          return { output: reason, isError: true };
+        }
+        if (parsed.op === 'help') {
+          finish(step, 'done', '');
+          return { output: parsed.text, isError: false };
+        }
+        try {
+          const output = await useBrowser(parsed);
+          if (agent.stopRequested || state.stopped) {
+            finish(step, 'blocked', L.STOP_MESSAGE);
+            return { output: L.STOP_MESSAGE, isError: true };
+          }
+          finish(step, 'done', output);
+          return { output, isError: false };
+        } catch (e) {
+          finish(step, 'failed', e.message);
+          return { output: e.message, isError: true };
+        }
+      }
+      return blockedAgentStep(agent, 'role', { command: L.clip(command, 300) }, 'Unknown fswork command. See: fswork help');
+    }
+    return runAgentTool(agent, name, args);
+  }
+
+  /// Appelle l'outil de l'application (IPC Tauri) sans passer par handleTool.
+  async function invokeTool(name, args) {
+    if (!window.__TAURI_INTERNALS__?.invoke) throw new Error('IPC unavailable.');
+    subToolCall = true;
+    let pending;
+    try {
+      pending = window.__TAURI_INTERNALS__.invoke('desktop_tools_run', { name, arguments: args });
+    } finally {
+      subToolCall = false;
+    }
+    return pending;
+  }
+
+  async function runAgentTool(agent, name, args) {
+    const step = record(name, args, agent.label, agent.id);
+    if (agent.stopRequested || state.stopped) {
+      finish(step, 'blocked', L.STOP_MESSAGE);
+      return { output: L.STOP_MESSAGE, isError: true };
+    }
+    if (!L.allowed('equipe', agent.role, name)) {
+      const reason = L.subRefusal(agent.role, name);
+      finish(step, 'blocked', reason);
+      return { output: reason, isError: true };
+    }
+    let snap = null;
+    if (L.EDITORS.has(name) && typeof args.path === 'string') {
+      try {
+        const copy = await native('before', { path: args.path });
+        if (copy && typeof copy.snap === 'string') {
+          snap = copy.snap;
+          step.snap = snap;
+          step.existed = copy.existed;
+          if (name === 'write_file' && typeof copy.text === 'string') step.before = copy.text;
+        }
+      } catch (e) {
+        step.problem = t(`Sauvegarde impossible : ${e.message}`, `Snapshot failed: ${e.message}`);
+      }
+      if (agent.stopRequested || state.stopped) {
+        finish(step, 'blocked', L.STOP_MESSAGE);
+        return { output: L.STOP_MESSAGE, isError: true };
+      }
+    }
+    let ok = false;
+    let output = '';
+    try {
+      const raw = await invokeTool(name, args);
+      const parsed = L.toolResult(raw);
+      ok = parsed.ok;
+      output = parsed.output;
+    } catch (e) {
+      output = String(e?.message ?? e);
+    }
+    if (agent.stopRequested || state.stopped) {
+      finish(step, 'blocked', L.STOP_MESSAGE);
+      return { output: L.STOP_MESSAGE, isError: true };
+    }
+    if (ok && snap) {
+      try {
+        await native('after', { snap });
+      } catch {
+        step.snap = null;
+      }
+    }
+    finish(step, ok ? 'done' : 'failed', output);
+    return { output, isError: !ok };
+  }
+
+  /// Commandes `fswork agent ...` de l'orchestrateur (Équipe).
+  async function handleAgentCommand(parsed, command) {
+    const short = command.replace(/^fswork\s+agent\s*/i, '');
+    const step = record('agent', { command: L.clip(short, 1000) });
+    if (state.stopped) return refuse(step, L.STOP_MESSAGE);
+    if (parsed.op === 'help') {
+      finish(step, 'done', '');
+      return reply(parsed.text, false);
+    }
+    if (state.mode !== 'equipe') {
+      return refuse(step, 'Sub-agents work only in Équipe mode. Switch the Work agent to Équipe to start sub-agents.');
+    }
+    if (parsed.op === 'refuse') return refuse(step, parsed.message);
+    if (parsed.op === 'list') {
+      finish(step, 'done', '');
+      return reply(teamListText(), false);
+    }
+    if (parsed.op === 'start') {
+      if (teamRunning() >= L.SUB_MAX) {
+        return refuse(step, `Too many sub-agents are running (${L.SUB_MAX} max). Wait for one with: fswork agent wait all`);
+      }
+      const agent = startAgent(parsed.role, parsed.task);
+      finish(step, 'done', `#${agent.id} ${agent.label}`);
+      return reply(L.agentStarted(agent.id, parsed.role), false);
+    }
+    const pick = pickAgents(parsed.target);
+    if (pick.error) return refuse(step, pick.error);
+    if (parsed.op === 'stop') {
+      const stopped = pick.list.filter((a) => stopAgent(a)).map((a) => `#${a.id} ${a.label}`);
+      finish(step, 'done', '');
+      return reply(stopped.length ? `Stopped: ${stopped.join(', ')}.` : 'No sub-agent was running.', false);
+    }
+    if (parsed.op === 'wait') {
+      const pending = pick.list.filter((a) => a.status === 'running');
+      if (pending.length) {
+        let timer;
+        await Promise.race([
+          Promise.all(pending.map((a) => a.done)),
+          new Promise((resolve) => {
+            timer = setTimeout(resolve, 20 * 60 * 1000);
+          }),
+        ]);
+        clearTimeout(timer);
+      }
+      if (state.stopped) {
+        finish(step, 'blocked', L.STOP_MESSAGE);
+        return reply(L.STOP_MESSAGE, true);
+      }
+      const text = teamReports(pick.list);
+      finish(step, 'done', '');
+      return reply(text, false);
+    }
+    return refuse(step, 'Unknown fswork agent command. See: fswork agent help');
+  }
 
   // --- Effet hiver : petit bac à neige jouable sur une nouvelle conversation ---------------------
   // Neige douce dans le fond du chat (derrière l'interface), congère arrondie posée sur le bord du champ de saisie et bonshommes de neige.

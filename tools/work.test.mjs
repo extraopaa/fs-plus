@@ -186,3 +186,42 @@ test('formatage : couleurs ANSI, durées, tailles, états', () => {
   assert.equal(L.agentLabel('equipe', 'codeur'), 'Codeur');
   assert.equal(L.agentLabel('equipe', 'orchestrateur'), 'Orchestrateur');
 });
+
+test('sous-agents : rôles, outils, libellés et consigne', () => {
+  eq(Object.keys(L.SUB_ROLES), ['plan', 'codeur', 'testeur', 'reviewer']);
+  eq(L.subTools('plan'), ['list_directory', 'read_file', 'search_files']);
+  eq(L.subTools('codeur'), ['list_directory', 'read_file', 'search_files', 'edit_file', 'write_file']);
+  eq(L.subTools('testeur'), ['list_directory', 'read_file', 'search_files', 'run_command']);
+  eq(L.subTools('reviewer'), ['list_directory', 'read_file', 'search_files']);
+  assert.equal(L.subLabel('codeur', 3), 'Codeur 3');
+  assert.match(L.subRefusal('plan', 'edit_file'), /Plan sub-agent cannot use edit_file/);
+  assert.match(L.subRefusal('reviewer', 'run_command'), /Do not retry/);
+  assert.match(L.agentStarted(2, 'testeur'), /Sub-agent 2 \(Testeur 2\) started[\s\S]*fswork agent wait 2/);
+  const prompt = L.subPrompt('codeur', 'Ajoute un bouton', 'D:\\projet');
+  assert.match(prompt, /Codeur sub-agent/);
+  assert.match(prompt, /Project folder: D:\\projet/);
+  assert.match(prompt, /Task:\nAjoute un bouton$/);
+  assert.doesNotMatch(L.subPrompt('reviewer', 'Relis a.js', ''), /Project folder/);
+});
+
+test('commandes fswork agent : lancer, attendre, lister, arrêter, refus', () => {
+  eq(L.parseFswork('fswork agent codeur Ajoute un bouton'), { kind: 'agent', op: 'start', role: 'codeur', task: 'Ajoute un bouton' });
+  eq(L.parseFswork('fswork agent start Testeur lance les tests'), { kind: 'agent', op: 'start', role: 'testeur', task: 'lance les tests' });
+  eq(L.parseFswork('fswork agent plan Analyse\nligne 2'), { kind: 'agent', op: 'start', role: 'plan', task: 'Analyse\nligne 2' });
+  eq(L.parseFswork('fswork agent list'), { kind: 'agent', op: 'list' });
+  eq(L.parseFswork('fswork agent wait 2'), { kind: 'agent', op: 'wait', target: 2 });
+  eq(L.parseFswork('fswork agent wait all'), { kind: 'agent', op: 'wait', target: 'all' });
+  eq(L.parseFswork('fswork agent wait'), { kind: 'agent', op: 'wait', target: 'all' });
+  eq(L.parseFswork('fswork agent stop 3'), { kind: 'agent', op: 'stop', target: 3 });
+  eq(L.parseFswork('fswork agent stop all'), { kind: 'agent', op: 'stop', target: 'all' });
+  assert.match(L.parseFswork('fswork agent').text, /fswork agent <role> <task>/);
+  assert.match(L.parseFswork('fswork agent help').text, /fswork agent wait <id\|all>/);
+  assert.match(L.parseFswork('fswork agent stop').message, /Usage: fswork agent stop <id\|all>/);
+  assert.match(L.parseFswork('fswork agent inconnu fais ceci').message, /Unknown sub-agent role: inconnu\. Roles: plan, codeur, testeur, reviewer/);
+  assert.match(L.parseFswork('fswork agent codeur').message, /Usage: fswork agent <plan\|codeur\|testeur\|reviewer> <task>/);
+  eq(L.parseFswork('fswork agent codeur   ').op, 'refuse');
+  eq(L.parseFswork('fswork role codeur && dir').kind, 'unknown');
+  assert.match(L.WORK_HELP, /fswork agent wait/);
+  assert.match(L.NOTES.equipe, /fswork agent wait/);
+  assert.match(L.AGENT_HELP, /in the background/);
+});
