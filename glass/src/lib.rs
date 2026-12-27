@@ -35,6 +35,8 @@ const FIELDS: &str = "textarea,[contenteditable=true]";
 const SVG_NS: &str = "http://www.w3.org/2000/svg";
 /// Rayon de la zone de saisie.
 const CORNER: f64 = 40.0;
+/// Intervalle minimal entre deux balayages complets déclenchés par les mutations du DOM.
+const SCAN_EVERY: f64 = 90.0;
 
 struct Glass {
     doc: Document,
@@ -42,6 +44,9 @@ struct Glass {
     serial: Cell<u32>,
     resize: RefCell<Option<ResizeObserver>>,
     scheduled: Cell<bool>,
+    /// Dernier balayage complet (ms, horloge de la page) et dernier passage différé.
+    scanned: Cell<f64>,
+    trailing: Cell<i32>,
     plates: Vec<Plate>,
     photo: RefCell<Option<HtmlCanvasElement>>,
     /// Redessine les plaques une fois la taille stable.
@@ -645,6 +650,8 @@ pub fn start() -> Result<(), JsValue> {
         serial: Cell::new(0),
         resize: RefCell::new(None),
         scheduled: Cell::new(false),
+        scanned: Cell::new(0.0),
+        trailing: Cell::new(0),
         plates,
         photo: RefCell::new(None),
         settle: RefCell::new(None),
@@ -700,13 +707,20 @@ pub fn start() -> Result<(), JsValue> {
     let g = glass.clone();
     let frame = Closure::<dyn FnMut()>::new(move || {
         g.scheduled.set(false);
+        if let Some(w) = web_sys::window() {
+            let id = g.trailing.replace(0);
+            if id != 0 {
+                w.clear_timeout_with_handle(id);
+            }
+        }
+        g.scanned.set(js_sys::Date::now());
         if let Err(e) = g.scan() {
             desktop::report(&format!("erreur de panneau : {e:?}"));
         }
     });
     let frame: js_sys::Function = frame.into_js_value().unchecked_into();
 
-    // Un seul balayage par image, même pendant l'écriture d'une réponse.
+    // Redimensionnement ou thème : un seul balayage par image.
     let (g, f, win) = (glass.clone(), frame.clone(), window.clone());
     let schedule = Closure::<dyn FnMut()>::new(move || {
         if !g.scheduled.replace(true) {
@@ -716,11 +730,31 @@ pub fn start() -> Result<(), JsValue> {
     .into_js_value();
     let schedule: &js_sys::Function = schedule.unchecked_ref();
 
+    // Mutation du corps de la page (texte qui s'écrit, panneaux) : un balayage complet toutes
+    // les 90 ms au plus, plus un dernier passage quand la rafale est finie.
+    let (g, win, scan) = (glass.clone(), window.clone(), frame.clone());
+    let body_schedule = Closure::<dyn FnMut()>::new(move || {
+        let now = js_sys::Date::now();
+        let gap = now - g.scanned.get();
+        if gap >= SCAN_EVERY {
+            let _ = scan.call0(&JsValue::UNDEFINED);
+            return;
+        }
+        if g.trailing.get() == 0 {
+            let wait = (SCAN_EVERY - gap).ceil().max(1.0) as i32;
+            if let Ok(id) = win.set_timeout_with_callback_and_timeout_and_arguments_0(&scan, wait) {
+                g.trailing.set(id);
+            }
+        }
+    })
+    .into_js_value();
+    let body_schedule: js_sys::Function = body_schedule.unchecked_into();
+
     *glass.resize.borrow_mut() = Some(ResizeObserver::new(schedule)?);
     let options = MutationObserverInit::new();
     options.set_child_list(true);
     options.set_subtree(true);
-    MutationObserver::new(schedule)?.observe_with_options(&body, &options)?;
+    MutationObserver::new(&body_schedule)?.observe_with_options(&body, &options)?;
 
     // Changement de thème.
     let theme = MutationObserverInit::new();

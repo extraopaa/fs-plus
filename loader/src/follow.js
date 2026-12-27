@@ -16,12 +16,12 @@
   const mark = (id) => {
     if (UUID.test(id)) {
       active.set(id, Date.now());
-      schedule();
+      schedule(true);
     }
   };
 
   const unmark = (id) => {
-    if (active.delete(id)) schedule();
+    if (active.delete(id)) schedule(true);
   };
 
   // Un flux lu jusqu'au bout : la réponse est enregistrée. Coupé avant : le serveur continue.
@@ -219,13 +219,31 @@
     }
   };
 
-  const schedule = () => {
+  // Pendant qu'une réponse s'écrit, le DOM change à chaque jeton. Le défilement suit à chaque
+  // image (c'est le texte qui s'affiche), mais la barre latérale et ses mesures de mise en page
+  // ne sont refaites que toutes les ~450 ms ou quand une conversation commence / finit.
+  let lastFull = -1e9;
+  let forceDraw = true;
+  const schedule = (full) => {
+    if (full) {
+      forceDraw = true;
+      lastFull = -1e9;
+    }
     if (pending) return;
+    // Rien à suivre : aucune génération connue, aucune conversation marquée, aucun texte en cours.
+    if (active.size === 0 && !box && !document.querySelector('[data-testid="message-assistant-loading"]')) return;
     pending = true;
     requestAnimationFrame(() => {
       pending = false;
       try {
-        draw();
+        const now = performance.now();
+        if (forceDraw || now - lastFull > 450) {
+          forceDraw = false;
+          lastFull = now;
+          draw();
+        } else {
+          follow();
+        }
       } catch (e) {
         report(e);
       }

@@ -1436,10 +1436,14 @@
     return readPage();
   }
 
+  const BROWSE_HIDDEN = JSON.stringify({ x: 0, y: 0, w: 0, h: 0, shown: false });
+
   function placeBrowse() {
     if (!browseUi) return;
     const active =
       isWork() && state.dockOpen && state.dockTab === 'browse' && !document.querySelector('[role=dialog]') && !menu;
+    // Déjà caché et rien à mesurer : c'est le cas de tous les passages de l'intervalle.
+    if (!active && browse.placed === BROWSE_HIDDEN) return;
     const rect = browseUi.page.getBoundingClientRect();
     const k = window.devicePixelRatio || 1;
     const shown = active && rect.width > 8 && rect.height > 8;
@@ -2976,6 +2980,8 @@
       },
       raf: 0,
       last: 0,
+      drawnAt: 0,
+      applied: '',
       w: 0,
       h: 0,
       dpr: 1,
@@ -3328,7 +3334,15 @@
     if (!mq || !mq.addEventListener) return;
     winterMotionBound = true;
     mq.addEventListener('change', (e) => {
-      if (winter) winter.reduce = e.matches;
+      if (!winter) return;
+      winter.reduce = e.matches;
+      winter.applied = '';
+      if (e.matches) {
+        winterStop();
+        winterDraw(0);
+      } else if (winter.visible) {
+        winterStart();
+      }
     });
   }
 
@@ -3461,16 +3475,20 @@
     ctx.globalAlpha = 1;
   }
 
+  // La neige est lente : ~24 images par seconde suffisent pour rester douce et coûtent moins cher
+  // que 60. Les trous de l'interface sont recalculés par applyWinter (quand la mise en page
+  // change), plus par la boucle d'animation.
+  const WINTER_FRAME = 1000 / 24;
+
   function winterTick(now) {
     if (!winter) return;
     winter.raf = requestAnimationFrame(winterTick);
-    const dt = Math.min(0.05, Math.max(0.001, (now - winter.last) / 1000));
+    if (!winter.visible || winter.reduce) return;
+    const gap = now - winter.drawnAt;
+    if (gap < WINTER_FRAME - 2) return;
+    winter.drawnAt = now;
+    const dt = Math.min(0.05, Math.max(0.001, gap / 1000));
     winter.last = now;
-    // Les trous de l'interface suivent ses changements (barre latérale, texte d'accueil...).
-    if (winter.visible && (!winter.holesAt || now - winter.holesAt > 500)) {
-      winter.holes = winterHoles();
-      winter.holesAt = now;
-    }
     const f = winter.free;
 
     // Les tas et les creux poussent, se comblent ou fondent en douceur ; la congère suit.
@@ -3555,6 +3573,7 @@
   function winterStart() {
     if (!winter || winter.raf) return;
     winter.last = performance.now();
+    winter.drawnAt = 0;
     winter.raf = requestAnimationFrame(winterTick);
   }
 
@@ -3574,6 +3593,7 @@
       }
       winter.layer.hidden = true;
       winter.visible = false;
+      winter.applied = '';
     };
     if (!state.winter || !isHome()) {
       off();
@@ -3584,8 +3604,28 @@
       off();
       return;
     }
-    // Le vrai panneau de saisie (enfant le plus large de la barre sticky), pas ses marges.
+    winterBindMotion();
+    const reduce = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
+    // Rien n'a bougé (fenêtre, panneau de saisie, barre latérale, réduction des animations) :
+    // pas de nouvelle mesure ni de nouveau découpage du canvas.
     const wr = wrap.getBoundingClientRect();
+    const main = document.querySelector('main');
+    const side = document.querySelector('[data-sidebar="sidebar"]');
+    const sig = [
+      window.innerWidth,
+      window.innerHeight,
+      Math.round(wr.left),
+      Math.round(wr.top),
+      Math.round(wr.width),
+      Math.round(wr.height),
+      main ? Math.round(main.getBoundingClientRect().left) : 0,
+      side ? Math.round(side.getBoundingClientRect().width) : 0,
+      reduce ? 1 : 0,
+    ].join(',');
+    if (winter.visible && winter.applied === sig) return;
+    winter.applied = sig;
+    winter.reduce = reduce;
+    // Le vrai panneau de saisie (enfant le plus large de la barre sticky), pas ses marges.
     let pr = null;
     let area = 0;
     let owner = null;
@@ -3641,10 +3681,11 @@
     winter.holesAt = performance.now();
     const width = Math.max(1, window.innerWidth);
     const height = Math.max(1, window.innerHeight);
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    // Flocons doux et flous : le canvas est calculé en 0,75× puis étiré par le CSS (et non en 2×
+    // sur écran haute densité comme avant), soit environ 7 fois moins de pixels à effacer et
+    // redessiner à chaque image.
+    const dpr = 0.75;
     const resized = winter.w !== width || winter.h !== height || winter.dpr !== dpr || !winter.ctx;
-    winterBindMotion();
-    winter.reduce = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
     winter.left = 0;
     winter.top = 0;
     if (resized) {
@@ -3662,7 +3703,7 @@
       winter.ctx = ctx;
       if (ctx) ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       // Trois familles de flocons doux (7 lointains, 2 moyens, 1 proche flou sur 10).
-      const count = winter.reduce ? 0 : clamp(Math.round((width * height) / 14000), 80, 140);
+      const count = winter.reduce ? 0 : clamp(Math.round((width * height) / 36000), 36, 52);
       const between = (min, max) => min + Math.random() * (max - min);
       winter.flakes = Array.from({ length: count }, (_, i) => {
         const near = i % 10 === 9;
@@ -3680,7 +3721,12 @@
         };
       });
     }
-    winterStart();
+    if (winter.reduce) {
+      winterStop();
+      winterDraw(0);
+    } else {
+      winterStart();
+    }
   }
 
   function toggleWinter() {
@@ -3975,9 +4021,14 @@
   }
 
   // Le bouton d'export n'apparaît que lorsqu'une conversation est affichée.
+  let exportShown = null;
+
   function exportRefresh() {
     if (!ui || !ui.top || !ui.top.export) return;
-    ui.top.export.hidden = !document.querySelector('[data-testid^="message-"][data-role] [data-testid="message-content"]');
+    const show = Boolean(document.querySelector('[data-testid^="message-"][data-role] [data-testid="message-content"]'));
+    if (show === exportShown) return;
+    exportShown = show;
+    ui.top.export.hidden = !show;
   }
 
   // --- Photo de profil : remplacer l'avatar généré par sa propre image -----------------------
@@ -4105,7 +4156,7 @@
       avatarApply();
       avatarMenu();
       exportRefresh();
-    }, 120);
+    }, 250);
   }
 
   // Le menu du compte est refermé par Échap (même gestion que la touche Échap du clavier).
@@ -4455,19 +4506,24 @@
     if (mcpCfg.timer) return;
     mcpCfg.timer = setTimeout(() => {
       mcpCfg.timer = 0;
-      try {
-        mcpCfgPlace();
-        ghPlace();
-        oaPlace();
-      } catch (e) {
-        report(e);
+      // Pendant une réponse, aucun dialogue de réglages n'est ouvert : ces trois placements
+      // n'ont rien à faire (ils ne servent que dans Paramètres). Le bloc Skills, lui, vit aussi
+      // dans la page Skills et reste toujours vérifié.
+      if (document.querySelector('[role="dialog"]') || mcpCfg.node || mcpCfg.dialog) {
+        try {
+          mcpCfgPlace();
+          ghPlace();
+          oaPlace();
+        } catch (e) {
+          report(e);
+        }
       }
       try {
         skPlace();
       } catch (e) {
         report(e);
       }
-    }, 150);
+    }, 250);
   }
 
   function mcpCfgDialogClose() {
@@ -6004,26 +6060,33 @@
       visit();
     }
 
-    // Suivi léger : barre de saisie, onglets de session et géométrie du navigateur intégré.
-    let ticks = 0;
+    // Suivi léger : géométrie, onglets de session et navigateur intégré. Un intervalle court
+    // remplace l'ancienne boucle d'animation permanente (60 passages par seconde) : chaque
+    // passage sort tout de suite si rien n'a changé, et rien ne tourne quand la fenêtre est
+    // masquée en arrière-plan.
+    let ticking = false;
     const tick = () => {
+      if (ticking || document.hidden) return;
+      ticking = true;
       try {
-        if (++ticks % 20 === 0) {
-          applyLeft();
-          applyHome();
-        }
+        applyLeft();
+        applyHome();
         if (isWork()) {
-          if (ticks % 20 === 0 || !ui.composerBar.isConnected) syncComposer();
+          if (!ui.composerBar.isConnected) syncComposer();
           visit();
         }
         // Hors Work aussi : le navigateur intégré doit se cacher quand on quitte Work.
         placeBrowse();
       } catch (e) {
         report(e);
+      } finally {
+        ticking = false;
       }
-      requestAnimationFrame(tick);
     };
-    requestAnimationFrame(tick);
+    setInterval(tick, 600);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) tick();
+    });
   }
 
   if (document.readyState === 'loading') addEventListener('DOMContentLoaded', () => {

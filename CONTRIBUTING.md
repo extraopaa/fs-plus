@@ -231,6 +231,11 @@ carte « N actions sur ton ordinateur » (le total du tour). `loader/src/actions
 (`data-fsw-actions-hide`) : la dernière carte reste, avec le total et la réponse ; un message
 précédent sans texte disparaît, un message qui a du texte le garde sans la carte ni les boutons en
 double. Au rechargement de la conversation, l'application réunit déjà tout en un seul message.
+Le contrôle est regroupé (140 ms), sort tout de suite d'une conversation sans carte d'actions, ne
+change les marques que si l'ensemble change et tourne toutes les 2,5 s au repos (pas onglet masqué).
+Dans `follow.js`, pendant l'écriture d'une réponse, le défilement suit à chaque image mais la barre
+latérale n'est remesurée que toutes les ~450 ms ; sans génération connue, l'observateur sort tout
+de suite.
 
 ### Mode Work (ultra expérimental)
 
@@ -309,7 +314,16 @@ la souris partout (seuls les bonhommes, la boule libre et la congère la prennen
 périodique (`applyHome`). Elle n'est visible que sur l'accueil (`isHome()` : `/` ou `/new`) et quand
 `state.winter` est actif ; sinon `winterClear()` vide les timers, les boules et les tas et
 `winterStop()` arrête le canvas. Le flocon de la barre bascule l'effet (`fsp-work:winter`). En
-`prefers-reduced-motion`, les flocons et les animations CSS sont coupés. L'accueil d'origine (logo,
+`prefers-reduced-motion`, les flocons et les animations CSS sont coupés.
+
+Pour la consommation : le canvas de neige est calculé en 0,75× (étiré par le CSS), à 24 images par
+seconde, avec 36 à 52 flocons ; les trous ne sont recalculés que quand la mise en page change
+(`applyWinter` compare une signature : fenêtre, panneau de saisie, barre latérale, réduction des
+animations) ; les bonshommes ne s'animent plus en boucle au repos (seuls le clic, l'effondrement,
+le retour et le survol bougent) et chaque ombre est un seul `drop-shadow`. Le suivi de géométrie de
+la page (barre, accueil, navigateur intégré, onglets) est un intervalle de 600 ms qui sort tout de
+suite si rien n'a changé et ne tourne pas fenêtre masquée (`tick` dans `app.js`), au lieu d'une
+ancienne boucle `requestAnimationFrame` permanente. L'accueil d'origine (logo,
 message, saisie) n'est pas modifié et la scène ne bloque ni le champ, ni les icônes, ni la barre,
 ni le panneau.
 
@@ -408,6 +422,13 @@ Les fenêtres d'habillage qui ne montrent aucun contenu (overlays de jeu NVIDIA 
 fenêtres sans activation `WS_EX_NOACTIVATE`, transparentes `WS_EX_TRANSPARENT`, ou à la fois
 `WS_EX_TOOLWINDOW` et `WS_EX_LAYERED`) ne sont jamais capturées : sinon, sur le bureau, l'overlay
 NVIDIA recouvrait le fond d'écran d'un cadre noir.
+
+Quand la fenêtre de l'application n'est pas au premier plan (`GetForegroundWindow`), le rendu en
+direct est gelé : aucune image n'est lue ni dessinée, le fil se réveille toutes les 300 ms, et
+l'image complète est redessinée au retour. Dans `glass/src/lib.rs`, les mutations du corps de la
+page (texte qui s'écrit, panneaux) déclenchent au plus un balayage complet toutes les 90 ms, avec
+un dernier passage une fois la rafale finie ; le redimensionnement et le thème gardent un balayage
+par image.
 
 Sur macOS :
 

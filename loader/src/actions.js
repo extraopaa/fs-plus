@@ -7,13 +7,20 @@
 {
   const HEADER = /^\d+\s+action/i;
   const HIDE = 'data-fsw-actions-hide';
+  // Éléments actuellement marqués : on ne touche aux attributs que si l'ensemble change
+  // (avant, chaque passage retirait puis remettait les marques, ce qui recalculait les styles).
+  const marked = new Set();
   let pending = false;
+  let timer = 0;
+  let style = null;
 
   const ensureStyle = () => {
-    if (document.querySelector('style[data-fsw-actions]')) return;
+    if (style && style.isConnected) return;
+    style = document.querySelector('style[data-fsw-actions]');
+    if (style) return;
     const root = document.head || document.documentElement;
     if (!root) return;
-    const style = document.createElement('style');
+    style = document.createElement('style');
     style.setAttribute('data-fsw-actions', '');
     style.textContent = `[${HIDE}] { display: none !important; }`;
     root.append(style);
@@ -36,17 +43,34 @@
         kid !== header &&
         kid !== footer &&
         ((kid.textContent || '').trim().length > 0 ||
-          Boolean(kid.querySelector('img, canvas, video, svg, pre, table, code')))
+          Boolean(kid.querySelector('img, canvas, video, svg, pre, table, code'))),
     );
     return { msg, header, footer, hasText };
   };
 
+  const apply = (want) => {
+    let same = marked.size === want.size;
+    if (same) {
+      for (const el of marked) {
+        if (!want.has(el)) {
+          same = false;
+          break;
+        }
+      }
+    }
+    if (same) return;
+    for (const el of marked) if (!want.has(el)) el.removeAttribute(HIDE);
+    for (const el of want) if (!marked.has(el)) el.setAttribute(HIDE, '');
+    marked.clear();
+    for (const el of want) marked.add(el);
+  };
+
   const run = () => {
     ensureStyle();
-    // Nouvelles marques à chaque passage : si l'application réunit ou déplace les messages,
-    // rien ne reste masqué à tort.
-    for (const el of document.querySelectorAll(`[${HIDE}]`)) el.removeAttribute(HIDE);
+    const want = new Set();
     for (const log of document.querySelectorAll('[role="log"]')) {
+      // Aucune carte d'actions dans cette conversation : inutile de parcourir les messages.
+      if (!log.querySelector('svg.lucide-laptop')) continue;
       const msgs = [...log.querySelectorAll('[data-testid="message-assistant"]')];
       let i = 0;
       while (i < msgs.length) {
@@ -70,31 +94,39 @@
           for (let k = 0; k < group.length - 1; k++) {
             const { msg, header, footer, hasText } = group[k];
             if (hasText) {
-              header.setAttribute(HIDE, '');
-              if (footer) footer.setAttribute(HIDE, '');
+              want.add(header);
+              if (footer) want.add(footer);
             } else {
-              msg.setAttribute(HIDE, '');
+              want.add(msg);
             }
           }
         }
         i = j;
       }
     }
+    apply(want);
   };
 
-  const schedule = () => {
-    if (pending) return;
-    pending = true;
-    requestAnimationFrame(() => {
-      pending = false;
+  const fire = () => {
+    try {
+      run();
+    } catch (e) {
       try {
-        run();
-      } catch (e) {
-        try {
-          window.chrome.webview.postMessage("fsplus:report:cartes : " + ((e && e.stack) || e));
-        } catch (_) {}
-      }
-    });
+        window.chrome.webview.postMessage('fsplus:report:cartes : ' + ((e && e.stack) || e));
+      } catch (_) {}
+    }
+  };
+
+  // Les mutations d'une même rafale (jetons de réponse, rendu React) sont regroupées : un seul
+  // passage toutes les ~140 ms au lieu d'un par image d'écran.
+  const schedule = () => {
+    if (pending || timer) return;
+    pending = true;
+    timer = setTimeout(() => {
+      timer = 0;
+      pending = false;
+      if (!document.hidden) fire();
+    }, 140);
   };
 
   const start = () => {
@@ -119,9 +151,14 @@
       };
     }
     addEventListener('popstate', schedule);
+    addEventListener('visibilitychange', () => {
+      if (!document.hidden) schedule();
+    });
     // L'application met parfois à jour le texte sans changer les nœuds : un contrôle léger
-    // régulier rattrape ces cas.
-    setInterval(schedule, 1200);
+    // régulier rattrape ces cas (sans rien faire quand l'onglet est masqué).
+    setInterval(() => {
+      if (!document.hidden) schedule();
+    }, 2500);
   };
   start();
 }

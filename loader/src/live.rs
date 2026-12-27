@@ -61,6 +61,8 @@ const MAX_LIVE_PIXELS: u64 = 50_000_000;
 /// Rythme de PrintWindow : plus vite quand le fond change, plus lent quand il est fixe.
 const PRINT_EVERY: Duration = Duration::from_millis(110);
 const PRINT_IDLE: Duration = Duration::from_millis(320);
+/// Fenêtre derrière une autre : contrôle du retour au premier plan, sans rien dessiner.
+const IDLE_EVERY: Duration = Duration::from_millis(300);
 
 #[derive(Clone, Default, PartialEq)]
 struct Layout {
@@ -943,7 +945,22 @@ impl Renderer {
         let mut visible = false;
         let mut drawn = Instant::now();
         let mut stats = (Instant::now(), 0u32);
+        let mut paused = false;
         while IsWindow(Some(self.hwnd)).as_bool() {
+            // Fenêtre derrière une autre (pas au premier plan) : son verre n'est pas visible.
+            // On gèle le rendu (aucune image lue, aucun shader, aucun Present) et on se réveille
+            // doucement pour voir si elle revient devant ; au retour, elle est redessinée.
+            if visible && GetForegroundWindow() != self.hwnd {
+                paused = true;
+                std::thread::sleep(IDLE_EVERY);
+                while woken.try_recv().is_ok() {}
+                continue;
+            }
+            if paused {
+                paused = false;
+                last = None;
+                listed = None;
+            }
             let pause = if visible { self.tick } else { LIST_EVERY };
             if let Err(mpsc::RecvTimeoutError::Disconnected) = woken.recv_timeout(pause) {
                 return Ok(());

@@ -1678,13 +1678,14 @@ html[data-lg-on] .fsw-toast {
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
-  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .2)) drop-shadow(0 9px 12px rgba(0, 0, 0, .26));
+  /* Une seule ombre : les chaînes de drop-shadow sont recalculées à chaque changement. */
+  filter: drop-shadow(0 5px 9px rgba(0, 0, 0, .26));
   transition: transform .16s ease, filter .16s ease;
 }
 
 .fsw-snowman:hover {
   transform: translateY(-2px);
-  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .18)) drop-shadow(0 14px 16px rgba(0, 0, 0, .3));
+  filter: drop-shadow(0 9px 13px rgba(0, 0, 0, .3));
 }
 
 .fsw-snowman.is-hop,
@@ -1703,7 +1704,6 @@ html[data-lg-on] .fsw-toast {
   height: auto;
   overflow: visible;
   transform-origin: 50% 100%;
-  animation: fsw-winter-bob 3.6s ease-in-out infinite;
 }
 
 .fsw-sm-left {
@@ -1712,18 +1712,10 @@ html[data-lg-on] .fsw-toast {
   width: 78px;
 }
 
-.fsw-sm-left > svg {
-  animation-duration: 3.9s;
-}
-
 .fsw-sm-big {
   left: 634px;
   top: 113px;
   width: 92px;
-}
-
-.fsw-sm-big > svg {
-  animation-duration: 4.4s;
 }
 
 .fsw-sm-scarf {
@@ -1732,19 +1724,10 @@ html[data-lg-on] .fsw-toast {
   width: 52px;
 }
 
-.fsw-sm-scarf > svg {
-  animation-name: fsw-winter-peek;
-  animation-duration: 5.6s;
-}
-
 .fsw-sm-tiny {
   left: 806px;
   top: 166px;
   width: 38px;
-}
-
-.fsw-sm-tiny > svg {
-  animation-duration: 3.1s;
 }
 
 .fsw-snowman.is-hop {
@@ -1798,7 +1781,7 @@ html[data-lg-on] .fsw-toast {
   width: 100%;
   height: 100%;
   overflow: visible;
-  filter: drop-shadow(0 3px 4px rgba(0, 0, 0, .22)) drop-shadow(0 7px 12px rgba(0, 0, 0, .2));
+  filter: drop-shadow(0 5px 8px rgba(0, 0, 0, .22));
 }
 
 /* Zone cliquable de la congère : un clic y fait naître une boule de neige. */
@@ -1830,7 +1813,7 @@ html[data-lg-on] .fsw-toast {
   -webkit-user-select: none;
   transform-origin: 50% 50%;
   will-change: transform;
-  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .2)) drop-shadow(0 6px 9px rgba(0, 0, 0, .26));
+  filter: drop-shadow(0 4px 7px rgba(0, 0, 0, .26));
   transition: translate .16s ease, scale .16s ease, filter .16s ease;
 }
 
@@ -1843,7 +1826,7 @@ html[data-lg-on] .fsw-toast {
 .fsw-winter-ball:hover {
   translate: 0 -3px;
   scale: 1.12;
-  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .16)) drop-shadow(0 10px 14px rgba(0, 0, 0, .3)) brightness(1.04);
+  filter: drop-shadow(0 8px 11px rgba(0, 0, 0, .3)) brightness(1.04);
 }
 
 .fsw-winter-ball:active {
@@ -1856,7 +1839,7 @@ html[data-lg-on] .fsw-toast {
   translate: 0 -4px;
   scale: 1.14;
   transition: none;
-  filter: drop-shadow(0 3px 4px rgba(0, 0, 0, .16)) drop-shadow(0 14px 18px rgba(0, 0, 0, .32)) brightness(1.05);
+  filter: drop-shadow(0 11px 15px rgba(0, 0, 0, .32)) brightness(1.05);
 }
 
 .fsw-winter-ball.is-returned {
@@ -1878,7 +1861,7 @@ html[data-lg-on] .fsw-toast {
   pointer-events: none;
   will-change: transform;
   transform-origin: 50% 50%;
-  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .18)) drop-shadow(0 5px 7px rgba(0, 0, 0, .24));
+  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, .24));
 }
 
 .fsw-roller svg {
