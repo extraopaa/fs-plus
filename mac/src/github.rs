@@ -1,9 +1,9 @@
-//! GitHub sur macOS : connexion OAuth du compte via le serveur MCP GitHub officiel,
-//! installation et enregistrement dans `mcp.json` (sans jeton). La page envoie
-//! `fsplus:github:<json>` (`{"id", "op"}` avec `op` : `status`, `connect` ou `disconnect`) ;
-//! chaque demande reçoit `fsplus:github:<json>` (`{"id", "ok": true, "value": ...}` ou
-//! `{"id", "ok": false, "error"}`). Le serveur officiel ouvre le navigateur, attend
-//! l'autorisation GitHub puis garde le jeton en mémoire.
+//! GitHub sur macOS : installation du serveur MCP GitHub officiel, connexion OAuth du compte
+//! (jetons gardés par FS Plus dans `github.json`, rafraîchis automatiquement) et enregistrement
+//! dans `mcp.json` (sans jeton : le jeton est transmis au serveur par variable d'environnement).
+//! La page envoie `fsplus:github:<json>` (`{"id", "op"}` avec `op` : `status`, `connect` ou
+//! `disconnect`) ; chaque demande reçoit `fsplus:github:<json>` (`{"id", "ok": true, "value": ...}`
+//! ou `{"id", "ok": false, "error"}`).
 
 use serde_json::{json, Value};
 use std::io::Write;
@@ -65,13 +65,11 @@ fn perform(request: &Value) -> Result<Value, String> {
 }
 
 /// Installe le serveur, l'ajoute à `mcp.json` sans jeton puis lance la connexion OAuth : le
-/// serveur officiel ouvre le navigateur, l'utilisateur autorise GitHub et FS Plus enregistre
-/// le compte.
+/// navigateur s'ouvre pour autoriser GitHub et FS Plus garde le compte et les jetons.
 fn connect(dir: &Path) -> Result<Value, String> {
     let binary = install(dir)?;
     work_core::mcp::github_config(dir, &binary)?;
-    let login = work_core::mcp::github_login(dir)?;
-    work_core::mcp::github_account(dir, &login)?;
+    work_core::mcp::github_login(dir, &binary, &crate::oauth::open_browser)?;
     Ok(work_core::mcp::github_status(dir))
 }
 

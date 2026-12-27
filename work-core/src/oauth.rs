@@ -76,14 +76,14 @@ const DENIED_HTML: &str = "<!doctype html><html lang=\"fr\"><meta charset=\"utf-
 
 // --- Aides -------------------------------------------------------------------------------------
 
-fn now_secs() -> u64 {
+pub(crate) fn now_secs() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0)
 }
 
-fn clip(text: &str, max: usize) -> String {
+pub(crate) fn clip(text: &str, max: usize) -> String {
     let clean = text.replace(['\r', '\n'], " ");
     let clean = clean.trim();
     if clean.chars().count() <= max {
@@ -93,7 +93,7 @@ fn clip(text: &str, max: usize) -> String {
     }
 }
 
-fn random_bytes(len: usize) -> Result<Vec<u8>, String> {
+pub(crate) fn random_bytes(len: usize) -> Result<Vec<u8>, String> {
     let mut buf = vec![0u8; len];
     #[cfg(windows)]
     {
@@ -117,7 +117,7 @@ fn random_bytes(len: usize) -> Result<Vec<u8>, String> {
 }
 
 /// Base64 URL sans remplissage (jetons, PKCE, state).
-fn b64url(bytes: &[u8]) -> String {
+pub(crate) fn b64url(bytes: &[u8]) -> String {
     const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
     for chunk in bytes.chunks(3) {
@@ -138,13 +138,13 @@ fn b64url(bytes: &[u8]) -> String {
 }
 
 /// Défi PKCE S256 : base64url(SHA-256(verifier)), sans remplissage.
-fn pkce_challenge(verifier: &str) -> String {
+pub(crate) fn pkce_challenge(verifier: &str) -> String {
     let digest = Sha256::digest(verifier.as_bytes());
     b64url(&digest)
 }
 
 /// Encodage pourcentage RFC 3986 (tout sauf les caractères non réservés).
-fn percent(text: &str) -> String {
+pub(crate) fn percent(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for b in text.bytes() {
         match b {
@@ -157,7 +157,7 @@ fn percent(text: &str) -> String {
     out
 }
 
-fn percent_decode(text: &str) -> String {
+pub(crate) fn percent_decode(text: &str) -> String {
     let bytes = text.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
@@ -191,7 +191,7 @@ fn percent_decode(text: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-fn form_body(pairs: &[(&str, &str)]) -> String {
+pub(crate) fn form_body(pairs: &[(&str, &str)]) -> String {
     pairs
         .iter()
         .map(|(key, value)| format!("{}={}", percent(key), percent(value)))
@@ -608,7 +608,7 @@ fn token_request(
 
 // --- Connexion ---------------------------------------------------------------------------------
 
-fn respond(socket: &mut TcpStream, status: u16, html: &str) -> std::io::Result<()> {
+pub(crate) fn respond(socket: &mut TcpStream, status: u16, html: &str) -> std::io::Result<()> {
     let reason = if status == 200 { "OK" } else { "Bad Request" };
     let head = format!(
         "HTTP/1.1 {status} {reason}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
@@ -621,7 +621,7 @@ fn respond(socket: &mut TcpStream, status: u16, html: &str) -> std::io::Result<(
 
 /// Attend la redirection du navigateur sur `http://127.0.0.1:<port>/callback?code=...` et
 /// renvoie le code d'autorisation.
-fn wait_callback(listener: TcpListener, want_state: &str) -> Result<String, String> {
+pub(crate) fn wait_callback(listener: TcpListener, want_state: &str) -> Result<String, String> {
     listener
         .set_nonblocking(true)
         .map_err(|e| format!("oauth token: {e}"))?;

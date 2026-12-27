@@ -70,7 +70,7 @@ fn perform(request: &Value) -> Result<Value, String> {
 }
 
 /// Ouvre l'URL d'autorisation dans le navigateur par défaut.
-fn open_browser(url: &str) -> Result<(), String> {
+pub(crate) fn open_browser(url: &str) -> Result<(), String> {
     let target = HSTRING::from(url);
     let result = unsafe {
         ShellExecuteW(

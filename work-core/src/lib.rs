@@ -6,6 +6,7 @@
 mod drop;
 mod files;
 mod git;
+pub mod github;
 pub mod mcp;
 pub mod oauth;
 mod run;

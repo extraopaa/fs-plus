@@ -4076,8 +4076,9 @@
   // Dans l'onglet MCP de l'application, la ligne GitHub de la section Apps affiche un badge
   // « Prochainement » et un bouton « Connecter » désactivé. FS Plus remplace ce bouton : il
   // installe le serveur MCP GitHub officiel dans <données FS Plus>/mcp/github, l'ajoute à
-  // mcp.json (serveur « github », sans jeton) et lance la connexion OAuth du serveur : le
-  // navigateur s'ouvre pour autoriser GitHub. Tout passe par le pont natif `github`
+  // mcp.json (serveur « github », sans jeton) et lance la connexion OAuth : le navigateur
+  // s'ouvre pour autoriser GitHub. FS Plus garde les jetons (github.json) et les rafraîchit ;
+  // tout passe par le pont natif `github`
   // (opérations status, connect, disconnect).
 
   const gh = {
@@ -4242,6 +4243,12 @@
         'Could not open the browser. Open it and try again.'
       );
     }
+    if (low.includes('github denied')) {
+      return t(
+        'Autorisation GitHub refusée. Réessaie et autorise GitHub dans le navigateur.',
+        'GitHub authorization was denied. Try again and authorize GitHub in the browser.'
+      );
+    }
     if (low.includes('timeout') || low.includes('no answer') || low.includes('pas de réponse')) {
       return t(
         "GitHub n'a pas reçu d'autorisation à temps. Réessaie et autorise GitHub dans le navigateur.",
@@ -4286,9 +4293,9 @@
       });
   }
 
-  // Connexion OAuth : le natif installe le serveur, l'ajoute à mcp.json sans jeton et lance la
-  // connexion du serveur officiel ; le navigateur s'ouvre pour autoriser GitHub et le serveur
-  // répond avec le compte.
+  // Connexion OAuth : le natif installe le serveur, l'ajoute à mcp.json sans jeton, ouvre le
+  // navigateur pour autoriser GitHub, puis garde le compte et les jetons (github.json) pour
+  // rester connecté aux lancements suivants.
   function ghConnect() {
     if (gh.busy || !hasBridge()) return;
     gh.busy = true;

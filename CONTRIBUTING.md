@@ -66,22 +66,30 @@ La ligne **GitHub** de la section Apps du panneau MCP est reprise par FS Plus : 
 « Prochainement » et le bouton officiel désactivé sont masqués (`data-fsw-gh-hide`) et remplacés
 par un badge FS PLUS, l'état de connexion (vert **Connecté**, orange **À reconnecter**) et des
 boutons **Connecter** / **Reconnecter** / **Déconnecter** (bloc `gh` dans `loader/src/work/app.js`,
-styles `.fsw-gh-*`). La connexion passe par l'OAuth intégré au serveur MCP GitHub officiel : aucun
-jeton n'est créé ni stocké par FS Plus. Le pont natif `github` (`loader/src/github.rs` +
-`loader/src/window.rs`, message `FsPlusGithub` ; `mac/src/github.rs` + `mac/src/bridge.rs`)
-répond aux opérations `status`, `connect` et `disconnect` :
+styles `.fsw-gh-*`). La connexion est faite par `work_core::github` : OAuth GitHub dans le
+navigateur (PKCE S256, retour sur `http://localhost:<port>/callback`, écoute sur `127.0.0.1`),
+client public du serveur MCP officiel lu dans le binaire installé (chaînes `OAuthClientID=` et
+`OAuthClientSecret=` de ses informations de build Go : rien n'est inscrit dans FS Plus), scopes
+par défaut du serveur officiel. Les jetons (accès et rafraîchissement) et le login sont gardés
+dans `<données FS Plus>/github.json` (`"oauth": true`). Le jeton d'accès est rafraîchi
+automatiquement quand il expire (`work_core::github::access_token`) ; si le rafraîchissement est
+refusé, les jetons sont effacés et la page repasse en **À reconnecter**. Le pont natif `github`
+(`loader/src/github.rs` + `loader/src/window.rs`, message `FsPlusGithub` ; `mac/src/github.rs` +
+`mac/src/bridge.rs`) répond aux opérations `status`, `connect` et `disconnect` :
 
 - `connect` installe le serveur MCP GitHub officiel (`github/github-mcp-server`, version `v2.4.2`)
   dans `<données FS Plus>/mcp/github` (`github-mcp-server.exe` sur Windows, `github-mcp-server`
   sur Mac ; archive téléchargée depuis GitHub puis extraite par `tar`), puis appelle
   `work_core::mcp::github_config` (entrée `github` dans `mcp.json` : `command`, `args: ["stdio"]`,
-  sans jeton), `work_core::mcp::github_login` et `work_core::mcp::github_account` (login dans
-  `github.json`, avec `"oauth": true`). `github_login` ouvre la session du serveur et appelle
-  l'outil `get_me` : le serveur officiel ouvre le navigateur de l'utilisateur, attend
-  l'autorisation GitHub (jusqu'à 240 s) puis répond avec le profil ; la session autorisée reste
-  ouverte pour les appels `fsmcp` suivants. Le serveur officiel garde le jeton en mémoire
-  seulement : `github_status` renvoie `{"connected", "login", "live"}`, `live` étant faux après
-  un redémarrage de l'application (la page propose alors **Reconnecter**).
+  sans jeton) et `work_core::mcp::github_login(dir, &binary, open)` (connexion OAuth, écriture de
+  `github.json`, retour du login). `github_status` renvoie `{"connected", "login", "live"}` ;
+  `live` est vrai tant que le jeton gardé par FS Plus est utilisable, y compris après un
+  redémarrage de l'application.
+- Au lancement du serveur `github`, `work_core::mcp` transmet le jeton au serveur officiel par la
+  variable d'environnement `GITHUB_PERSONAL_ACCESS_TOKEN` (le serveur officiel ne garde pas en
+  mémoire un jeton obtenu par son propre OAuth). Une entrée `github` de `mcp.json` qui fixe déjà
+  `GITHUB_PERSONAL_ACCESS_TOKEN` ou `GITHUB_ACCESS_TOKEN` dans `env` n'est pas modifiée.
+  L'empreinte de la session MCP inclut le jeton, pour relancer le serveur quand il est rafraîchi.
 - `disconnect` appelle `work_core::mcp::github_remove` : entrée `github` retirée de `mcp.json`,
   `github.json` effacé, session GitHub fermée.
 - `status` renvoie `work_core::mcp::github_status`.

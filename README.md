@@ -3,8 +3,8 @@
 </p>
 
 <p align="center">
-  <b><a href="../../releases/download/v0.3.0-alpha.35/FS-Plus-Setup.exe">⬇️ Télécharger l'alpha pour Windows</a></b>
-  &nbsp;·&nbsp; <b><a href="../../releases/download/v0.3.0-alpha.35/FS-Plus-macOS.dmg">🍎 Télécharger l'alpha pour macOS</a></b>
+  <b><a href="../../releases/download/v0.3.0-alpha.36/FS-Plus-Setup.exe">⬇️ Télécharger l'alpha pour Windows</a></b>
+  &nbsp;·&nbsp; <b><a href="../../releases/download/v0.3.0-alpha.36/FS-Plus-macOS.dmg">🍎 Télécharger l'alpha pour macOS</a></b>
   &nbsp;·&nbsp; <a href="../../releases">Nouveautés</a>
   &nbsp;·&nbsp; <a href="../../issues/new/choose">Signaler un problème</a>
 </p>
@@ -39,7 +39,7 @@ retire quand tu veux.
 ## Installer
 
 1. Installe d'abord **FranceStudent IA**. Si tu as encore **FranceStudent GPT**, son ancien nom, mets-la à jour.
-2. Télécharge [**FS-Plus-Setup.exe**](../../releases/download/v0.3.0-alpha.35/FS-Plus-Setup.exe) et lance-le.
+2. Télécharge [**FS-Plus-Setup.exe**](../../releases/download/v0.3.0-alpha.36/FS-Plus-Setup.exe) et lance-le.
 3. Ferme l'application, puis rouvre-la.
 
 Les réglages sont dans **Paramètres > Apparence**.
@@ -49,7 +49,7 @@ Les réglages sont dans **Paramètres > Apparence**.
 ### Sur macOS (alpha)
 
 1. Installe d'abord **FranceStudent IA**, puis ferme-la.
-2. Télécharge [**FS-Plus-macOS.dmg**](../../releases/download/v0.3.0-alpha.35/FS-Plus-macOS.dmg), ouvre-le et glisse **FS Plus** dans Applications.
+2. Télécharge [**FS-Plus-macOS.dmg**](../../releases/download/v0.3.0-alpha.36/FS-Plus-macOS.dmg), ouvre-le et glisse **FS Plus** dans Applications.
 3. Au premier lancement, fais un clic droit sur **FS Plus** puis **Ouvrir** (l'application n'est pas notariée). Si macOS refuse : **Réglages Système > Confidentialité et sécurité > Ouvrir quand même**.
 4. Ouvre ensuite **FS Plus** : il lance une copie de FranceStudent IA avec l'addon, sans modifier l'application installée.
 
@@ -159,15 +159,16 @@ MCP GitHub (voir ci-dessous).
 
 **GitHub :** dans **Paramètres > MCP**, la ligne **GitHub** de la section Apps a un bouton
 **Connecter** propre à FS Plus (le bouton désactivé de l'application est remplacé). Clique dessus :
-ton navigateur s'ouvre sur la page d'autorisation GitHub ; connecte-toi et autorise le serveur MCP
-GitHub. Aucun jeton à créer ni à coller. FS Plus installe le serveur MCP GitHub officiel dans
+ton navigateur s'ouvre sur la page d'autorisation GitHub ; connecte-toi et autorise GitHub.
+Aucun jeton à créer ni à coller. FS Plus installe le serveur MCP GitHub officiel dans
 `%LOCALAPPDATA%\FS Plus\mcp\github` (téléchargé depuis GitHub) et l'ajoute à `mcp.json` sous le nom
-`github`, sans jeton. La ligne affiche **Connecté** avec ton compte et l'IA voit les outils GitHub
-(dépôts, issues, pull requests...) avec `fsmcp`. **Déconnecter** retire le serveur et le compte. Le
-serveur officiel garde l'autorisation en mémoire seulement : après un redémarrage de l'application,
-la ligne indique **À reconnecter** (ou la première utilisation de GitHub rouvre le navigateur) ;
-clique sur **Reconnecter** pour réautoriser. Seul ce serveur parle à GitHub (`github.com` et
-`api.github.com`).
+`github`, sans jeton dans le fichier. La ligne affiche **Connecté** avec ton compte et l'IA voit les
+outils GitHub (dépôts, issues, pull requests...) avec `fsmcp`. FS Plus garde ton autorisation dans
+son dossier (`%LOCALAPPDATA%\FS Plus\github.json`, `~/Library/Application Support/FS Plus/github.json`)
+et la renouvelle toute seule : tu restes connecté après un redémarrage de l'application, sans
+réautoriser. La ligne n'indique **À reconnecter** que si l'autorisation a été révoquée ou a expiré
+(clique alors sur **Reconnecter**). **Déconnecter** retire le serveur, le compte et les jetons.
+Seul ce serveur parle à GitHub (`github.com` et `api.github.com`).
 
 **Apps (Canva, Notion, Linear, ClickUp, Airtable, Supabase) :** dans **Paramètres > MCP**, la
 section Apps liste aussi ces apps avec un bouton **Connecter** propre à FS Plus (la ligne Notion de
