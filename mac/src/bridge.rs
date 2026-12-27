@@ -238,6 +238,7 @@ fn receive(name: &str, value: &str) {
         "pc" => crate::control::run(value),
         "mcp" => crate::mcp::run(value),
         "mcpcfg" => crate::mcp::config_run(value),
+        "github" => crate::github::run(value),
         "work" => crate::work::run(value),
         "browse" => crate::work::browse(value),
         "report" => crate::log::line(&value.chars().take(400).collect::<String>()),

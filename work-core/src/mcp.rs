@@ -541,6 +541,125 @@ pub fn remove_server(data_dir: &Path, name: &str) -> Result<(), String> {
     Ok(())
 }
 
+// --- GitHub (serveur MCP officiel, installe et lance par FS Plus) ------------------------------
+
+/// Nom du serveur GitHub dans `mcp.json`.
+pub const GITHUB_SERVER: &str = "github";
+
+/// Fichier qui garde le compte GitHub connecte (login seulement, jamais le jeton).
+fn github_file(data_dir: &Path) -> PathBuf {
+    data_dir.join("github.json")
+}
+
+/// Login GitHub enregistre, ou vide.
+fn github_login(data_dir: &Path) -> String {
+    std::fs::read_to_string(github_file(data_dir))
+        .ok()
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        .and_then(|value| {
+            value
+                .get("login")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|login| !login.is_empty())
+                .map(str::to_owned)
+        })
+        .unwrap_or_default()
+}
+
+/// Etat GitHub pour la page : `{ "connected": true|false, "login": "..." }`. Connecte quand
+/// `mcp.json` contient le serveur `github` actif et que `github.json` a un login.
+pub fn github_status(data_dir: &Path) -> Value {
+    let login = github_login(data_dir);
+    let connected = !login.is_empty()
+        && settings(data_dir).iter().any(|setting| {
+            setting.name == GITHUB_SERVER
+                && !setting.disabled
+                && !(setting.command.is_empty() && setting.url.is_empty())
+        });
+    json!({
+        "connected": connected,
+        "login": if connected { login } else { String::new() },
+    })
+}
+
+/// Enregistre le serveur GitHub dans `mcp.json` et le compte dans `github.json`. Le jeton n'est
+/// ecrit que dans l'environnement du serveur (`GITHUB_PERSONAL_ACCESS_TOKEN`).
+pub fn github_save(data_dir: &Path, login: &str, binary: &Path, token: &str) -> Result<(), String> {
+    let login = login.trim();
+    if login.is_empty()
+        || login.contains(['\r', '\n'])
+        || token.is_empty()
+        || token.contains(['\r', '\n'])
+        || binary.as_os_str().is_empty()
+    {
+        return Err("invalid github account".into());
+    }
+    ensure_config(data_dir);
+    let file = data_dir.join("mcp.json");
+    let mut root = read_root(&file)?;
+    let existing = {
+        let obj = root.as_object().ok_or("mcp.json must be a JSON object")?;
+        if obj.get("mcpServers").is_some_and(|v| !v.is_object()) {
+            return Err("mcpServers in mcp.json is not an object".into());
+        }
+        server_key(&root)
+    };
+    let key = match existing {
+        Some(key) => key,
+        None => {
+            root.as_object_mut()
+                .expect("root is an object")
+                .insert("mcpServers".into(), json!({}));
+            "mcpServers"
+        }
+    };
+    let servers = root
+        .get_mut(key)
+        .and_then(Value::as_object_mut)
+        .ok_or("mcp.json is not valid JSON")?;
+    servers.insert(
+        GITHUB_SERVER.to_owned(),
+        json!({
+            "command": binary.to_string_lossy(),
+            "args": ["stdio"],
+            "env": { "GITHUB_PERSONAL_ACCESS_TOKEN": token },
+        }),
+    );
+    write_root(&file, &root)?;
+    drop_session(GITHUB_SERVER);
+    if std::fs::create_dir_all(data_dir).is_err() {
+        return Err("FS Plus folder not found.".into());
+    }
+    let meta = json!({ "login": login }).to_string();
+    std::fs::write(github_file(data_dir), format!("{meta}\n"))
+        .map_err(|e| format!("cannot write github.json: {e}"))?;
+    Ok(())
+}
+
+/// Retire le serveur GitHub de `mcp.json` et efface `github.json`. Sans erreur s'il n'y est plus.
+pub fn github_remove(data_dir: &Path) -> Result<(), String> {
+    let file = data_dir.join("mcp.json");
+    if file.is_file() {
+        let mut root = read_root(&file)?;
+        if let Some(key) = server_key(&root) {
+            let removed = root
+                .get_mut(key)
+                .and_then(Value::as_object_mut)
+                .and_then(|servers| servers.remove(GITHUB_SERVER));
+            if removed.is_some() {
+                write_root(&file, &root)?;
+            }
+        }
+    }
+    drop_session(GITHUB_SERVER);
+    let meta = github_file(data_dir);
+    if meta.is_file() {
+        let _ = std::fs::remove_file(meta);
+    }
+    Ok(())
+}
+
 // --- Sessions MCP ------------------------------------------------------------------------------
 
 struct Tool {
@@ -2260,6 +2379,79 @@ mod tests {
         assert!(remove_server(&base, "z").unwrap_err().contains("not valid JSON"));
         assert_eq!(std::fs::read_to_string(base.join("mcp.json")).unwrap(), "{bad");
         assert!(settings(&base).is_empty());
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn connects_and_removes_github() {
+        let base = temp_dir("github");
+        assert_eq!(
+            github_status(&base),
+            json!({ "connected": false, "login": "" })
+        );
+        let binary = base
+            .join("mcp")
+            .join("github")
+            .join(if cfg!(windows) {
+                "github-mcp-server.exe"
+            } else {
+                "github-mcp-server"
+            });
+        github_save(&base, "octocat", &binary, "ghp_test123").unwrap();
+        assert_eq!(
+            github_status(&base),
+            json!({ "connected": true, "login": "octocat" })
+        );
+        // Le serveur est liste comme un serveur local, avec la commande et ses arguments.
+        let list = settings(&base);
+        let gh = list.iter().find(|s| s.name == "github").unwrap();
+        assert_eq!(gh.kind, "command");
+        assert!(!gh.disabled);
+        assert!(gh.detail.contains("stdio"));
+        // Le jeton n'apparait jamais dans les donnees envoyees a la page.
+        assert!(!gh.detail.contains("ghp_test123"));
+        assert!(!gh.to_json().to_string().contains("ghp_test123"));
+        assert!(!github_status(&base).to_string().contains("ghp_test123"));
+        // Le client MCP lit le jeton dans l'environnement du serveur.
+        let loaded = load(&base);
+        let server = loaded.servers.iter().find(|s| s.name == "github").unwrap();
+        assert!(server.env.contains(&(
+            "GITHUB_PERSONAL_ACCESS_TOKEN".to_owned(),
+            "ghp_test123".to_owned()
+        )));
+        // Un nouveau jeton remplace l'ancien : une seule entree github.
+        github_save(&base, "octocat", &binary, "ghp_other").unwrap();
+        assert_eq!(
+            settings(&base)
+                .iter()
+                .filter(|s| s.name == "github")
+                .count(),
+            1
+        );
+        let loaded = load(&base);
+        let server = loaded.servers.iter().find(|s| s.name == "github").unwrap();
+        assert!(server
+            .env
+            .contains(&("GITHUB_PERSONAL_ACCESS_TOKEN".to_owned(), "ghp_other".to_owned())));
+        // Deconnexion : serveur et compte retires, un second appel ne fait rien.
+        github_remove(&base).unwrap();
+        assert_eq!(
+            github_status(&base),
+            json!({ "connected": false, "login": "" })
+        );
+        assert!(settings(&base).iter().all(|s| s.name != "github"));
+        assert!(!base.join("github.json").exists());
+        github_remove(&base).unwrap();
+        // Un serveur github desactive ou un compte sans serveur ne sont pas connectes.
+        github_save(&base, "octocat", &binary, "ghp_test123").unwrap();
+        remove_server(&base, "github").unwrap();
+        assert_eq!(
+            github_status(&base),
+            json!({ "connected": false, "login": "" })
+        );
+        // Autres cles du fichier conservees, jeton refuse s'il contient un saut de ligne.
+        assert!(github_save(&base, "octocat", &binary, "bad\ntoken").is_err());
+        assert!(github_save(&base, "", &binary, "ghp_test123").is_err());
         let _ = std::fs::remove_dir_all(&base);
     }
 

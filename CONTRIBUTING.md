@@ -60,9 +60,26 @@ Le menu des réglages MCP (section « MCP locaux » dans `loader/src/work/app.js
 dans `work.css`) ajoute un bloc « Serveurs locaux » (badge FS PLUS) juste sous la section
 officielle « Serveurs personnalisés » de l'onglet **Paramètres > MCP**. Il liste les serveurs de
 `mcp.json` et permet d'en ajouter (bouton + : nom, commande et arguments un par ligne, ou URL
-locale `127.0.0.1`, `localhost` ou `::1`) ou d'en retirer (corbeille avec confirmation). Le MCP
-GitHub y est toujours listé avec le badge « Prochainement » (`MCP_SOON` dans `app.js`, classe
-`.fsw-mcp-coming`), sans bouton de retrait : il n'est pas encore disponible. La page
+locale `127.0.0.1`, `localhost` ou `::1`) ou d'en retirer (corbeille avec confirmation).
+
+La ligne **GitHub** de la section Apps du panneau MCP est reprise par FS Plus : le badge
+« Prochainement » et le bouton officiel désactivé sont masqués (`data-fsw-gh-hide`) et remplacés
+par un badge FS PLUS, l'état de connexion et un bouton **Connecter** / **Déconnecter** (bloc `gh`
+dans `loader/src/work/app.js`, styles `.fsw-gh-*`). Le pont natif `github` (`loader/src/github.rs`
++ `loader/src/window.rs`, message `FsPlusGithub` ; `mac/src/github.rs` + `mac/src/bridge.rs`)
+répond aux opérations `status`, `connect`, `disconnect` et `open` :
+
+- `connect` vérifie le jeton auprès de `https://api.github.com/user`, installe le serveur MCP
+  GitHub officiel (`github/github-mcp-server`, version `v2.4.2`) dans `<données FS Plus>/mcp/github`
+  (`github-mcp-server.exe` sur Windows, `github-mcp-server` sur Mac ; archive téléchargée depuis
+  GitHub puis extraite par `tar`), puis appelle `work_core::mcp::github_save` : entrée `github`
+  dans `mcp.json` (`command`, `args: ["stdio"]`, `env.GITHUB_PERSONAL_ACCESS_TOKEN`) et login dans
+  `github.json`. Le jeton n'est jamais renvoyé à la page.
+- `disconnect` appelle `work_core::mcp::github_remove` : entrée `github` retirée de `mcp.json`,
+  `github.json` effacé.
+- `status` renvoie `work_core::mcp::github_status` : `{"connected", "login"}`.
+
+La page
 envoie `fsplus:mcpcfg:<json>` avec `{"id", "op"}` (`op` : `list`, `add` ou `remove`) ; la réponse
 est `fsplus:mcpcfg:<json>` (`{"id", "ok": true, "value": {"servers": [...]}}` ou
 `{"id", "ok": false, "error"}`), et la liste `fsplus:mcp-servers` repart après chaque

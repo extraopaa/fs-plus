@@ -103,6 +103,11 @@ fn mcp_config_message() -> u32 {
     *ID.get_or_init(|| unsafe { RegisterWindowMessageW(w!("FsPlusMcpCfg")) })
 }
 
+fn github_message() -> u32 {
+    static ID: OnceLock<u32> = OnceLock::new();
+    *ID.get_or_init(|| unsafe { RegisterWindowMessageW(w!("FsPlusGithub")) })
+}
+
 fn update_message() -> u32 {
     static ID: OnceLock<u32> = OnceLock::new();
     *ID.get_or_init(|| unsafe { RegisterWindowMessageW(w!("FsPlusUpdate")) })
@@ -151,6 +156,11 @@ pub fn mcp_answered() {
 /// Une demande du menu des réglages MCP est terminée.
 pub fn mcp_config_answered() {
     tell(mcp_config_message());
+}
+
+/// Une demande GitHub (connexion, installation du serveur MCP) est terminée.
+pub fn github_answered() {
+    tell(github_message());
 }
 
 /// Réponse du mode Work ou du navigateur à envoyer à la page.
@@ -273,6 +283,7 @@ unsafe fn receive(window: HWND, name: &str, value: &str) {
         "pc" => crate::control::run(value),
         "mcp" => crate::mcp::run(value),
         "mcpcfg" => crate::mcp::config_run(value),
+        "github" => crate::github::run(value),
         "control" => match value {
             "on" => crate::control::ask(window),
             "off" => crate::control::stop("off"),
@@ -386,6 +397,13 @@ unsafe extern "system" fn proc(
             send("mcp-servers", &crate::mcp::servers_json());
             for answer in crate::mcp::config_answers() {
                 send("mcpcfg", &answer);
+            }
+            LRESULT(0)
+        }
+        _ if message == github_message() => {
+            send("mcp-servers", &crate::mcp::servers_json());
+            for answer in crate::github::answers() {
+                send("github", &answer);
             }
             LRESULT(0)
         }

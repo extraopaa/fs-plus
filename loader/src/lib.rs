@@ -7,6 +7,7 @@
 
 mod browse;
 mod control;
+mod github;
 mod guard;
 mod hook;
 mod live;

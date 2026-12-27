@@ -1904,36 +1904,69 @@ html[data-lg-on] #fsw-menu {
   background: transparent;
 }
 
-/* Application MCP annoncée (badge « Prochainement ») : logo, nom et description. */
-.fsw-mcp-coming {
-  align-items: center;
-  gap: 12px;
+/* GitHub : bouton FS Plus dans la liste Apps, a la place du bouton officiel desactive. */
+[data-fsw-gh-hide] {
+  display: none !important;
 }
 
-.fsw-mcp-logo {
+.fsw-gh-actions {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+
+.fsw-gh-btn {
   display: inline-flex;
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  gap: 8px;
+  height: 36px;
+  padding: 0 12px;
   border: 1px solid var(--border, #94a3b824);
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--foreground, #fff) 4%, transparent);
+  border-radius: 6px;
+  background: var(--background, transparent);
   color: var(--foreground, #f4f7fa);
+  font: 500 14px/1 -apple-system, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color .15s;
+  -webkit-appearance: none;
+  appearance: none;
 }
 
-.fsw-mcp-logo svg {
-  display: block;
-  width: 16px;
-  height: 16px;
+.fsw-gh-btn:hover {
+  background: color-mix(in srgb, var(--foreground, #fff) 8%, transparent);
 }
 
-.fsw-mcp-desc {
-  margin: 2px 0 0;
-  font-size: 12px;
-  line-height: 1.45;
-  color: var(--muted-foreground, #b1bac9);
+.fsw-gh-btn:disabled {
+  opacity: .5;
+  pointer-events: none;
+}
+
+.fsw-gh-btn:focus-visible {
+  outline: 2px solid var(--ring, #6366f1);
+  outline-offset: 2px;
+}
+
+.fsw-mcp-link {
+  align-self: flex-start;
+  margin: -4px 0 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #3b8cff;
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.fsw-mcp-link:hover {
+  color: #6aa6ff;
 }
 
 .fsw-mcp-info {

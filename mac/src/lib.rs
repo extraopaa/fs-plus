@@ -7,6 +7,7 @@
 
 mod bridge;
 mod control;
+mod github;
 mod guard;
 mod live;
 mod log;
