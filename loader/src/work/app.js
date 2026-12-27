@@ -4036,15 +4036,15 @@
   // --- Réglages MCP : GitHub (serveur MCP officiel, installé et lancé par FS Plus) --------------
   // Dans l'onglet MCP de l'application, la ligne GitHub de la section Apps affiche un badge
   // « Prochainement » et un bouton « Connecter » désactivé. FS Plus remplace ce bouton : il
-  // vérifie le jeton GitHub, installe le serveur MCP GitHub officiel dans
-  // <données FS Plus>/mcp/github et l'ajoute à mcp.json (serveur « github »). Tout passe par le
-  // pont natif `github` (opérations status, connect, disconnect, open) ; le jeton reste sur ce PC.
+  // installe le serveur MCP GitHub officiel dans <données FS Plus>/mcp/github, l'ajoute à
+  // mcp.json (serveur « github », sans jeton) et lance la connexion OAuth du serveur : le
+  // navigateur s'ouvre pour autoriser GitHub. Tout passe par le pont natif `github`
+  // (opérations status, connect, disconnect).
 
   const gh = {
-    status: null, // { connected, login } — null tant que l'état n'est pas chargé
+    status: null, // { connected, login, live } — null tant que l'état n'est pas chargé
     loading: false,
     busy: false,
-    dialog: null,
   };
 
   // Ligne GitHub de la section Apps du panneau MCP officiel.
@@ -4065,9 +4065,13 @@
 
   function ghSetStatus(value) {
     if (value && typeof value.connected === 'boolean') {
-      gh.status = { connected: Boolean(value.connected), login: String(value.login || '') };
+      gh.status = {
+        connected: Boolean(value.connected),
+        login: String(value.login || ''),
+        live: Boolean(value.live),
+      };
     } else if (!gh.status) {
-      gh.status = { connected: false, login: '' };
+      gh.status = { connected: false, login: '', live: false };
     }
     ghPaint();
   }
@@ -4089,6 +4093,9 @@
     const found = ghRow();
     if (!found) return;
     const { title, flex } = found;
+    const connected = Boolean(gh.status?.connected);
+    const live = connected && Boolean(gh.status?.live);
+    const pending = gh.busy && !live;
     const line = title.parentElement;
     if (line) {
       for (const span of line.querySelectorAll(':scope > span')) {
@@ -4106,16 +4113,30 @@
         line.append(badge);
       }
       let state = line.querySelector('[data-fsw-gh-state]');
-      const connected = Boolean(gh.status?.connected);
-      if (connected && !state) {
-        state = U.el('span', 'inline-flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400');
+      const want = pending ? 'wait' : live ? 'on' : connected ? 'stale' : '';
+      if (want && !state) {
+        state = U.el('span', 'inline-flex items-center gap-1 text-xs');
         state.setAttribute('data-fsw-gh-state', '');
-        state.append(U.icon('check', 'size-3'));
         line.append(state);
       }
-      if (state && !connected) state.remove();
+      if (state && !want) state.remove();
+      if (state && state.dataset.mode !== want) {
+        state.dataset.mode = want;
+        state.className = {
+          on: 'inline-flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400',
+          stale: 'inline-flex items-center gap-1 text-xs text-amber-600 dark:text-amber-400',
+          wait: 'inline-flex items-center gap-1 text-xs text-muted-foreground',
+        }[want];
+        state.textContent = '';
+        if (want === 'on') state.append(U.icon('check', 'size-3'));
+      }
       if (state) {
-        const text = t('Connecté', 'Connected') + (gh.status?.login ? ` · @${gh.status.login}` : '');
+        const text =
+          want === 'on'
+            ? t('Connecté', 'Connected') + (gh.status?.login ? ` · @${gh.status.login}` : '')
+            : want === 'stale'
+              ? t('À reconnecter', 'Reconnect') + (gh.status?.login ? ` · @${gh.status.login}` : '')
+              : t('Autorise GitHub dans ton navigateur…', 'Authorize GitHub in your browser…');
         let label = state.querySelector('[data-fsw-gh-login]');
         if (!label) {
           label = U.el('span', '', text);
@@ -4133,24 +4154,42 @@
       box.setAttribute('data-fsw-gh-actions', '');
       flex.append(box);
     }
-    const mode = gh.status === null ? 'loading' : gh.status.connected ? 'on' : 'off';
+    const mode = gh.status === null ? 'loading' : live ? 'on' : connected ? 'stale' : 'off';
     const key = `${mode}|${gh.status?.login || ''}|${gh.busy ? '1' : '0'}`;
     if (box.dataset.key === key) return;
     box.dataset.key = key;
     box.textContent = '';
-    const button = U.el('button', 'fsw-gh-btn', mode === 'on' ? t('Déconnecter', 'Disconnect') : t('Connecter', 'Connect'));
-    button.type = 'button';
-    button.disabled = gh.busy || mode === 'loading';
-    if (mode === 'on') button.addEventListener('click', () => ghDisconnect());
-    else button.addEventListener('click', () => ghDialogOpen());
-    box.append(button);
+    const make = (label, handler) => {
+      const button = U.el('button', 'fsw-gh-btn', label);
+      button.type = 'button';
+      button.addEventListener('click', handler);
+      return button;
+    };
+    if (mode === 'on') {
+      const off = make(t('Déconnecter', 'Disconnect'), () => ghDisconnect());
+      off.disabled = gh.busy;
+      box.append(off);
+    } else if (mode === 'stale') {
+      const again = make(
+        gh.busy ? t('Connexion…', 'Connecting…') : t('Reconnecter', 'Reconnect'),
+        () => ghConnect()
+      );
+      again.disabled = gh.busy;
+      const off = make(t('Déconnecter', 'Disconnect'), () => ghDisconnect());
+      off.disabled = gh.busy;
+      box.append(again, off);
+    } else {
+      const on = make(
+        gh.busy ? t('Connexion…', 'Connecting…') : t('Connecter', 'Connect'),
+        () => ghConnect()
+      );
+      on.disabled = gh.busy || mode === 'loading';
+      box.append(on);
+    }
   }
 
   function ghPlace() {
-    if (!ghRow()) {
-      if (gh.dialog) ghDialogClose();
-      return;
-    }
+    if (!ghRow()) return;
     ghPaint();
     if (gh.status === null && !gh.loading) ghReload();
   }
@@ -4158,8 +4197,20 @@
   function ghError(text) {
     const raw = String(text || '').trim();
     const low = raw.toLowerCase();
-    if (low.includes('bad credentials') || low.includes('invalid token')) {
-      return t('GitHub refuse ce jeton. Vérifie-le puis réessaie.', 'GitHub refused this token. Check it and try again.');
+    if (low.includes('github browser')) {
+      return t(
+        "Impossible d'ouvrir le navigateur. Ouvre-le puis réessaie.",
+        'Could not open the browser. Open it and try again.'
+      );
+    }
+    if (low.includes('timeout') || low.includes('no answer') || low.includes('pas de réponse')) {
+      return t(
+        "GitHub n'a pas reçu d'autorisation à temps. Réessaie et autorise GitHub dans le navigateur.",
+        'GitHub did not get authorization in time. Try again and authorize GitHub in the browser.'
+      );
+    }
+    if (low.includes('github sign in')) {
+      return t('La connexion à GitHub a échoué. Réessaie.', 'GitHub sign in failed. Try again.');
     }
     if (low.includes('network') || low.includes('réseau')) {
       return t('Impossible de joindre GitHub. Vérifie ta connexion Internet.', 'Cannot reach GitHub. Check your Internet connection.');
@@ -4196,144 +4247,26 @@
       });
   }
 
-  function ghDialogClose() {
-    const dlg = gh.dialog;
-    if (!dlg) return;
-    gh.dialog = null;
-    window.removeEventListener('keydown', dlg.key, true);
-    dlg.overlay.remove();
-  }
-
-  function ghDialogOpen() {
-    if (gh.dialog) return;
-    const overlay = U.el('div', 'fsw-mcp-overlay');
-    overlay.setAttribute('data-fsw-gh-dialog', '');
-    const form = U.el('form', 'fsw-mcp-dialog');
-    form.setAttribute('role', 'dialog');
-    form.setAttribute('aria-modal', 'true');
-    form.setAttribute('aria-labelledby', 'fsw-gh-title');
-    form.setAttribute('novalidate', '');
-
-    const head = U.el('div', 'fsw-mcp-dialog-head');
-    const title = U.el('h2', 'fsw-mcp-title', t('Connecter GitHub', 'Connect GitHub'));
-    title.id = 'fsw-gh-title';
-    const closeBtn = U.el('button', 'fsw-mcp-x');
-    closeBtn.type = 'button';
-    closeBtn.setAttribute('aria-label', t('Fermer', 'Close'));
-    closeBtn.title = t('Fermer', 'Close');
-    closeBtn.append(U.icon('close', 'fsw-mcp-icon'));
-    head.append(title, closeBtn);
-
-    const lead = U.el(
-      'p',
-      'fsw-mcp-lead',
-      t(
-        "FS Plus installe le serveur MCP GitHub officiel sur cet ordinateur et le branche dans tes conversations. Ton jeton GitHub reste sur ce PC.",
-        'FS Plus installs the official GitHub MCP server on this computer and connects it to your chats. Your GitHub token stays on this PC.'
-      )
-    );
-
-    const field = U.el('label', 'fsw-mcp-field');
-    const label = U.el('span', 'fsw-mcp-label', t('Jeton GitHub', 'GitHub token'));
-    const input = U.el('input', 'fsw-mcp-input');
-    input.name = 'token';
-    input.type = 'password';
-    input.placeholder = 'ghp_… ou github_pat_…';
-    input.autocomplete = 'off';
-    input.spellcheck = false;
-    input.maxLength = 512;
-    field.append(label, input);
-
-    const hint = U.el(
-      'p',
-      'fsw-mcp-hint',
-      t(
-        "Crée un jeton dans GitHub (Settings > Developer settings > Personal access tokens). Pour un jeton classique, coche « repo ». Le jeton de GitHub CLI (gh auth token) marche aussi.",
-        'Create a token on GitHub (Settings > Developer settings > Personal access tokens). For a classic token, check "repo". The GitHub CLI token (gh auth token) also works.'
-      )
-    );
-
-    const create = U.el('button', 'fsw-mcp-link', t('Créer un jeton sur GitHub', 'Create a token on GitHub'));
-    create.type = 'button';
-    create.addEventListener('click', () => {
-      native('open', { url: 'https://github.com/settings/tokens' }, 'github').catch(() => {});
-    });
-
-    const error = U.el('p', 'fsw-mcp-error', '');
-    error.setAttribute('role', 'alert');
-    error.hidden = true;
-
-    const actions = U.el('div', 'fsw-mcp-actions');
-    const cancel = U.el('button', 'fsw-mcp-btn', t('Annuler', 'Cancel'));
-    cancel.type = 'button';
-    const submit = U.el('button', 'fsw-mcp-btn fsw-mcp-primary', t('Connecter', 'Connect'));
-    submit.type = 'submit';
-    actions.append(cancel, submit);
-
-    form.append(head, lead, field, hint, create, error, actions);
-    overlay.append(form);
-
-    const dlg = { overlay, busy: false, key: null };
-    const showError = (text) => {
-      error.textContent = text;
-      error.hidden = !text;
-    };
-    const setBusy = (busy) => {
-      dlg.busy = busy;
-      submit.disabled = busy;
-      submit.textContent = busy ? t('Connexion…', 'Connecting…') : t('Connecter', 'Connect');
-    };
-    closeBtn.addEventListener('click', () => ghDialogClose());
-    cancel.addEventListener('click', () => ghDialogClose());
-    overlay.addEventListener('mousedown', (e) => {
-      if (e.target === overlay) ghDialogClose();
-    });
-    dlg.key = (e) => {
-      if (e.key !== 'Escape') return;
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      ghDialogClose();
-    };
-    window.addEventListener('keydown', dlg.key, true);
-
-    form.addEventListener('submit', (e) => {
-      e.preventDefault();
-      if (dlg.busy) return;
-      const token = input.value.trim();
-      if (!token) {
-        showError(t('Colle ton jeton GitHub.', 'Paste your GitHub token.'));
-        input.focus();
-        return;
-      }
-      showError('');
-      setBusy(true);
-      // Le natif vérifie le jeton, télécharge le serveur s'il manque et écrit mcp.json.
-      native('connect', { token }, 'github', null, 240000)
-        .then((value) => {
-          if (!gh.dialog) return;
-          ghDialogClose();
-          ghSetStatus(value);
-          mcpCfgLoad();
-          toast(t('GitHub connecté.', 'GitHub connected.'));
-        })
-        .catch((err) => {
-          if (!gh.dialog) return;
-          setBusy(false);
-          showError(ghError(err?.message || ''));
-        });
-    });
-
-    const host =
-      (mcpCfg.node && mcpCfg.node.closest('[role="dialog"]')) || document.querySelector('[role="dialog"]') || document.body;
-    host.append(overlay);
-    gh.dialog = dlg;
-    setTimeout(() => {
-      try {
-        input.focus();
-      } catch {
-        // Rien à faire.
-      }
-    }, 0);
+  // Connexion OAuth : le natif installe le serveur, l'ajoute à mcp.json sans jeton et lance la
+  // connexion du serveur officiel ; le navigateur s'ouvre pour autoriser GitHub et le serveur
+  // répond avec le compte.
+  function ghConnect() {
+    if (gh.busy || !hasBridge()) return;
+    gh.busy = true;
+    ghPaint();
+    native('connect', {}, 'github', null, 300000)
+      .then((value) => {
+        gh.busy = false;
+        ghSetStatus(value);
+        mcpCfgLoad();
+        toast(t('GitHub connecté.', 'GitHub connected.'));
+      })
+      .catch((e) => {
+        gh.busy = false;
+        ghPaint();
+        ghReload();
+        toast(ghError(e?.message || ''), 'error');
+      });
   }
 
   // --- Dépôt de fichiers : glisser-déposer des documents et des photos dans le chat --------

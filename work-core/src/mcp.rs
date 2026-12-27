@@ -10,6 +10,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -374,6 +375,9 @@ fn drop_session(name: &str) {
     if let Ok(mut slots) = SESSIONS.lock() {
         slots.retain(|(server, _)| server != name);
     }
+    if name == GITHUB_SERVER {
+        GITHUB_LIVE.store(false, Ordering::SeqCst);
+    }
 }
 
 /// Serveurs de `<données FS Plus>/mcp.json` avec leurs réglages, triés par nom (même les
@@ -551,26 +555,42 @@ fn github_file(data_dir: &Path) -> PathBuf {
     data_dir.join("github.json")
 }
 
-/// Login GitHub enregistre, ou vide.
-fn github_login(data_dir: &Path) -> String {
-    std::fs::read_to_string(github_file(data_dir))
+/// Duree laissee a l'utilisateur pour autoriser GitHub dans son navigateur (OAuth).
+const GITHUB_AUTH_TIMEOUT: u64 = 240;
+
+/// Vrai quand la session GitHub ouverte dans ce lancement a ete autorisee par OAuth. Le serveur
+/// officiel garde le jeton en memoire seulement : apres un redemarrage, il faut reautoriser.
+static GITHUB_LIVE: AtomicBool = AtomicBool::new(false);
+
+/// Compte GitHub enregistre : (login, true si connexion OAuth du serveur officiel).
+fn github_account_info(data_dir: &Path) -> (String, bool) {
+    let value = std::fs::read_to_string(github_file(data_dir))
         .ok()
-        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
-        .and_then(|value| {
-            value
-                .get("login")
-                .and_then(Value::as_str)
-                .map(str::trim)
-                .filter(|login| !login.is_empty())
-                .map(str::to_owned)
-        })
-        .unwrap_or_default()
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok());
+    let Some(value) = value else {
+        return (String::new(), false);
+    };
+    let login = value
+        .get("login")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|login| !login.is_empty())
+        .unwrap_or("")
+        .to_owned();
+    let oauth = value.get("oauth").and_then(Value::as_bool).unwrap_or(false);
+    (login, oauth)
 }
 
-/// Etat GitHub pour la page : `{ "connected": true|false, "login": "..." }`. Connecte quand
-/// `mcp.json` contient le serveur `github` actif et que `github.json` a un login.
+/// Vrai si la session GitHub ouverte dans ce lancement est autorisee par OAuth.
+pub fn github_live() -> bool {
+    GITHUB_LIVE.load(Ordering::SeqCst)
+}
+
+/// Etat GitHub pour la page : `{ "connected", "login", "live" }`. Connecte quand `mcp.json`
+/// contient le serveur `github` actif et que `github.json` a un login. `live` est faux quand la
+/// connexion OAuth date d'un lancement precedent (le serveur garde le jeton en memoire).
 pub fn github_status(data_dir: &Path) -> Value {
-    let login = github_login(data_dir);
+    let (login, oauth) = github_account_info(data_dir);
     let connected = !login.is_empty()
         && settings(data_dir).iter().any(|setting| {
             setting.name == GITHUB_SERVER
@@ -580,19 +600,14 @@ pub fn github_status(data_dir: &Path) -> Value {
     json!({
         "connected": connected,
         "login": if connected { login } else { String::new() },
+        "live": connected && (!oauth || github_live()),
     })
 }
 
-/// Enregistre le serveur GitHub dans `mcp.json` et le compte dans `github.json`. Le jeton n'est
-/// ecrit que dans l'environnement du serveur (`GITHUB_PERSONAL_ACCESS_TOKEN`).
-pub fn github_save(data_dir: &Path, login: &str, binary: &Path, token: &str) -> Result<(), String> {
-    let login = login.trim();
-    if login.is_empty()
-        || login.contains(['\r', '\n'])
-        || token.is_empty()
-        || token.contains(['\r', '\n'])
-        || binary.as_os_str().is_empty()
-    {
+/// Enregistre le serveur GitHub dans `mcp.json` pour la connexion OAuth du serveur officiel
+/// (`github-mcp-server stdio`, sans jeton). Ne relance la session que si l'entree change.
+pub fn github_config(data_dir: &Path, binary: &Path) -> Result<(), String> {
+    if binary.as_os_str().is_empty() {
         return Err("invalid github account".into());
     }
     ensure_config(data_dir);
@@ -618,23 +633,75 @@ pub fn github_save(data_dir: &Path, login: &str, binary: &Path, token: &str) -> 
         .get_mut(key)
         .and_then(Value::as_object_mut)
         .ok_or("mcp.json is not valid JSON")?;
-    servers.insert(
-        GITHUB_SERVER.to_owned(),
-        json!({
-            "command": binary.to_string_lossy(),
-            "args": ["stdio"],
-            "env": { "GITHUB_PERSONAL_ACCESS_TOKEN": token },
-        }),
-    );
+    let entry = json!({
+        "command": binary.to_string_lossy(),
+        "args": ["stdio"],
+    });
+    if servers.get(GITHUB_SERVER) == Some(&entry) {
+        return Ok(());
+    }
+    servers.insert(GITHUB_SERVER.to_owned(), entry);
     write_root(&file, &root)?;
     drop_session(GITHUB_SERVER);
+    Ok(())
+}
+
+/// Enregistre dans `github.json` le compte GitHub connecte par OAuth (login seulement).
+pub fn github_account(data_dir: &Path, login: &str) -> Result<(), String> {
+    let login = login.trim();
+    if login.is_empty() || login.contains(['\r', '\n']) || login.len() > 100 {
+        return Err("invalid github account".into());
+    }
     if std::fs::create_dir_all(data_dir).is_err() {
         return Err("FS Plus folder not found.".into());
     }
-    let meta = json!({ "login": login }).to_string();
+    let meta = json!({ "login": login, "oauth": true }).to_string();
     std::fs::write(github_file(data_dir), format!("{meta}\n"))
-        .map_err(|e| format!("cannot write github.json: {e}"))?;
-    Ok(())
+        .map_err(|e| format!("cannot write github.json: {e}"))
+}
+
+/// Login GitHub dans la reponse de `get_me` (objet JSON, ou texte qui contient `"login"`).
+fn login_from_profile(text: &str) -> Option<String> {
+    let clean = |value: &str| {
+        let value = value.trim();
+        (!value.is_empty() && value.len() <= 100 && !value.contains(['\r', '\n', '"', '\\']))
+            .then(|| value.to_owned())
+    };
+    if let Ok(value) = serde_json::from_str::<Value>(text.trim()) {
+        if let Some(login) = value.get("login").and_then(Value::as_str).and_then(clean) {
+            return Some(login);
+        }
+    }
+    let pos = text.find("\"login\"")?;
+    let rest = text[pos + 7..].trim_start().strip_prefix(':')?.trim_start();
+    if let Some(rest) = rest.strip_prefix('"') {
+        let end = rest.find('"')?;
+        return clean(&rest[..end]);
+    }
+    None
+}
+
+/// Ouvre la session du serveur GitHub et lance la connexion OAuth : le serveur officiel ouvre le
+/// navigateur de l'utilisateur, attend l'autorisation (jusqu'a `GITHUB_AUTH_TIMEOUT`) puis repond
+/// avec le profil. Renvoie le login GitHub ; la session autorisee reste ouverte pour `fsmcp`.
+pub fn github_login(data_dir: &Path) -> Result<String, String> {
+    let loaded = load(data_dir);
+    let server = find_server(&loaded.servers, GITHUB_SERVER)?;
+    let params = json!({ "name": "get_me", "arguments": {} });
+    let timeout = Duration::from_secs(GITHUB_AUTH_TIMEOUT);
+    let result = request(server, "tools/call", Some(params), timeout)
+        .map_err(|e| format!("github sign in: {e}"))?;
+    let answer = format_result(&result);
+    if !answer.ok {
+        return Err(format!("github sign in: {}", answer.text));
+    }
+    if answer.text.starts_with("To authorize the GitHub MCP Server") {
+        return Err("github browser".into());
+    }
+    let login = login_from_profile(&answer.text)
+        .ok_or_else(|| "github sign in: unexpected answer from GitHub".to_owned())?;
+    GITHUB_LIVE.store(true, Ordering::SeqCst);
+    Ok(login)
 }
 
 /// Retire le serveur GitHub de `mcp.json` et efface `github.json`. Sans erreur s'il n'y est plus.
@@ -714,6 +781,9 @@ fn connect(slots: &mut Vec<(String, Session)>, server: &Server, timeout: Duratio
             return Ok(pos);
         }
         slots.remove(pos);
+        if server.name == GITHUB_SERVER {
+            GITHUB_LIVE.store(false, Ordering::SeqCst);
+        }
     }
     let transport = match &server.url {
         Some(url) => Transport::Http(HttpServer::from_url(url, &server.headers)?),
@@ -761,6 +831,9 @@ fn request(
     if result.is_err() {
         let removed = slots.remove(pos);
         drop(removed);
+        if server.name == GITHUB_SERVER {
+            GITHUB_LIVE.store(false, Ordering::SeqCst);
+        }
     }
     result
 }
@@ -2385,10 +2458,8 @@ mod tests {
     #[test]
     fn connects_and_removes_github() {
         let base = temp_dir("github");
-        assert_eq!(
-            github_status(&base),
-            json!({ "connected": false, "login": "" })
-        );
+        let off = json!({ "connected": false, "login": "", "live": false });
+        assert_eq!(github_status(&base), off);
         let binary = base
             .join("mcp")
             .join("github")
@@ -2397,10 +2468,14 @@ mod tests {
             } else {
                 "github-mcp-server"
             });
-        github_save(&base, "octocat", &binary, "ghp_test123").unwrap();
+        // Connexion OAuth : serveur dans mcp.json sans jeton, compte dans github.json.
+        github_config(&base, &binary).unwrap();
+        assert_eq!(github_status(&base), off);
+        github_account(&base, "octocat").unwrap();
+        // Connecte, mais la session OAuth n'est pas encore autorisee dans ce processus.
         assert_eq!(
             github_status(&base),
-            json!({ "connected": true, "login": "octocat" })
+            json!({ "connected": true, "login": "octocat", "live": false })
         );
         // Le serveur est liste comme un serveur local, avec la commande et ses arguments.
         let list = settings(&base);
@@ -2408,19 +2483,18 @@ mod tests {
         assert_eq!(gh.kind, "command");
         assert!(!gh.disabled);
         assert!(gh.detail.contains("stdio"));
-        // Le jeton n'apparait jamais dans les donnees envoyees a la page.
-        assert!(!gh.detail.contains("ghp_test123"));
-        assert!(!gh.to_json().to_string().contains("ghp_test123"));
-        assert!(!github_status(&base).to_string().contains("ghp_test123"));
-        // Le client MCP lit le jeton dans l'environnement du serveur.
-        let loaded = load(&base);
-        let server = loaded.servers.iter().find(|s| s.name == "github").unwrap();
-        assert!(server.env.contains(&(
-            "GITHUB_PERSONAL_ACCESS_TOKEN".to_owned(),
-            "ghp_test123".to_owned()
-        )));
-        // Un nouveau jeton remplace l'ancien : une seule entree github.
-        github_save(&base, "octocat", &binary, "ghp_other").unwrap();
+        let value: Value =
+            serde_json::from_str(&std::fs::read_to_string(base.join("mcp.json")).unwrap()).unwrap();
+        let entry = &value["mcpServers"]["github"];
+        assert_eq!(entry["args"], json!(["stdio"]));
+        assert!(entry.get("env").is_none());
+        // github.json ne garde que le login et le mode OAuth.
+        let meta: Value =
+            serde_json::from_str(&std::fs::read_to_string(base.join("github.json")).unwrap())
+                .unwrap();
+        assert_eq!(meta, json!({ "login": "octocat", "oauth": true }));
+        // Meme configuration : rien ne change.
+        assert_eq!(github_config(&base, &binary), Ok(()));
         assert_eq!(
             settings(&base)
                 .iter()
@@ -2428,30 +2502,35 @@ mod tests {
                 .count(),
             1
         );
-        let loaded = load(&base);
-        let server = loaded.servers.iter().find(|s| s.name == "github").unwrap();
-        assert!(server
-            .env
-            .contains(&("GITHUB_PERSONAL_ACCESS_TOKEN".to_owned(), "ghp_other".to_owned())));
+        // Un compte sans serveur (mcp.json retire) n'est pas connecte.
+        remove_server(&base, "github").unwrap();
+        assert_eq!(github_status(&base), off);
         // Deconnexion : serveur et compte retires, un second appel ne fait rien.
+        github_config(&base, &binary).unwrap();
         github_remove(&base).unwrap();
-        assert_eq!(
-            github_status(&base),
-            json!({ "connected": false, "login": "" })
-        );
+        assert_eq!(github_status(&base), off);
         assert!(settings(&base).iter().all(|s| s.name != "github"));
         assert!(!base.join("github.json").exists());
         github_remove(&base).unwrap();
-        // Un serveur github desactive ou un compte sans serveur ne sont pas connectes.
-        github_save(&base, "octocat", &binary, "ghp_test123").unwrap();
-        remove_server(&base, "github").unwrap();
+        // Compte invalide refuse.
+        assert!(github_account(&base, "").is_err());
+        assert!(github_account(&base, "bad\nlogin").is_err());
+        assert!(github_config(&base, Path::new("")).is_err());
+        // Le profil renvoye par get_me donne le login.
         assert_eq!(
-            github_status(&base),
-            json!({ "connected": false, "login": "" })
+            login_from_profile(r#"{"login": "octocat", "id": 1}"#).as_deref(),
+            Some("octocat")
         );
-        // Autres cles du fichier conservees, jeton refuse s'il contient un saut de ligne.
-        assert!(github_save(&base, "octocat", &binary, "bad\ntoken").is_err());
-        assert!(github_save(&base, "", &binary, "ghp_test123").is_err());
+        assert_eq!(
+            login_from_profile(r#"{"login":"octo-cat"}"#).as_deref(),
+            Some("octo-cat")
+        );
+        assert_eq!(
+            login_from_profile("texte ... \"login\": \"octocat\", ...").as_deref(),
+            Some("octocat")
+        );
+        assert_eq!(login_from_profile("pas de compte"), None);
+        assert_eq!(login_from_profile(r#"{"login": ""}"#), None);
         let _ = std::fs::remove_dir_all(&base);
     }
 

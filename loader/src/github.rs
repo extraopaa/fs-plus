@@ -1,8 +1,9 @@
-//! GitHub côté Windows : connexion du compte, installation du serveur MCP GitHub officiel et
-//! enregistrement dans `mcp.json`. La page envoie `fsplus:github:<json>` (`{"id", "op"}` avec
-//! `op` : `status`, `connect`, `disconnect` ou `open`) ; chaque demande reçoit
-//! `fsplus:github:<json>` (`{"id", "ok": true, "value": ...}` ou `{"id", "ok": false, "error"}`).
-//! Le jeton n'est écrit que dans l'environnement du serveur, dans `mcp.json`.
+//! GitHub côté Windows : connexion OAuth du compte via le serveur MCP GitHub officiel,
+//! installation et enregistrement dans `mcp.json` (sans jeton). La page envoie
+//! `fsplus:github:<json>` (`{"id", "op"}` avec `op` : `status`, `connect` ou `disconnect`) ;
+//! chaque demande reçoit `fsplus:github:<json>` (`{"id", "ok": true, "value": ...}` ou
+//! `{"id", "ok": false, "error"}`). Le serveur officiel ouvre le navigateur, attend
+//! l'autorisation GitHub puis garde le jeton en mémoire.
 
 use serde_json::{json, Value};
 use std::ffi::c_void;
@@ -12,13 +13,10 @@ use std::process::{Command, Stdio};
 use std::sync::Mutex;
 use windows::core::{w, HSTRING, PCWSTR};
 use windows::Win32::Networking::WinHttp::*;
-use windows::Win32::UI::Shell::ShellExecuteW;
-use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
 /// Version du serveur MCP GitHub officiel installé par FS Plus.
 const RELEASE: &str = "v2.4.2";
 const MAX_ZIP: usize = 48 << 20;
-const MAX_JSON: usize = 1 << 20;
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 /// Réponses qui attendent le fil de la fenêtre, seul autorisé à parler à la page.
@@ -72,61 +70,24 @@ fn perform(request: &Value) -> Result<Value, String> {
     let dir = data_dir().ok_or_else(|| "FS Plus folder not found.".to_owned())?;
     match request["op"].as_str().unwrap_or("") {
         "status" => Ok(work_core::mcp::github_status(&dir)),
-        "connect" => connect(&dir, request["token"].as_str().unwrap_or("")),
+        "connect" => connect(&dir),
         "disconnect" => {
             work_core::mcp::github_remove(&dir)?;
             Ok(work_core::mcp::github_status(&dir))
-        }
-        "open" => {
-            open(request["url"].as_str().unwrap_or(""))?;
-            Ok(json!({}))
         }
         other => Err(format!("Unknown GitHub command \"{other}\".")),
     }
 }
 
-fn connect(dir: &Path, token: &str) -> Result<Value, String> {
-    let token = token.trim();
-    if !valid_token(token) {
-        return Err("invalid token".into());
-    }
-    let login = verify(token)?;
+/// Installe le serveur, l'ajoute à `mcp.json` sans jeton puis lance la connexion OAuth : le
+/// serveur officiel ouvre le navigateur, l'utilisateur autorise GitHub et FS Plus enregistre
+/// le compte.
+fn connect(dir: &Path) -> Result<Value, String> {
     let binary = install(dir)?;
-    work_core::mcp::github_save(dir, &login, &binary, token)?;
+    work_core::mcp::github_config(dir, &binary)?;
+    let login = work_core::mcp::github_login(dir)?;
+    work_core::mcp::github_account(dir, &login)?;
     Ok(work_core::mcp::github_status(dir))
-}
-
-/// Un jeton GitHub : caractères visibles, sans guillemet ni barre oblique inverse, 512 au plus.
-fn valid_token(token: &str) -> bool {
-    !token.is_empty()
-        && token.len() <= 512
-        && token
-            .bytes()
-            .all(|b| b.is_ascii_graphic() && b != b'"' && b != b'\\')
-}
-
-/// Demande le compte GitHub du jeton. Réponse : le login.
-fn verify(token: &str) -> Result<String, String> {
-    let headers = format!(
-        "User-Agent: FS-Plus\r\nAccept: application/vnd.github+json\r\nX-GitHub-Api-Version: 2022-11-28\r\nAuthorization: Bearer {token}\r\n"
-    );
-    let (status, body) = http_get("https://api.github.com/user", MAX_JSON, Some(&headers))
-        .map_err(|e| format!("network: {e}"))?;
-    if status == 401 || status == 403 {
-        return Err("bad credentials".into());
-    }
-    if status != 200 {
-        return Err(format!("GitHub answered {status}"));
-    }
-    let value: Value =
-        serde_json::from_slice(&body).map_err(|_| "invalid answer from GitHub".to_owned())?;
-    let login = value
-        .get("login")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|login| !login.is_empty())
-        .ok_or_else(|| "invalid answer from GitHub".to_owned())?;
-    Ok(login.to_owned())
 }
 
 /// Installe le serveur MCP GitHub officiel dans `<données FS Plus>/mcp/github` s'il manque.
@@ -232,24 +193,6 @@ fn find_exe(folder: &Path, depth: u32) -> Option<PathBuf> {
     folders
         .into_iter()
         .find_map(|path| find_exe(&path, depth + 1))
-}
-
-/// Ouvre une page GitHub dans le navigateur.
-fn open(url: &str) -> Result<(), String> {
-    if !url.starts_with("https://github.com/") {
-        return Err("address refused".into());
-    }
-    unsafe {
-        ShellExecuteW(
-            None,
-            w!("open"),
-            &HSTRING::from(url),
-            None,
-            None,
-            SW_SHOWNORMAL,
-        );
-    }
-    Ok(())
 }
 
 struct Handle(*mut c_void);
@@ -392,21 +335,5 @@ fn http_once(
             }
         }
         Ok((code, data, location))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn accepts_only_plain_tokens() {
-        assert!(valid_token("ghp_abc123"));
-        assert!(valid_token("github_pat_11ABCDEF_abc-123"));
-        assert!(!valid_token(""));
-        assert!(!valid_token("bad token"));
-        assert!(!valid_token("bad\r\ntoken"));
-        assert!(!valid_token("quote\"token"));
-        assert!(!valid_token(&"a".repeat(513)));
     }
 }

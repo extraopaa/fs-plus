@@ -64,20 +64,27 @@ locale `127.0.0.1`, `localhost` ou `::1`) ou d'en retirer (corbeille avec confir
 
 La ligne **GitHub** de la section Apps du panneau MCP est reprise par FS Plus : le badge
 « Prochainement » et le bouton officiel désactivé sont masqués (`data-fsw-gh-hide`) et remplacés
-par un badge FS PLUS, l'état de connexion et un bouton **Connecter** / **Déconnecter** (bloc `gh`
-dans `loader/src/work/app.js`, styles `.fsw-gh-*`). Le pont natif `github` (`loader/src/github.rs`
-+ `loader/src/window.rs`, message `FsPlusGithub` ; `mac/src/github.rs` + `mac/src/bridge.rs`)
-répond aux opérations `status`, `connect`, `disconnect` et `open` :
+par un badge FS PLUS, l'état de connexion (vert **Connecté**, orange **À reconnecter**) et des
+boutons **Connecter** / **Reconnecter** / **Déconnecter** (bloc `gh` dans `loader/src/work/app.js`,
+styles `.fsw-gh-*`). La connexion passe par l'OAuth intégré au serveur MCP GitHub officiel : aucun
+jeton n'est créé ni stocké par FS Plus. Le pont natif `github` (`loader/src/github.rs` +
+`loader/src/window.rs`, message `FsPlusGithub` ; `mac/src/github.rs` + `mac/src/bridge.rs`)
+répond aux opérations `status`, `connect` et `disconnect` :
 
-- `connect` vérifie le jeton auprès de `https://api.github.com/user`, installe le serveur MCP
-  GitHub officiel (`github/github-mcp-server`, version `v2.4.2`) dans `<données FS Plus>/mcp/github`
-  (`github-mcp-server.exe` sur Windows, `github-mcp-server` sur Mac ; archive téléchargée depuis
-  GitHub puis extraite par `tar`), puis appelle `work_core::mcp::github_save` : entrée `github`
-  dans `mcp.json` (`command`, `args: ["stdio"]`, `env.GITHUB_PERSONAL_ACCESS_TOKEN`) et login dans
-  `github.json`. Le jeton n'est jamais renvoyé à la page.
+- `connect` installe le serveur MCP GitHub officiel (`github/github-mcp-server`, version `v2.4.2`)
+  dans `<données FS Plus>/mcp/github` (`github-mcp-server.exe` sur Windows, `github-mcp-server`
+  sur Mac ; archive téléchargée depuis GitHub puis extraite par `tar`), puis appelle
+  `work_core::mcp::github_config` (entrée `github` dans `mcp.json` : `command`, `args: ["stdio"]`,
+  sans jeton), `work_core::mcp::github_login` et `work_core::mcp::github_account` (login dans
+  `github.json`, avec `"oauth": true`). `github_login` ouvre la session du serveur et appelle
+  l'outil `get_me` : le serveur officiel ouvre le navigateur de l'utilisateur, attend
+  l'autorisation GitHub (jusqu'à 240 s) puis répond avec le profil ; la session autorisée reste
+  ouverte pour les appels `fsmcp` suivants. Le serveur officiel garde le jeton en mémoire
+  seulement : `github_status` renvoie `{"connected", "login", "live"}`, `live` étant faux après
+  un redémarrage de l'application (la page propose alors **Reconnecter**).
 - `disconnect` appelle `work_core::mcp::github_remove` : entrée `github` retirée de `mcp.json`,
-  `github.json` effacé.
-- `status` renvoie `work_core::mcp::github_status` : `{"connected", "login"}`.
+  `github.json` effacé, session GitHub fermée.
+- `status` renvoie `work_core::mcp::github_status`.
 
 La page
 envoie `fsplus:mcpcfg:<json>` avec `{"id", "op"}` (`op` : `list`, `add` ou `remove`) ; la réponse

@@ -1950,25 +1950,6 @@ html[data-lg-on] #fsw-menu {
   outline-offset: 2px;
 }
 
-.fsw-mcp-link {
-  align-self: flex-start;
-  margin: -4px 0 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: #3b8cff;
-  font: inherit;
-  font-size: 12.5px;
-  text-align: left;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  cursor: pointer;
-}
-
-.fsw-mcp-link:hover {
-  color: #6aa6ff;
-}
-
 .fsw-mcp-info {
   display: flex;
   flex: 1 1 auto;
