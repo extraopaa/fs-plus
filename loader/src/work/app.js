@@ -183,6 +183,16 @@
   function onBridgeMessage(event) {
     const data = event?.data;
     if (typeof data !== 'string') return;
+    if (data.startsWith('fsplus:companion:')) {
+      let comp;
+      try {
+        comp = JSON.parse(data.slice('fsplus:companion:'.length));
+      } catch {
+        return;
+      }
+      window.fsWorkCompanion?.onMessage(comp);
+      return;
+    }
     let body;
     if (data.startsWith('fsplus:work:')) body = data.slice('fsplus:work:'.length);
     else if (data.startsWith('fsplus:browse:')) body = data.slice('fsplus:browse:'.length);
@@ -438,6 +448,12 @@
     const winterBtn = U.iconButton('snowflake', t('Effet hiver', 'Winter effect'), () => toggleWinter(), 'fsw-winter-toggle');
     winterBtn.id = 'fsw-winter-toggle';
 
+    let compBtn = null;
+    if (!IS_MAC) {
+      compBtn = U.iconButton('pet', t('Compagnon sur le bureau', 'Desktop companion'), () => window.fsWorkCompanion?.open(), 'fsw-comp-toggle');
+      compBtn.id = 'fsw-comp-toggle';
+    }
+
     const exportBtn = U.iconButton(
       'download',
       t('Exporter la conversation en Markdown', 'Export conversation as Markdown'),
@@ -480,8 +496,8 @@
     dockBtn.id = 'fsw-dock-toggle';
     dockBtn.setAttribute('aria-controls', 'fsw-dock');
 
-    bar.append(sw, winterBtn, exportBtn, project, agent, tabs, status, stop, dockBtn);
-    return { bar, chatBtn, workBtn, winter: winterBtn, export: exportBtn, project, projectLabel, agent, agentLabel, tabs, status, statusDot, statusText, stop, dockBtn };
+    bar.append(sw, winterBtn, ...(compBtn ? [compBtn] : []), exportBtn, project, agent, tabs, status, stop, dockBtn);
+    return { bar, chatBtn, workBtn, winter: winterBtn, comp: compBtn, export: exportBtn, project, projectLabel, agent, agentLabel, tabs, status, statusDot, statusText, stop, dockBtn };
   }
 
   function drawTabs() {
@@ -4937,6 +4953,21 @@
     avatarWatch();
     mcpCfgWatch();
     dropWatch();
+    try {
+      window.fsWorkCompanion?.start({
+        t,
+        U,
+        store,
+        toast,
+        report,
+        isMac: IS_MAC,
+        hasBridge: hasBridge(),
+        apiBase: 'https://api.francestudent.org',
+        token: async () => (await window.__TAURI_INTERNALS__.invoke('desktop_session')).accessToken,
+      });
+    } catch (e) {
+      report(e);
+    }
 
     document.addEventListener('input', (e) => {
       if (isWork() && ui.composer && ui.composer.contains(e.target)) suggest();

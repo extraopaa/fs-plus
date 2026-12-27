@@ -3,8 +3,8 @@
 </p>
 
 <p align="center">
-  <b><a href="../../releases/download/v0.3.0-alpha.33/FS-Plus-Setup.exe">⬇️ Télécharger l'alpha pour Windows</a></b>
-  &nbsp;·&nbsp; <b><a href="../../releases/download/v0.3.0-alpha.33/FS-Plus-macOS.dmg">🍎 Télécharger l'alpha pour macOS</a></b>
+  <b><a href="../../releases/download/v0.3.0-alpha.34/FS-Plus-Setup.exe">⬇️ Télécharger l'alpha pour Windows</a></b>
+  &nbsp;·&nbsp; <b><a href="../../releases/download/v0.3.0-alpha.34/FS-Plus-macOS.dmg">🍎 Télécharger l'alpha pour macOS</a></b>
   &nbsp;·&nbsp; <a href="../../releases">Nouveautés</a>
   &nbsp;·&nbsp; <a href="../../issues/new/choose">Signaler un problème</a>
 </p>
@@ -25,6 +25,7 @@ retire quand tu veux.
 | 🖱️ **Contrôle du PC** | Demande à l'IA d'agir sur ton PC : elle voit l'écran, bouge la souris et tape au clavier. Elle peut cliquer par nom, attendre un élément, lire le texte d'une fenêtre ou ne voir qu'une seule fenêtre. Un bandeau avec **Arrêter** suit le travail, et une option demande ton accord avant chaque clic. Désactivé par défaut. Sur Mac, autorise FS Plus dans **Réglages Système > Confidentialité et sécurité** (Accessibilité et Enregistrement de l'écran). |
 | 🧩 **MCP locaux** | L'IA utilise les serveurs MCP installés sur ton PC (Blender, Roblox Studio...) avec ses outils habituels, sans serveur public ni tunnel. FS Plus a son propre fichier de serveurs, `mcp.json` dans son dossier : il est créé au premier lancement avec Blender et Roblox Studio s'ils sont détectés sur le PC. Dans **Paramètres > MCP**, le bloc **Serveurs locaux** les liste et permet d'en ajouter ou d'en retirer un à la main (commande ou URL locale). La ligne **GitHub** de la section Apps a un bouton **Connecter** propre à FS Plus : il installe le serveur MCP GitHub officiel et branche ton compte GitHub dans tes conversations par une autorisation dans le navigateur, sans jeton à créer. |
 | 🎓 **Marketplace de skills** | Dans **Skills**, un bloc **Marketplace** (badge FS PLUS) propose 12 skills prêts à l'emploi : fiche de révision, quiz d'entraînement, tuteur maths, plan de devoirs, dissertation, explication simple, correction de devoir, vocabulaire de langue, Grand oral, résumé de livre, recherche fiable, prise de notes. Le bouton **Ajouter** enregistre vraiment le skill dans ton compte FranceStudent : il arrive dans **Mes skills**, devient actif dans le chat et s'appelle avec `$Nom-du-skill`. Filtres par catégorie, bouton **Masquer** et mention **Ajouté** pour les skills déjà dans ton compte. |
+| 🐾 **Compagnon** | Un compagnon de bureau (Windows) : une petite fenêtre transparente, toujours au-dessus des autres fenêtres, affiche le personnage de ton choix parmi les 60 pets de FranceStudent IA (Ours, Lapin, Chat, Dinosaure, Renard, Pingouin, Chevalier, Robot facteur...). Il suit l'activité réelle de l'IA : au repos il cligne des yeux et regarde vers la souris, quand l'IA réfléchit puis travaille il s'anime avec une bulle « Réfléchit… » puis « Au travail… », à la fin d'une réponse il rebondit avec « Prêt », en cas d'erreur il secoue la tête avec « Bloqué ». Clique dessus pour une petite réaction, glisse-le où tu veux (sa place est retenue), clic droit pour le menu (choisir un personnage, masquer, projet d'origine). Le bouton patte dans la barre du haut règle tout : personnage, taille, bulles. Adapté du projet open source [Compagnon France Student IA (non officiel)](https://github.com/leo51500/Compagnon-France-Student-IA-Non-Officiel) de **leo51500**. |
 | 🧪 **Mode Work (ultra expérimental)** | Un espace de travail intégré à l'application : agents (Plan, Build, Équipe, Codeur, Reviewer, Testeur), fichiers modifiés, fichiers du projet, actions de l'IA avec annulation, terminal et sessions. La barre supérieure et le panneau de droite prennent leur place sans rien recouvrir. Détails ci-dessous. |
 | ❄️ **Effet hiver** | Sur une nouvelle conversation, la neige tombe doucement dans le fond du chat : des flocons ronds et doux, de tailles différentes, qui passent derrière le texte d'accueil, la barre latérale, l'en-tête et le champ de saisie, qui restent nets et lisibles. Une congère arrondie avec quatre bonshommes de neige se pose sur le bord du champ de saisie. C'est un petit bac à neige : cliquer un bonhomme le fait s'effondrer en morceaux et laisse un monticule ; on attrape la boule libre à la souris, on la lève, on la lâche (elle retombe et s'écrase) ou on la fait rouler sur la congère, où elle creuse un sillon, ramollit les monticules et grossit en renversant les bonhommes qu'elle percute. Cliquer la congère fait apparaître une nouvelle petite boule. Quand les quatre bonshommes sont tombés, la scène se reconstruit toute seule après un instant. La congère est posée au ras du champ de saisie. Le calque laisse passer la souris partout ailleurs : l'accueil classique (logo, message, champ) et le reste de l'interface ne changent pas. Le flocon dans la barre du haut active ou coupe l'effet (gardé en mémoire). |
 | 🖼️ **Photo de profil** | Change la photo affichée en bas à gauche : clique sur l'avatar, puis sur « Modifier la photo de profil » dans le menu du compte et choisis une image (recadrée en carré). Elle remplace l'avatar généré partout dans l'application et reste sur ton PC. « Retirer la photo de profil », dans le même menu, remet l'avatar d'origine. Le menu du compte reste entièrement visible : il se remonte si besoin. |
@@ -38,7 +39,7 @@ retire quand tu veux.
 ## Installer
 
 1. Installe d'abord **FranceStudent IA**. Si tu as encore **FranceStudent GPT**, son ancien nom, mets-la à jour.
-2. Télécharge [**FS-Plus-Setup.exe**](../../releases/download/v0.3.0-alpha.33/FS-Plus-Setup.exe) et lance-le.
+2. Télécharge [**FS-Plus-Setup.exe**](../../releases/download/v0.3.0-alpha.34/FS-Plus-Setup.exe) et lance-le.
 3. Ferme l'application, puis rouvre-la.
 
 Les réglages sont dans **Paramètres > Apparence**.
@@ -48,7 +49,7 @@ Les réglages sont dans **Paramètres > Apparence**.
 ### Sur macOS (alpha)
 
 1. Installe d'abord **FranceStudent IA**, puis ferme-la.
-2. Télécharge [**FS-Plus-macOS.dmg**](../../releases/download/v0.3.0-alpha.33/FS-Plus-macOS.dmg), ouvre-le et glisse **FS Plus** dans Applications.
+2. Télécharge [**FS-Plus-macOS.dmg**](../../releases/download/v0.3.0-alpha.34/FS-Plus-macOS.dmg), ouvre-le et glisse **FS Plus** dans Applications.
 3. Au premier lancement, fais un clic droit sur **FS Plus** puis **Ouvrir** (l'application n'est pas notariée). Si macOS refuse : **Réglages Système > Confidentialité et sécurité > Ouvrir quand même**.
 4. Ouvre ensuite **FS Plus** : il lance une copie de FranceStudent IA avec l'addon, sans modifier l'application installée.
 
@@ -186,6 +187,35 @@ catalogue et utilise seulement la session de l'application pour parler à France
 </details>
 
 <details>
+<summary><b>Comment marche le Compagnon ?</b></summary><br>
+
+Sous Windows, FS Plus pose un petit personnage sur le bureau : une fenêtre transparente, toujours
+au-dessus des autres fenêtres, qui laisse passer les clics partout ailleurs. Le personnage est l'un
+des 60 pets de FranceStudent IA : Ours, Lapin, Chat, Dinosaure, Renard, Pingouin, Chevalier, Robot
+facteur... Tous les personnages de l'application peuvent devenir le compagnon. Clique sur le bouton
+**patte** dans la barre du haut pour choisir le personnage (grille avec aperçus, recherche,
+catégories Tous, Animaux, Personnages, Robots et objets), régler sa **taille** (64 à 280 px),
+afficher ou couper les **bulles d'activité**, le renvoyer à sa place ou l'afficher / le masquer.
+Le compagnon est affiché par défaut.
+
+Il suit l'activité réelle de l'IA dans l'application : au repos il cligne des yeux et regarde vers
+la souris ; quand l'IA réfléchit puis travaille, il s'anime avec une bulle « Réfléchit… » puis
+« Au travail… » ; à la fin d'une réponse il rebondit avec « Prêt » ; en cas d'erreur il secoue la
+tête avec « Bloqué : une erreur est survenue. ». Une pièce jointe envoie un cœur, une action un
+clin d'œil. Un clic gauche lui fait une petite réaction (cœur, étincelles, ravi ; 4 clics rapides
+l'étourdissent). Glisse-le pour le placer où tu veux, sa place est retenue. Un clic droit ouvre son
+menu : **Choisir un personnage…**, **Masquer le compagnon**, **Projet d'origine (leo51500)**.
+
+Le Compagnon est inspiré et adapté du projet open source
+[Compagnon France Student IA (non officiel)](https://github.com/leo51500/Compagnon-France-Student-IA-Non-Officiel)
+de **leo51500**. Rien à installer en plus : pas de Python, tout est intégré à FS Plus. Les dessins
+restent ceux des pets de l'application, chargés depuis ton PC ; FS Plus n'héberge aucune image et
+rien d'autre n'est envoyé à FranceStudent (seule la liste `GET /user/pets` est lue avec la session
+de l'application pour afficher les personnages de ton compte). Les réglages restent sur ton PC.
+Disponible sur Windows pour l'instant, pas sur macOS.
+</details>
+
+<details>
 <summary><b>Windows ou mon antivirus affiche une alerte, est-ce normal ?</b></summary><br>
 
 C'est possible : l'installateur n'a pas de certificat payant, et la façon dont l'addon se branche sur
@@ -243,6 +273,19 @@ Après trois démarrages ratés, FS Plus se désactive tout seul. Tu peux aussi 
 
 Une idée ou un bug ? [Ouvre un ticket](../../issues/new/choose). Pour le code, tout est dans
 [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Crédits
+
+- **Compagnon de bureau** : idée et projet d'origine
+  [Compagnon France Student IA (non officiel)](https://github.com/leo51500/Compagnon-France-Student-IA-Non-Officiel)
+  de **leo51500**. FS Plus en reprend le principe (un personnage sur le bureau qui suit l'activité de
+  l'IA) et l'adapte avec les pets de FranceStudent IA ; le code d'origine n'est pas copié. Projet
+  indépendant et non officiel : FS Plus n'est pas affilié à leo51500, ni à Anthropic, OpenAI,
+  Mistral AI ou les développeurs de France Student IA.
+- **Dessins des pets** : ceux de l'application FranceStudent IA. Galerie pets-v2 :
+  [page-mascot](https://github.com/nilbuild/page-mascot) de Kamran Ahmed (MIT). Pets hérités
+  (apupepe, claude-pixel, codix, dario, goblin-lp, luoxiaohei2d, mini-elon, mini-sama) : voir
+  `pets-v2/README.md` dans l'application. FS Plus n'héberge ni ne redistribue ces images.
 
 ## Licence
 

@@ -218,7 +218,7 @@ pub unsafe fn attach(controller: &ICoreWebView2Controller, parent: HWND) -> Resu
     Ok(())
 }
 
-fn send(name: &str, value: &str) {
+pub(crate) fn send(name: &str, value: &str) {
     VIEW.with(|v| {
         if let Some(view) = v.borrow().as_ref() {
             let _ = unsafe {
@@ -292,6 +292,7 @@ unsafe fn receive(window: HWND, name: &str, value: &str) {
             _ => control_changed(),
         },
         "work" => crate::work::run(value),
+        "companion" => crate::companion::receive(value),
         "browse" => crate::browse::handle(value),
         "report" => crate::log::line(&value.chars().take(2000).collect::<String>()),
         _ => {}

@@ -124,6 +124,41 @@ réponse inconnue) passent par `skProblem` et une notification FS Plus. Le bloc 
 Masquer/Afficher, état `fsp-work:market`) et se filtre par catégorie. Aucun jeton n'est stocké et
 rien d'autre n'est envoyé à FranceStudent.
 
+### Compagnon de bureau (Windows)
+
+Le Compagnon est adapté du projet open source
+[Compagnon France Student IA (non officiel)](https://github.com/leo51500/Compagnon-France-Student-IA-Non-Officiel)
+de **leo51500** : un personnage sur le bureau qui suit l'activité de l'IA, ici avec les pets de
+l'application (aucun code du projet d'origine n'est copié, aucun Python n'est requis).
+
+Côté natif, `loader/src/companion.rs` crée une fenêtre WebView2 transparente (`WS_POPUP` +
+`WS_EX_TOPMOST|WS_EX_TOOLWINDOW|WS_EX_NOACTIVATE`, sans fond) dans l'environnement WebView2 de
+l'application (récupéré dans `hook.rs`), avec `SetDefaultBackgroundColor` alpha 0 et
+`NavigateToString` pour la page du compagnon. La transparence aux clics passe par `SetWindowRgn` :
+la page envoie les rectangles visibles (personnage, bulle, menu) et le natif n'active que cette
+région. La position de la fenêtre est gardée dans `%LOCALAPPDATA%\FS Plus\companion.json` ; les
+feuilles de sprites reçues de la page sont mises en cache dans
+`%LOCALAPPDATA%\FS Plus\companion\cache\`.
+
+La page du compagnon est dans `loader/src/companion/companion.html`, `companion.css` et
+`companion.js` (intégrés par `include_str!`, sans ressource externe) : grille de sprites 3×3
+`directions` et `reactions` des pets-v2 de l'application, bulle d'activité, menu du clic droit,
+glisser-déposer, clic « boop », regard vers la souris.
+
+Côté page de l'application, `loader/src/work/comp.js` (ajouté par `loader/build.rs` et
+`mac/build.rs` avant `app.js`, API `window.fsWorkCompanion`) gère les réglages
+(`localStorage` `fsp-work:comp`), le bouton patte `#fsw-comp-toggle` de la barre du haut, le
+dialogue de réglages (personnages de `GET /user/pets`, taille 64–280 px, bulles) et l'activité :
+il écoute l'événement `pets-v2:activity` émis par l'application (`sent` → réflexion, `thinking` →
+travail, `done` → terminé, `error` → erreur, `attachment` et `action` → réactions ponctuelles).
+Quand le compagnon a besoin des dessins d'un personnage, la page récupère
+`/pets-v2/<id>-directions.webp` et `/pets-v2/<id>-reactions.webp` et les envoie en base64.
+
+Le canal natif est `fsplus:companion:<json>` : opérations `show`, `config`, `state`, `pulse`,
+`sheet`, `hide`, `resetPos`, `credit` ; vers la page, `send("companion", ...)` renvoie les
+réponses et les événements `need`, `hidden`, `openSettings`, `error`. Vers la page du compagnon,
+le natif pousse des messages `PostWebMessageAsJson` (`config`, `sheet`, `state`, `pulse`).
+
 ### Contrôle du PC
 
 L'IA lance `fsplus …` avec `run_command`, un outil de l'application. `loader/src/pc.js` reconnaît cette

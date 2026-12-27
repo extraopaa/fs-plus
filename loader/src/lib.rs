@@ -6,6 +6,7 @@
 //! d'erreur, elle continue de fonctionner sans l'addon.
 
 mod browse;
+mod companion;
 mod control;
 mod github;
 mod guard;

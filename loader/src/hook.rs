@@ -113,6 +113,7 @@ unsafe extern "system" fn create_env(
         CreateCoreWebView2EnvironmentCompletedHandler::create(Box::new(move |result, env| {
             if let Some(env) = &env {
                 watch(env);
+                crate::companion::environment(env);
             }
             theirs.Invoke(code(&result), env.as_ref())
         }));
