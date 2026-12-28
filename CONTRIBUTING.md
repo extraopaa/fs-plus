@@ -603,12 +603,13 @@ d'outil `isError` au modèle. Comme l'API n'accepte aucun outil personnalisé, l
 ligne `[memoire] ...` en fin de réponse et la délégation passe par le bouton **Déléguer** (action
 visible de l'utilisateur) plutôt qu'un appel d'outil caché.
 
-### Planifier (tâches planifiées de l'IA)
+### Planifier (tâches planifiées de MausBot)
 
-L'onglet **Planifier** permet de planifier des tâches que l'IA exécute automatiquement (par
-exemple une veille d'info chaque semaine). C'est un module **séparé des bots** : il n'utilise ni
-MausBot, ni les Colocs, ne crée aucune conversation dans `fsp-colocs:*` et ne lit pas la liste
-des bots. `loader/src/work/plan-core.js` porte la logique pure (`window.fsPlanCore`, sans DOM ni
+L'onglet **Planifier** permet de planifier des tâches que **MausBot (Colocs)** exécute
+automatiquement (par exemple une veille d'info chaque semaine). L'interface l'appelle MausBot
+(Colocs), mais c'est un module **séparé des conversations des bots** : aucun bot à choisir,
+aucun appel à `fsWorkColocs`, aucune conversation créée dans `fsp-colocs:*`, et il ne lit pas la
+liste des bots. `loader/src/work/plan-core.js` porte la logique pure (`window.fsPlanCore`, sans DOM ni
 stockage) : bornes `MAX_TASKS` 50, `MAX_NAME` 80, `MAX_PROMPT` 4000, `MAX_RUNS` 8,
 `MAX_RUN_TEXT` 12000 ; `FREQUENCIES` `['once', 'daily', 'weekly', 'monthly']` ; `WEEKDAYS`
 (7 entrées `{value, label, short, en, enShort}` avec `value` = numéro `getDay`, 0 = dimanche,
@@ -617,8 +618,10 @@ stockage) : bornes `MAX_TASKS` 50, `MAX_NAME` 80, `MAX_PROMPT` 4000, `MAX_RUNS` 
 time, weekday?, day?, offsetDays?, prompt}` : `veille-ia`, `veille-sujet`, `points-matin`,
 `plan-demain`, `motivation`, `bilan-semaine`, `suivi-projet`, `idees-contenu`, `quiz-revision`,
 `point-budget`). Helpers : `dayKey`, `isDayKey`, `parseDay`, `addDays`, `diffDays`, `timeValid`,
-`parseTime`, `newId`, `clipText`, `cleanName`, `cleanPrompt`, `templateById`, `templatesIn`,
-`templateDraft(templateId, now)`. Planification : `computeNextRun(task, from)` renvoie la
+`parseTime`, `newId`, `clipText`, `cleanName`, `cleanPrompt`, `normalizeModel(value)` (entier 0
+ou négatif : `0` = modèle de l'application, sinon id FranceStudent IA comme `-1002`, `-2002`,
+`-4003` ; toute autre valeur → `0`), `templateById`, `templatesIn`,
+`templateDraft(templateId, now)` (renvoie notamment `model: 0`). Planification : `computeNextRun(task, from)` renvoie la
 prochaine date locale strictement après `from` (une fois : date + heure, `null` si passée ;
 quotidien : aujourd'hui ou demain à l'heure dite ; hebdomadaire : prochain jour `weekday` à
 l'heure dite, la semaine suivante si l'heure est passée ; mensuel : jour `day` borné au dernier
@@ -627,15 +630,18 @@ actives dont `nextAt` est dû, triées par `nextAt`. `advanceAfterRun(task, now)
 tâche `once` (`enabled: false`, `nextAt: 0`) et donne aux récurrentes leur prochain créneau.
 `addRun(task, run)` ajoute un run en tête (max `MAX_RUNS`) et met à jour `lastRunAt` ; un run
 propre vaut exactement `{id, at, ok, text, error}`. `makeTask(input, now)`,
-`updateTask(task, patch, now)` (recalcule toujours `nextAt` depuis `now`),
-`normalizeTask`/`normalizeTasks` (nettoie les tâches stockées, ignore d'anciens champs de bot,
-ids uniques, 50 tâches au plus) et `syncTasks(tasks, now)` (recalcule `nextAt` des récurrentes
-actives à 0). Libellés FR/EN : `scheduleLabel`, `shortSchedule`, `nextRunLabel`,
+`updateTask(task, patch, now)` (recalcule toujours `nextAt` depuis `now` ; `patch.model` change
+le modèle), `normalizeTask`/`normalizeTasks` (nettoie les tâches stockées, ignore d'anciens
+champs de bot, normalise `model` via `normalizeModel` — une ancienne tâche sans `model` prend
+`0`, ids uniques, 50 tâches au plus) et `syncTasks(tasks, now)` (recalcule `nextAt` des
+récurrentes actives à 0). Libellés FR/EN : `scheduleLabel`, `shortSchedule`, `nextRunLabel`,
 `runTimeLabel`, `weekdayLabel`, `taskStats` (`{total, active, paused}`), `nextTask`.
 
 Données : `localStorage`, clé unique `fsp-plan:tasks` (liste de tâches `{id, name, emoji,
-prompt, frequency, time, weekday, day, date, enabled, createdAt, nextAt, lastRunAt,
-templateId, runs}`, sans aucun champ de bot ; `date` `AAAA-MM-JJ` pour `once` seulement,
+prompt, model, frequency, time, weekday, day, date, enabled, createdAt, nextAt, lastRunAt,
+templateId, runs}`, sans aucun champ de bot ; `model` entier : `0` = modèle de l'application
+(par défaut, suit `fs.agentId`), ou id FranceStudent IA négatif comme `-1002`, `-2002`,
+`-4003` ; `date` `AAAA-MM-JJ` pour `once` seulement,
 `weekday` 0..6, `day` 1..31, `nextAt` en millisecondes ou 0 si inactive). Au chargement,
 `plan.js` supprime les anciennes clés `fsp-plan:plans` et `fsp-plan:selected` de l'ancienne
 version « tâches du quotidien ». Pour ajouter un modèle, l'ajouter à `TEMPLATES` avec une
@@ -657,16 +663,18 @@ et, pour un lancement automatique, tente une notification système `desktop_noti
 `window` à la fin de chaque exécution. Un lancement manuel d'une tâche récurrente ne change pas
 son prochain créneau.
 
-`runAiTask(task)` est autonome et sans lien avec les bots : il lit la session avec
-`window.__TAURI_INTERNALS__.invoke('desktop_session')`, prend le modèle actif de l'application
-(`fs.agentId`, validé par `window.fsColocsCore.modelById` s'il est présent, repli `-1002`) et
-envoie directement un `POST https://api.francestudent.org/chats/stream` avec les en-têtes de
-l'application (`authorization`, `francestudent-client-platform: web_fs_ai`,
-`francestudent-device-id` si présent), `agentId`, un `chatId` neuf, `enableCanvas: false`,
-`enableWebSearch: false`, `isIncognito: false`, `isPrivate: true` et `initialContent` contenant
-la consigne encadrée par une phrase de tâche planifiée (« Scheduled task... »). AUCUN
-`clientTools` n'est envoyé et `window.fsWorkColocs` n'est jamais appelé : aucune conversation
-n'est créée dans MausBot. Le flux SSE est lu localement (lecteur `res.body.getReader()` ou
+`runAiTask(task)` est autonome et sans lien avec les conversations des bots : il lit la session
+avec `window.__TAURI_INTERNALS__.invoke('desktop_session')`, choisit le modèle avec
+`taskModelId(task)` (le `model` de la tâche s'il est valide via `window.fsColocsCore.modelById`
+ou un entier négatif, sinon le modèle actif de l'application `appModelId()` : `fs.agentId`
+validé par `modelById`, repli `-1002`) et envoie directement un
+`POST https://api.francestudent.org/chats/stream` avec les en-têtes de l'application
+(`authorization`, `francestudent-client-platform: web_fs_ai`, `francestudent-device-id` si
+présent), `agentId`, un `chatId` neuf, `enableCanvas: false`, `enableWebSearch: false`,
+`isIncognito: false`, `isPrivate: true` et `initialContent` commençant par l'identité « You are
+MausBot (Colocs), the user's AI assistant in FS Plus. » puis la phrase de tâche planifiée
+(« Scheduled task... ») et la consigne. AUCUN `clientTools` n'est envoyé et `window.fsWorkColocs`
+n'est jamais appelé : aucune conversation n'est créée dans MausBot. Le flux SSE est lu localement (lecteur `res.body.getReader()` ou
 `res.text()`, blocs séparés par `\n\n`, lignes `data:` JSON : deltas
 `response.output_text.delta` accumulés, contenu final de `completed` avec `message.content`,
 erreurs `error`/`failed`/`response.failed`/`response.error`), avec un délai maximal de 180 s
@@ -682,17 +690,24 @@ touchent JAMAIS aux attributs `data-lg*` (le scan du verre les réutilise : les 
 l'infini et fige la page). Un `MutationObserver` surveille seulement l'attribut `style`. La
 colonne de gauche (`.fsw-pl-side`) contient la marque, le bouton **Nouvelle** et la liste triée
 (en cours, actives par prochaine exécution, en pause, terminées) avec compteurs actives / en
-pause. La zone principale affiche soit l'accueil (héros, note sur l'application ouverte et le
-rattrapage, filtres de catégories, galerie des modèles), soit le détail d'une tâche (consignes,
-prochaine et dernière exécution, modèle de l'application, boutons **Exécuter maintenant**,
-**Mettre en pause / Réactiver**, **Modifier**, **Supprimer**, historique des runs avec
-**Afficher tout**). Les réponses de l'IA sont rendues en Markdown simple et sûr par les fonctions
-locales `appendInline` et `renderRichInto` (titres `h3`/`h4`, gras, code, liens `https`, listes,
-paragraphes, blocs de code), uniquement avec `createElement`, `textContent` et nœuds texte :
-jamais d'`innerHTML`. La modale (`kind: 'task'` pour créer/modifier : nom, consigne, fréquence
-avec champ conditionnel date / jour de semaine / jour du mois, heure ; `kind: 'confirm'` pour la
+pause. Les textes de l'interface disent « MausBot » / « MausBot (Colocs) » (sous-titre « Tâches
+de MausBot », héros « Planifie ce que MausBot fait pour toi », « Ce que MausBot doit faire »,
+« Consignes données à MausBot »). La zone principale affiche soit l'accueil (héros, note sur
+l'application ouverte et le rattrapage, filtres de catégories, galerie des modèles), soit le
+détail d'une tâche (consignes, prochaine et dernière exécution, modèle affiché par
+`modelDisplay(task)` : « Modèle de l'application » ou le nom du modèle choisi, boutons
+**Exécuter maintenant**, **Mettre en pause / Réactiver**, **Modifier**, **Supprimer**,
+historique des runs avec **Afficher tout**). Les réponses de MausBot sont rendues en Markdown
+simple et sûr par les fonctions locales `appendInline` et `renderRichInto` (titres `h3`/`h4`,
+gras, code, liens `https`, listes, paragraphes, blocs de code), uniquement avec `createElement`,
+`textContent` et nœuds texte : jamais d'`innerHTML`. La modale (`kind: 'task'` pour
+créer/modifier : nom, **Modèle d'IA** (`select.fsw-pl-f-model` : option `0` « Modèle de
+l'application » suivie des `optgroup` par fournisseur construits avec `fsColocsCore.modelGroups()`
+et une liste de secours locale des 14 modèles si le core manque), consigne, fréquence avec champ
+conditionnel date / jour de semaine / jour du mois, heure ; `kind: 'confirm'` pour la
 suppression) est un enfant de `#fsw-plan` (`.fsw-pl-modal`), les toasts `.fsw-pl-toast` sont
-posés dans `.fsw-pl-toasts`. Tout est en français ou en anglais selon la langue de la page.
+posés dans `.fsw-pl-toasts`. Le formulaire envoie `model` (entier, `0` par défaut) à
+`C.makeTask` / `C.updateTask`. Tout est en français ou en anglais selon la langue de la page.
 
 Intégration à la barre du haut (`loader/src/work/app.js`) : quatrième bouton `#fsw-mode-plan` de
 `.fsw-switch` (après `#fsw-mode-chat`, `#fsw-mode-work` et `#fsw-mode-colocs`) ; `open()` /

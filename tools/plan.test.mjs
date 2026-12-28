@@ -118,6 +118,7 @@ test('templateById, templatesIn et templateDraft', () => {
       day: draft.day,
       date: draft.date,
       templateId: draft.templateId,
+      model: draft.model,
     },
     {
       name: "Veille d'info IA",
@@ -128,6 +129,7 @@ test('templateById, templatesIn et templateDraft', () => {
       day: 1,
       date: '',
       templateId: 'veille-ia',
+      model: 0,
     },
   );
   assert.equal('botId' in draft, false, 'brouillon sans bot');
@@ -287,6 +289,8 @@ test('makeTask : validations, défauts et prochaine exécution', () => {
   assert.equal(id.name, 'Ma veille');
   assert.equal(id.emoji, '⏰');
   assert.equal(id.prompt, 'Fais une veille d’info sur l’IA');
+  assert.equal(id.model, 0, 'modèle de l’application par défaut');
+  assert.ok(Object.keys(id).includes('model'));
   assert.equal('botId' in id, false, 'tâche séparée des bots');
   assert.equal(id.frequency, 'weekly');
   assert.equal(id.time, '08:00');
@@ -346,6 +350,24 @@ test('makeTask : validations, défauts et prochaine exécution', () => {
   assert.equal(fallback.weekday, 1);
   assert.equal(fallback.day, 1);
   assert.equal(Array.from(fallback.emoji).length, 4);
+
+  // Choix du modèle d'IA : identifiant négatif conservé, valeurs invalides → 0.
+  const haiku = P.makeTask({ prompt: 'Test', model: -2002 }, now, makeId);
+  assert.equal(haiku.model, -2002);
+  assert.equal(P.makeTask({ prompt: 'Test', model: '-1002' }, now, makeId).model, -1002);
+  for (const bad of ['abc', 12, 1.5, -1.5, null, undefined, NaN, true]) {
+    assert.equal(P.makeTask({ prompt: 'Test', model: bad }, now, makeId).model, 0, String(bad));
+  }
+  // normalizeModel : 0 = modèle de l'application, sinon entier négatif.
+  assert.equal(P.normalizeModel(0), 0);
+  assert.equal(P.normalizeModel(-1002), -1002);
+  assert.equal(P.normalizeModel(-4003), -4003);
+  assert.equal(P.normalizeModel('-2002'), -2002);
+  assert.equal(P.normalizeModel(''), 0);
+  assert.equal(P.normalizeModel('abc'), 0);
+  assert.equal(P.normalizeModel(5), 0);
+  assert.equal(P.normalizeModel(1.5), 0);
+  assert.equal(P.normalizeModel(undefined), 0);
 });
 
 test('updateTask : changement de rythme, pause, réactivation, champs conservés', () => {
@@ -358,6 +380,17 @@ test('updateTask : changement de rythme, pause, réactivation, champs conservés
   assert.equal('botId' in base, false);
   const withRun = P.addRun(base, { id: 'r1', at: D(2026, 1, 15, 9, 0).getTime(), ok: true, text: 'Résultat' });
   const now = D(2026, 1, 20, 12, 0);
+  assert.equal(base.model, 0);
+
+  // Changement de modèle d'IA : conservé, nextAt recalculé ; sans patch model, conservé.
+  const haiku = P.updateTask(withRun, { model: -2002 }, now);
+  assert.equal(haiku.model, -2002);
+  assert.equal(haiku.nextAt, D(2026, 1, 21, 9, 0).getTime(), 'prochaine exécution recalculée');
+  const sameModel = P.updateTask(haiku, { time: '10:15' }, now);
+  assert.equal(sameModel.model, -2002, 'modèle conservé sans patch');
+  assert.equal(P.updateTask(haiku, { model: 'abc' }, now).model, 0, 'modèle invalide → 0');
+  assert.equal(P.updateTask(haiku, { model: 0 }, now).model, 0);
+  assert.equal('botId' in haiku, false);
 
   // Changement d'heure : nextAt recalculé depuis now.
   const later = P.updateTask(withRun, { time: '18:30' }, now);
@@ -429,6 +462,7 @@ test('normalizeTask : nettoyage complet, runs, nextAt et cas limites', () => {
     name: '  Ma   veille  ',
     emoji: '🔎',
     prompt: '  Fais une veille  ',
+    model: -2002,
     botId: ' scout ',
     frequency: 'weekly',
     weekday: 3,
@@ -453,6 +487,7 @@ test('normalizeTask : nettoyage complet, runs, nextAt et cas limites', () => {
       name: t.name,
       emoji: t.emoji,
       prompt: t.prompt,
+      model: t.model,
       frequency: t.frequency,
       weekday: t.weekday,
       time: t.time,
@@ -467,6 +502,7 @@ test('normalizeTask : nettoyage complet, runs, nextAt et cas limites', () => {
       name: 'Ma veille',
       emoji: '🔎',
       prompt: 'Fais une veille',
+      model: -2002,
       frequency: 'weekly',
       weekday: 3,
       time: '09:30',
@@ -498,6 +534,10 @@ test('normalizeTask : nettoyage complet, runs, nextAt et cas limites', () => {
   const defaults = P.normalizeTask({ id: 'd', prompt: 'Un prompt assez long pour servir de nom' }, now);
   assert.equal(defaults.frequency, 'daily');
   assert.equal(defaults.time, '09:00');
+  assert.equal(defaults.model, 0, 'ancienne tâche sans modèle → modèle de l’application');
+  assert.equal(P.normalizeTask({ id: 'bad-model', prompt: 'Test', model: 'abc' }, now).model, 0);
+  assert.equal(P.normalizeTask({ id: 'pos-model', prompt: 'Test', model: 42 }, now).model, 0);
+  assert.equal(P.normalizeTask({ id: 'str-model', prompt: 'Test', model: '-4003' }, now).model, -4003);
   assert.equal('botId' in defaults, false);
   assert.equal(defaults.weekday, 1);
   assert.equal(defaults.day, 1);

@@ -1,5 +1,6 @@
-// Logique pure de l'onglet Planifier : tâches planifiées de l'IA, séparées des bots
-// (fréquences, prochaine exécution, modèles de tâches, normalisation, libellés).
+// Logique pure de l'onglet Planifier : tâches planifiées exécutées par MausBot (Colocs),
+// séparées des conversations des bots (fréquences, prochaine exécution, modèles de tâches,
+// choix du modèle d'IA, normalisation, libellés).
 // Aucun DOM ni stockage : testable seul avec node --test.
 (() => {
   const MAX_TASKS = 50;
@@ -288,6 +289,12 @@
 
   const normalizeFrequency = (value) => (FREQUENCIES.includes(value) ? value : 'daily');
 
+  // Modèle d'IA : 0 = modèle de l'application, sinon identifiant négatif FranceStudent IA.
+  const normalizeModel = (value) => {
+    const n = Number(value);
+    return Number.isInteger(n) && (n === 0 || n < 0) ? n : 0;
+  };
+
   // --- Modèles ------------------------------------------------------------------------------------
 
   const templateById = (id) => TEMPLATES.find((tpl) => tpl.id === id) || null;
@@ -312,6 +319,7 @@
       day: Number.isInteger(tpl.day) ? tpl.day : 1,
       date: tpl.frequency === 'once' ? addDays(dayKey(base), tpl.offsetDays ?? 1) : '',
       templateId: tpl.id,
+      model: 0,
     };
   };
 
@@ -393,6 +401,7 @@
       name: cleanName(input.name) || cleanName(prompt.slice(0, 60)) || 'Tâche planifiée',
       emoji: cleanEmoji(input.emoji, '⏰'),
       prompt,
+      model: normalizeModel(input.model),
       frequency,
       time: timeValid(input.time) ? input.time : '09:00',
       weekday: intInRange(input.weekday, 0, 6, 1),
@@ -434,6 +443,7 @@
       name: cleanName(base.name) || 'Tâche planifiée',
       emoji: cleanEmoji(base.emoji, '⏰'),
       prompt: cleanPrompt(base.prompt),
+      model: normalizeModel(base.model),
       frequency: normalizeFrequency(base.frequency),
       time: timeValid(base.time) ? base.time : '09:00',
       weekday: intInRange(base.weekday, 0, 6, 1),
@@ -451,6 +461,7 @@
       if (name) out.name = name;
     }
     if (has('emoji')) out.emoji = cleanEmoji(p.emoji, out.emoji);
+    if (has('model')) out.model = normalizeModel(p.model);
     if (has('prompt')) {
       const prompt = cleanPrompt(p.prompt);
       if (prompt) out.prompt = prompt;
@@ -494,6 +505,7 @@
       name: cleanName(raw.name) || cleanName(prompt.slice(0, 60)) || 'Tâche planifiée',
       emoji: cleanEmoji(raw.emoji, '⏰'),
       prompt,
+      model: normalizeModel(raw.model),
       frequency,
       time: timeValid(raw.time) ? raw.time : '09:00',
       weekday: intInRange(raw.weekday, 0, 6, 1),
@@ -715,6 +727,7 @@
     clipText,
     cleanName,
     cleanPrompt,
+    normalizeModel,
     templateById,
     templatesIn,
     computeNextRun,

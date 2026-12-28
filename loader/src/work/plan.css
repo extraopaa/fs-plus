@@ -1,4 +1,4 @@
-/* Onglet Planifier : tâches planifiées de l'IA, séparées des bots.
+/* Onglet Planifier : tâches planifiées de MausBot (Colocs), séparées des bots.
    Styles concaténés après work.css et colocs.css. Tout est préfixé #fsw-plan ou .fsw-pl-*. */
 
 #fsw-plan {
@@ -1254,6 +1254,12 @@ html[data-lg-on] #fsw-plan {
 .fsw-pl-select option {
   color: #11151f;
   background: #ffffff;
+}
+
+.fsw-pl-select optgroup {
+  color: #5b6272;
+  background: #ffffff;
+  font-weight: 600;
 }
 
 .fsw-pl-textarea {
