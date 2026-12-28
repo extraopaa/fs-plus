@@ -24,7 +24,7 @@ use web_sys::{
 
 const FLOATING: &str = "[role=dialog],[role=alertdialog],[role=menu],[role=listbox],\
     [data-slot=popover-content],[data-slot=model-picker-panel]";
-/// Panneaux FS Plus dessinés par la page (MausBot Colocs, Planifier) : verre teinté.
+/// Panneaux FS Plus dessinés par la page (Colocs, Planifier) : verre teinté.
 const PANELS: &str = "#fsw-colocs, #fsw-plan";
 /// Leurs fenêtres de création, d'édition et de confirmation.
 const PANEL_DIALOGS: &str = "#fsw-colocs [role=dialog], #fsw-colocs [role=alertdialog], \
@@ -779,7 +779,7 @@ pub fn start() -> Result<(), JsValue> {
     options.set_subtree(true);
     MutationObserver::new(&body_schedule)?.observe_with_options(&body, &options)?;
 
-    // Changement de thème ou d'onglet (MausBot, Planifier).
+    // Changement de thème ou d'onglet (Colocs, Planifier).
     let theme = MutationObserverInit::new();
     theme.set_attributes(true);
     theme.set_attribute_filter(&js_sys::Array::of3(

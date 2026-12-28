@@ -463,7 +463,7 @@
 
     const sw = U.el('div', 'fsw-switch');
     sw.setAttribute('role', 'group');
-    sw.setAttribute('aria-label', t('Chat, Work, MausBot ou Planifier', 'Chat, Work, MausBot or Planifier'));
+    sw.setAttribute('aria-label', t('Chat, Work, Colocs ou Planifier', 'Chat, Work, Colocs or Planifier'));
     const chatBtn = U.button('Chat', 'fsw-switch-btn', () => {
       leaveColocs();
       leavePlan();
@@ -476,7 +476,7 @@
       activateWork();
     });
     workBtn.id = 'fsw-mode-work';
-    const colocsBtn = U.button('MausBot', 'fsw-switch-btn', () => openColocs());
+    const colocsBtn = U.button('Colocs', 'fsw-switch-btn', () => openColocs());
     colocsBtn.id = 'fsw-mode-colocs';
     const planBtn = U.button('Planifier', 'fsw-switch-btn', () => openPlan());
     planBtn.id = 'fsw-mode-plan';

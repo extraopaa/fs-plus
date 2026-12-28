@@ -1437,7 +1437,7 @@ html[data-lg-on] #fsw-colocs {
 }
 
 /* ============================================================================================
-   MausBot / OpenMausBot : modèle par coloc, conversations, mémoire, approbations, délégation.
+   Colocs / OpenMausBot : modèle par coloc, conversations, mémoire, approbations, délégation.
    ============================================================================================ */
 
 /* --- Marque et pied de la barre latérale ------------------------------------------------------ */
@@ -1729,7 +1729,7 @@ html[data-lg-on] #fsw-colocs {
   color: #fca5a5;
 }
 
-/* --- Héros : MausBot Chief of Staff -------------------------------------------------------------- */
+/* --- Héros : Colocs Chief of Staff -------------------------------------------------------------- */
 
 .fsw-cl-hero-name {
   display: flex;

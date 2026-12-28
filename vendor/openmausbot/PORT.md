@@ -1,6 +1,6 @@
-# OpenMausBot dans FS Plus : MausBot et les Colocs
+# OpenMausBot dans FS Plus : les Colocs
 
-Les **Colocs** de FS Plus (bouton **MausBot** de la barre du haut) sont le portage réel et adapté
+Les **Colocs** de FS Plus (bouton **Colocs** de la barre du haut) sont le portage réel et adapté
 d'**OpenMausBot** (https://github.com/milind-soni/OpenMausBot), projet open source sous
 **Apache License 2.0** (Copyright 2026 Supamaus Software Private Limited et les contributeurs
 d'OpenMausBot). Les sources reprises viennent du dépôt amont au commit
@@ -11,7 +11,7 @@ d'OpenMausBot). Les sources reprises viennent du dépôt amont au commit
 | Fichier amont | Copie locale | Rôle dans le portage |
 |---|---|---|
 | `src/lib/ready-bots.ts` | `upstream/ready-bots.ts` | Les 18 bots prêts à l'emploi (`READY_BOTS`) : identifiants, catégories, noms, rôles, descriptions, personnalité (`soul`), exemples de questions, apps et notes. |
-| `packages/phone-protocol/src/default-bot.ts` et `server/default-bot.ts` | `upstream/default-bot.ts`, `upstream/server-default-bot.ts` | Le bot par défaut MausBot et sa fiche de présentation. |
+| `packages/phone-protocol/src/default-bot.ts` et `server/default-bot.ts` | `upstream/default-bot.ts`, `upstream/server-default-bot.ts` | Le bot par défaut d'OpenMausBot (renommé Colocs dans FS Plus) et sa fiche de présentation. |
 | `server/chief-of-staff.ts` | `upstream/chief-of-staff.ts` | Le rôle de Chief of Staff : point de contact unique, coordination de l'équipe de bots. |
 | `src/lib/simple-model-menu.ts` | `upstream/simple-model-menu.ts` | Le principe du choix du modèle par bot et du changement de modèle en cours de conversation. |
 
@@ -22,7 +22,7 @@ n'est pas utilisé.
 
 ## Ce qui est repris et adapté
 
-- **MausBot Chief of Staff** : coloc vedette intégré (couronne, en tête de liste, non
+- **Colocs Chief of Staff** : coloc vedette intégré (couronne, en tête de liste, non
   supprimable), créé automatiquement au premier lancement. Ses instructions sont adaptées de
   l'amont : il est le point de contact de l'utilisateur, connaît l'équipe et oriente vers le bon
   Coloc.
@@ -32,7 +32,7 @@ n'est pas utilisé.
   questions de `ready-bots.ts`, traduits et adaptés en français. Catégories : Quotidien, Travail,
   Rédaction, Design, Vente, Perso. La modale **Nouveau** permet de partir de l'un d'eux, de
   filtrer par catégorie et de tout modifier ; **Créer l'équipe complète** ajoute Scout, Quill,
-  Vera, Dev et Ops en plus de MausBot.
+  Vera, Dev et Ops en plus de Colocs.
 - **Choix du modèle par bot** : chaque Coloc a son propre modèle FranceStudent IA, pris parmi les
   14 modèles de l'application (OpenAI, Anthropic, Autres) ou « Modèle de l'application ». Le menu
   est dans l'en-tête du Coloc et dans la modale créer/éditer ; le changement s'applique au message
@@ -48,7 +48,7 @@ n'est pas utilisé.
   chaque commande exacte séparément), réglage **Demander avant d'agir / Accès complet** et
   réinitialisation des autorisations.
 - **Délégation** : confier une question à un autre Coloc avec son propre modèle, sa mémoire et ses
-  instructions ; sa réponse s'affiche dans la conversation (carte « MausBot → Scout ») et entre
+  instructions ; sa réponse s'affiche dans la conversation (carte « Colocs → Scout ») et entre
   dans l'historique.
 
 ## Différences et limites par rapport à l'amont
@@ -69,7 +69,7 @@ n'est pas utilisé.
 - **Pas de rooms ni de groupes**, pas de vocal, pas d'appels téléphoniques, pas de navigateur
   intégré, pas de connecteurs externes (Gmail, Notion, réseaux sociaux...), pas de tâches
   planifiées ni de bot par téléphone : ces fonctions de l'amont ne sont pas portées.
-- Le nom **MausBot** est utilisé pour le Coloc Chief of Staff intégré, avec attribution claire à
-  OpenMausBot (Apache 2.0) dans l'interface et la documentation. Les textes sont adaptés en
-  français et l'interface est propre à FS Plus. Projet indépendant, sans affiliation avec Supamaus
-  Software Private Limited ni avec les auteurs d'OpenMausBot.
+- Dans FS Plus, le bot par défaut repris d'OpenMausBot s'appelle **Colocs** ; l'attribution à
+  OpenMausBot (Apache 2.0) reste claire dans l'interface et la documentation. Les textes sont
+  adaptés en français et l'interface est propre à FS Plus. Projet indépendant, sans affiliation
+  avec Supamaus Software Private Limited ni avec les auteurs d'OpenMausBot.

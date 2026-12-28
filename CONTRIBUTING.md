@@ -588,9 +588,9 @@ Journal technique : `%LOCALAPPDATA%\FS Plus\fs-plus.log`.
 
 Pour ouvrir l'application une fois sans l'addon, définir la variable d'environnement `FS_PLUS_OFF=1`.
 
-### MausBot / Colocs (agents IA, portage d'OpenMausBot)
+### Colocs (agents IA, portage d'OpenMausBot)
 
-L'onglet **MausBot** (bouton `#fsw-mode-colocs` de la barre du haut, anciennement « Colocs ») est le
+L'onglet **Colocs** (bouton `#fsw-mode-colocs` de la barre du haut, emoji 🫂) est le
 portage réel et adapté d'OpenMausBot (Apache 2.0), sans serveur Node ni Electron : voir
 `vendor/openmausbot/PORT.md`, les sources reprises dans `vendor/openmausbot/upstream/` et la
 licence et la notice d'origine (`vendor/openmausbot/LICENSE`, `NOTICE`). Tout vit dans la page, à
@@ -603,9 +603,10 @@ côté du mode Work.
   texte seul). `PRESETS` contient les 18 bots repris de `ready-bots.ts` et adaptés en français
   (`id`, `category`, `label`, `emoji`, `tone`, `role`, `hint`, `instructions`, `tryAsking`,
   `tools`), `CATEGORIES` leurs 6 catégories, `TEAM_PRESETS` l'équipe proposée et `createChief()` le
-  profil MausBot Chief of Staff (`chief: true`, non supprimable). `normalizeProfile` borne aussi
+  profil Colocs Chief of Staff (`chief: true`, non supprimable, emoji 🫂). `normalizeProfile` borne aussi
   `model` (0 = modèle de l'application), `memory` (4000 caractères), `access` (`ask` ou `full`),
-  `grants`, `chief` et `presetId`. Approbations : `grantKey`, `isGranted`, `addGrant`,
+  `grants`, `chief` et `presetId`. Il migre aussi automatiquement un ancien profil chief nommé
+  `MausBot` vers `Colocs` (nom et emoji 🫂, et préfixe des instructions). Approbations : `grantKey`, `isGranted`, `addGrant`,
   `needsApproval(name, profile, args)` (« Toujours autoriser » : clé `edit_files` pour
   `edit_file`/`write_file`, clé `run:<commande>` pour `run_command`). Mémoire :
   `extractMemory(text)` retire les lignes `[memoire] ...` et renvoie les notes, `appendMemory(memory,
@@ -619,7 +620,7 @@ côté du mode Work.
   `stepFamily`, `stepTarget`, `lastPreview`, `parseMarkdown`, `parseInline` et `parseSseBlock`
   complètent l'API.
 - `loader/src/work/colocs.js` : interface et runtime (`window.fsWorkColocs` : `open()`, `close()`,
-  `toggle()`, `isOpen()`). Branding MausBot (en-tête de liste, crédit « Adapté d'OpenMausBot ·
+  `toggle()`, `isOpen()`). Branding Colocs (en-tête de liste, crédit « Adapté d'OpenMausBot ·
   Apache 2.0 »), couronne sur le Coloc chief, galerie des 18 modèles filtrable par catégorie dans
   la modale **Nouveau**, sélecteur de modèle groupé dans l'en-tête et dans la modale, champ
   mémoire, réglage d'accès et réinitialisation des autorisations. Le runtime est indexé par
@@ -630,7 +631,7 @@ côté du mode Work.
   appliqué à chaque texte du modèle avant affichage et les notes sont ajoutées à `bot.memory`.
   Délégation : le bouton **Déléguer** du compositeur envoie la question à un autre Coloc (son
   modèle, sa mémoire, ses instructions, sans outils), la réponse coule dans un message `role:
-  'delegate'` de la conversation d'origine (« MausBot → Scout ») et peut être arrêtée.
+  'delegate'` de la conversation d'origine (« Colocs → Scout ») et peut être arrêtée.
 - `loader/src/work/colocs.css` : styles `.fsw-cl-*` et `#fsw-colocs` (menus modèle et conversations,
   modale, mémoire, délégation, carte d'accord). En Liquid Glass (`html[data-lg-on]`), le panneau
   reçoit `data-lg="panel"` et un `backdrop-filter` de flou posés par `glass/src/lib.rs`, avec une
@@ -638,7 +639,7 @@ côté du mode Work.
 - `tools/colocs.test.mjs` : tests de la logique pure (`node --test tools/colocs.test.mjs`).
 
 Intégration à la barre du haut (`loader/src/work/app.js`) : troisième bouton `#fsw-mode-colocs` de
-`.fsw-switch`, libellé **MausBot** (les identifiants `#fsw-mode-colocs`, `html[data-fsp-colocs]` et
+`.fsw-switch`, libellé **Colocs** (les identifiants `#fsw-mode-colocs`, `html[data-fsp-colocs]` et
 `window.fsWorkColocs` ne changent pas). `open()`/`close()` posent l'état lu par `refresh()`, qui
 pose ou retire `html[data-fsp-colocs]`, masque les contrôles propres à Work (projet, agent,
 onglets, statut, Stop, panneau) et laisse `applyHome()` en repos ; `window.fsWorkRefresh` permet à
@@ -649,9 +650,9 @@ après `work.css`).
 
 Données : `localStorage`, clés `fsp-colocs:list` (profils), `fsp-colocs:threads` (conversations
 par Coloc : `{id, title, at, messages}`), `fsp-colocs:active` (conversation ouverte par Coloc),
-`fsp-colocs:selected` (Coloc ouvert) et `fsp-colocs:chief` (MausBot déjà créé). L'ancienne clé
+`fsp-colocs:selected` (Coloc ouvert) et `fsp-colocs:chief` (Colocs déjà créé). L'ancienne clé
 `fsp-colocs:chats` (une conversation par Coloc) est migrée automatiquement vers `threads` au
-chargement. Au premier lancement, MausBot Chief of Staff est ajouté en tête de liste. Chaque envoi
+chargement. Au premier lancement, Colocs Chief of Staff est ajouté en tête de liste. Chaque envoi
 ouvre une conversation temporaire côté FranceStudent IA (`POST /chats/stream` avec `initialContent`
 = `buildPrompt()` et `agentId` = modèle résolu par `resolveModel(profile.model, fs.agentId)`, puis
 `POST /chats/{id}` avec `toolResults`), lit le flux SSE (`response.output_text.delta`, `completed`,
@@ -669,11 +670,11 @@ d'outil `isError` au modèle. Comme l'API n'accepte aucun outil personnalisé, l
 ligne `[memoire] ...` en fin de réponse et la délégation passe par le bouton **Déléguer** (action
 visible de l'utilisateur) plutôt qu'un appel d'outil caché.
 
-### Planifier (tâches planifiées de MausBot)
+### Planifier (tâches planifiées de Colocs)
 
-L'onglet **Planifier** permet de planifier des tâches que **MausBot (Colocs)** exécute
-automatiquement (par exemple une veille d'info chaque semaine). L'interface l'appelle MausBot
-(Colocs), mais c'est un module **séparé des conversations des bots** : aucun bot à choisir,
+L'onglet **Planifier** permet de planifier des tâches que **Colocs** exécute
+automatiquement (par exemple une veille d'info chaque semaine). L'interface l'appelle Colocs,
+mais c'est un module **séparé des conversations des bots** : aucun bot à choisir,
 aucun appel à `fsWorkColocs`, aucune conversation créée dans `fsp-colocs:*`, et il ne lit pas la
 liste des bots. `loader/src/work/plan-core.js` porte la logique pure (`window.fsPlanCore`, sans DOM ni
 stockage) : bornes `MAX_TASKS` 50, `MAX_NAME` 80, `MAX_PROMPT` 4000, `MAX_RUNS` 8,
@@ -738,9 +739,9 @@ validé par `modelById`, repli `-1002`) et envoie directement un
 (`authorization`, `francestudent-client-platform: web_fs_ai`, `francestudent-device-id` si
 présent), `agentId`, un `chatId` neuf, `enableCanvas: false`, `enableWebSearch: false`,
 `isIncognito: false`, `isPrivate: true` et `initialContent` commençant par l'identité « You are
-MausBot (Colocs), the user's AI assistant in FS Plus. » puis la phrase de tâche planifiée
+Colocs, the user's AI assistant in FS Plus. » puis la phrase de tâche planifiée
 (« Scheduled task... ») et la consigne. AUCUN `clientTools` n'est envoyé et `window.fsWorkColocs`
-n'est jamais appelé : aucune conversation n'est créée dans MausBot. Le flux SSE est lu localement (lecteur `res.body.getReader()` ou
+n'est jamais appelé : aucune conversation n'est créée dans Colocs. Le flux SSE est lu localement (lecteur `res.body.getReader()` ou
 `res.text()`, blocs séparés par `\n\n`, lignes `data:` JSON : deltas
 `response.output_text.delta` accumulés, contenu final de `completed` avec `message.content`,
 erreurs `error`/`failed`/`response.failed`/`response.error`), avec un délai maximal de 180 s
@@ -757,19 +758,19 @@ grande surface), et leurs fenêtres `role=dialog` / `role=alertdialog` en `float
 SVG). Les listes (`role=listbox`), menus et champs internes sont exclus des boucles `FLOATING`
 et `FIELDS` du moteur pour garder leur style ; le `MutationObserver` sur `<html>` surveille aussi
 `data-fsp-colocs` et `data-fsp-plan` pour relancer le balayage à l'ouverture de l'onglet.
-`colocs.css` et `plan.css` définissent les teintes translucides (bleu pour MausBot, ambré pour
+`colocs.css` et `plan.css` définissent les teintes translucides (bleu pour Colocs, ambré pour
 Planifier) et rendent les surfaces internes translucides ; aucun `stripGlass` / `guardGlass`
 n'existe côté page. La
 colonne de gauche (`.fsw-pl-side`) contient la marque, le bouton **Nouvelle** et la liste triée
 (en cours, actives par prochaine exécution, en pause, terminées) avec compteurs actives / en
-pause. Les textes de l'interface disent « MausBot » / « MausBot (Colocs) » (sous-titre « Tâches
-de MausBot », héros « Planifie ce que MausBot fait pour toi », « Ce que MausBot doit faire »,
-« Consignes données à MausBot »). La zone principale affiche soit l'accueil (héros, note sur
+pause. Les textes de l'interface disent « Colocs » (sous-titre « Tâches de Colocs », héros
+« Planifie ce que Colocs fait pour toi », « Ce que Colocs doit faire », « Consignes données à
+Colocs »). La zone principale affiche soit l'accueil (héros, note sur
 l'application ouverte et le rattrapage, filtres de catégories, galerie des modèles), soit le
 détail d'une tâche (consignes, prochaine et dernière exécution, modèle affiché par
 `modelDisplay(task)` : « Modèle de l'application » ou le nom du modèle choisi, boutons
 **Exécuter maintenant**, **Mettre en pause / Réactiver**, **Modifier**, **Supprimer**,
-historique des runs avec **Afficher tout**). Les réponses de MausBot sont rendues en Markdown
+historique des runs avec **Afficher tout**). Les réponses de Colocs sont rendues en Markdown
 simple et sûr par les fonctions locales `appendInline` et `renderRichInto` (titres `h3`/`h4`,
 gras, code, liens `https`, listes, paragraphes, blocs de code), uniquement avec `createElement`,
 `textContent` et nœuds texte : jamais d'`innerHTML`. La modale (`kind: 'task'` pour
@@ -785,7 +786,7 @@ Intégration à la barre du haut (`loader/src/work/app.js`) : quatrième bouton 
 `.fsw-switch` (après `#fsw-mode-chat`, `#fsw-mode-work` et `#fsw-mode-colocs`) ; `open()` /
 `close()` alimentent `planOpen()` et `refresh()`, qui pose ou retire `html[data-fsp-plan]`, masque
 les contrôles propres à Work (projet, agent, onglets, statut, Stop, panneau) et laisse
-`applyHome()` en repos, comme pour les Colocs. Les boutons Chat, Work et MausBot ferment l'onglet
+`applyHome()` en repos, comme pour les Colocs. Les boutons Chat, Work et Colocs ferment l'onglet
 Planifier (`leavePlan()`) avant d'ouvrir leur vue, et `Alt+W` le ferme aussi. Les fichiers
 `plan-core.js` et `plan.js` sont ajoutés aux listes de `loader/build.rs` et `mac/build.rs`
 (après `colocs.js`, avant `comp.js` et `app.js`) et `plan.css` est concaténé après `work.css` et

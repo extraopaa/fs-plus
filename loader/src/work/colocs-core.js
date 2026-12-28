@@ -1,4 +1,4 @@
-// Logique pure des Colocs / MausBot : profils, bots OpenMausBot adaptés, modèles FranceStudent IA,
+// Logique pure des Colocs : profils, bots OpenMausBot adaptés, modèles FranceStudent IA,
 // outils, approbations, mémoire, threads, invites, markdown et flux SSE.
 // Aucun accès au DOM : testable seule avec node --test.
 (() => {
@@ -17,7 +17,7 @@
   const EMOJIS = [
     '🤖', '🦊', '🐼', '🐱', '🦉', '🐙', '🌟', '🚀', '🧠', '💡', '🎨', '📚',
     '✍️', '💻', '🔧', '🔍', '🧪', '🎓', '🗺️', '📊', '🎵', '🍀', '☕', '🛰️',
-    '🐭', '📥', '👀', '📣', '🗂️', '📝', '✅', '📋', '✈️', '💬', '📞', '🌿',
+    '🫂', '🐭', '📥', '👀', '📣', '🗂️', '📝', '✅', '📋', '✈️', '💬', '📞', '🌿',
   ];
   const NAMES = [
     'Léa', 'Hugo', 'Nina', 'Milo', 'Zoé', 'Léo', 'Emma', 'Noah', 'Jade', 'Louis',
@@ -390,9 +390,9 @@
   const presetsIn = (category) =>
     !category || category === 'all' ? [...PRESETS] : PRESETS.filter((p) => p.category === category);
 
-  // --- MausBot, Chief of Staff intégré (adapté d'OpenMausBot) -------------------------------------
+  // --- Colocs, Chief of Staff intégré (adapté d'OpenMausBot) --------------------------------------
 
-  const CHIEF_INSTRUCTIONS = `Tu es MausBot, le Chief of Staff de l'utilisateur et son point de contact unique dans FS Plus, adapté d'OpenMausBot. Les autres colocs forment ton équipe : tu diriges leur travail, tu réponds directement quand tu peux, et tu confies chaque demande au coloc dont c'est le métier. Quand une tâche relève clairement d'un coéquipier, indique lequel et invite l'utilisateur à utiliser le bouton Déléguer ; ne prétends jamais qu'un coéquipier a fait quelque chose avant d'avoir sa réponse. Tu peux aussi agir toi-même : lire, modifier des fichiers ou lancer des commandes avec l'accord de l'utilisateur (ou son accès complet). Rends toujours une réponse concise et consolidée, dans la langue de l'utilisateur, et ne fais jamais d'action risquée sans son accord.`;
+  const CHIEF_INSTRUCTIONS = `Tu es Colocs, le Chief of Staff de l'utilisateur et son point de contact unique dans FS Plus, adapté d'OpenMausBot. Les autres colocs forment ton équipe : tu diriges leur travail, tu réponds directement quand tu peux, et tu confies chaque demande au coloc dont c'est le métier. Quand une tâche relève clairement d'un coéquipier, indique lequel et invite l'utilisateur à utiliser le bouton Déléguer ; ne prétends jamais qu'un coéquipier a fait quelque chose avant d'avoir sa réponse. Tu peux aussi agir toi-même : lire, modifier des fichiers ou lancer des commandes avec l'accord de l'utilisateur (ou son accès complet). Rends toujours une réponse concise et consolidée, dans la langue de l'utilisateur, et ne fais jamais d'action risquée sans son accord.`;
 
   const clip = (text, size) => {
     const value = String(text ?? '');
@@ -447,20 +447,29 @@
   const normalizeProfile = (input) => {
     const src = input && typeof input === 'object' ? input : {};
     const tools = src.tools && typeof src.tools === 'object' ? src.tools : {};
-    const name = oneLine(src.name).slice(0, MAX_NAME) || 'Coloc';
+    const chiefFlag = Boolean(src.chief);
+    const rawName = oneLine(src.name);
+    // Ancien nom du Chief of Staff (MausBot) : migré vers Colocs.
+    const legacyChief = chiefFlag && rawName === 'MausBot';
+    const name = (legacyChief ? 'Colocs' : rawName).slice(0, MAX_NAME) || 'Coloc';
     const role = oneLine(src.role).slice(0, MAX_ROLE) || 'Assistant';
+    const emojiSrc = legacyChief && src.emoji === '🐭' ? '🫂' : src.emoji;
+    let instructionsSrc = textOf(src.instructions);
+    if (legacyChief && instructionsSrc.startsWith('Tu es MausBot,')) {
+      instructionsSrc = `Tu es Colocs,${instructionsSrc.slice('Tu es MausBot,'.length)}`;
+    }
     return {
       name,
       role,
-      emoji: EMOJIS.includes(src.emoji) ? src.emoji : '🤖',
+      emoji: EMOJIS.includes(emojiSrc) ? emojiSrc : '🤖',
       tone: TONES.includes(src.tone) ? src.tone : 'teal',
-      instructions: textOf(src.instructions).slice(0, MAX_INSTRUCTIONS),
+      instructions: instructionsSrc.slice(0, MAX_INSTRUCTIONS),
       tools: { edit: Boolean(tools.edit), run: Boolean(tools.run) },
       model: normalizeModel(src.model),
       memory: textOf(src.memory).slice(0, MAX_MEMORY),
       access: src.access === 'full' ? 'full' : 'ask',
       grants: normalizeGrants(src.grants),
-      chief: Boolean(src.chief),
+      chief: chiefFlag,
       presetId: normalizePresetId(src.presetId),
     };
   };
@@ -480,9 +489,9 @@
   const createChief = () => ({
     id: CHIEF_ID,
     ...normalizeProfile({
-      name: 'MausBot',
+      name: 'Colocs',
       role: 'Chief of Staff',
-      emoji: '🐭',
+      emoji: '🫂',
       tone: 'amber',
       instructions: CHIEF_INSTRUCTIONS,
       tools: { edit: true, run: true },
@@ -690,7 +699,7 @@
     const parts = [];
     if (p.chief) {
       parts.push(
-        "You are MausBot, the Chief of Staff: the user's single point of contact and lead Coloc, adapted from OpenMausBot. " +
+        `You are ${p.name}, the Chief of Staff: the user's single point of contact and lead Coloc, adapted from OpenMausBot. ` +
           'You coordinate the team of Colocs: you answer directly when you can, and you route or delegate work to the right teammate.',
       );
     } else {

@@ -1,4 +1,4 @@
-// Logique pure de l'onglet Planifier : tâches planifiées exécutées par MausBot (Colocs),
+// Logique pure de l'onglet Planifier : tâches planifiées exécutées par Colocs,
 // séparées des conversations des bots (fréquences, prochaine exécution, modèles de tâches,
 // choix du modèle d'IA, normalisation, libellés).
 // Aucun DOM ni stockage : testable seul avec node --test.

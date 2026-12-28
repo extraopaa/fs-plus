@@ -1,4 +1,4 @@
-// Contrôle la logique pure des Colocs / MausBot, sans l'application :
+// Contrôle la logique pure des Colocs, sans l'application :
 //   node --test tools/colocs.test.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -35,7 +35,7 @@ test('constantes : bornes, tons, emojis et prénoms', () => {
   assert.equal(C.MAX_GRANTS, 40);
   assert.equal(C.CHIEF_ID, 'chief');
   eq(C.TONES, ['teal', 'violet', 'amber', 'sky', 'orange', 'pink']);
-  assert.equal(C.EMOJIS.length, 36);
+  assert.equal(C.EMOJIS.length, 37);
   assert.equal(new Set(C.EMOJIS).size, C.EMOJIS.length);
   assert.equal(C.NAMES.length, 40);
 });
@@ -146,13 +146,13 @@ test('modèles : outils seulement avec OpenAI et Anthropic', () => {
   eq(C.toolsFor({ tools: { edit: false, run: false } }, -1002), ['list_directory', 'read_file', 'search_files']);
 });
 
-test('MausBot : Chief of Staff intégré, marqué et non confondu avec un coloc', () => {
+test('Colocs : Chief of Staff intégré, marqué et non confondu avec un coloc', () => {
   const chief = C.createChief();
   assert.equal(chief.id, 'chief');
-  assert.equal(chief.name, 'MausBot');
+  assert.equal(chief.name, 'Colocs');
   assert.equal(chief.role, 'Chief of Staff');
   assert.equal(chief.chief, true);
-  assert.equal(chief.emoji, '🐭');
+  assert.equal(chief.emoji, '🫂');
   assert.equal(chief.tone, 'amber');
   assert.ok(C.EMOJIS.includes(chief.emoji));
   assert.ok(C.TONES.includes(chief.tone));
@@ -171,6 +171,21 @@ test('MausBot : Chief of Staff intégré, marqué et non confondu avec un coloc'
   assert.equal(C.isChief(null), false);
   assert.equal(C.isChief(undefined), false);
   assert.equal(C.normalizeProfile({ name: 'Léa', chief: 'oui' }).chief, true);
+});
+
+test('normalizeProfile : ancien Chief of Staff renommé Colocs', () => {
+  const old = C.normalizeProfile({
+    name: 'MausBot',
+    role: 'Chief of Staff',
+    emoji: '🐭',
+    chief: true,
+    instructions: 'Tu es MausBot, le Chief of Staff. Suite des consignes.',
+  });
+  assert.equal(old.name, 'Colocs');
+  assert.equal(old.emoji, '🫂');
+  assert.match(old.instructions, /^Tu es Colocs, le Chief of Staff\. Suite des consignes\.$/);
+  assert.doesNotMatch(old.instructions, /MausBot/);
+  assert.equal(C.normalizeProfile({ name: 'MausBot', role: 'Libre' }).name, 'MausBot');
 });
 
 test('normalizeProfile : valeurs par défaut et compatibilité avec les anciens profils', () => {
@@ -513,7 +528,7 @@ test('buildPrompt : identité, rôle, mémoire, marqueur, outils, dossier, histo
   assert.equal(runLine, 'Tools available to you: list_directory, read_file, search_files, run_command.');
 });
 
-test('buildPrompt : mémoire, équipe, MausBot, accès complet et modèle sans outils', () => {
+test('buildPrompt : mémoire, équipe, Colocs, accès complet et modèle sans outils', () => {
   const withMemory = C.normalizeProfile({ name: 'Scout', role: 'Chercheur', memory: '- Hugo aime les sources datées' });
   const memoryPrompt = C.buildPrompt(withMemory, '', 'Question');
   assert.match(memoryPrompt, /Your memory \(durable notes kept across conversations about the user\):\n- Hugo aime les sources datées/);
@@ -527,7 +542,7 @@ test('buildPrompt : mémoire, équipe, MausBot, accès complet et modèle sans o
 
   const chief = C.createChief();
   const chiefPrompt = C.buildPrompt(chief, '', 'Organise ma semaine', '', { colocs: [{ name: 'Ops', role: 'Opérations' }] });
-  assert.match(chiefPrompt, /^You are MausBot, the Chief of Staff: the user's single point of contact and lead Coloc, adapted from OpenMausBot\./);
+  assert.match(chiefPrompt, /^You are Colocs, the Chief of Staff: the user's single point of contact and lead Coloc, adapted from OpenMausBot\./);
   assert.match(chiefPrompt, /You coordinate the team of Colocs/);
   assert.match(chiefPrompt, /Your team, the user's other Colocs: Ops \(Opérations\)\./);
   assert.match(chiefPrompt, /Role: Chief of Staff\./);

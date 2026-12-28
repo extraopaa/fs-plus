@@ -1,5 +1,5 @@
-// Onglet Planifier : tâches planifiées exécutées par MausBot (Colocs), séparées des
-// conversations des bots. Chaque tâche envoie une consigne à MausBot à une heure choisie
+// Onglet Planifier : tâches planifiées exécutées par Colocs, séparées des
+// conversations des bots. Chaque tâche envoie une consigne à Colocs à une heure choisie
 // (une fois, chaque jour, chaque semaine ou chaque mois). Le planificateur tourne tant que
 // l'application est ouverte. S'appuie sur la logique pure de plan-core.js (window.fsPlanCore)
 // et appelle l'API FranceStudent IA directement. Aucun HTML dynamique : createElement/textContent.
@@ -213,7 +213,7 @@
     return { kind: 'on', label: t('Planifiée', 'Scheduled') };
   }
 
-  // --- Appel direct à MausBot (Colocs), séparé des bots ----------------------------------------
+  // --- Appel direct à Colocs, séparé des bots ---------------------------------------------------
 
   function appModelId() {
     try {
@@ -344,7 +344,7 @@
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 180000);
     const prompt =
-      "You are MausBot (Colocs), the user's AI assistant in FS Plus. " +
+      "You are Colocs, the user's AI assistant in FS Plus. " +
       'Scheduled task requested by the user, running automatically in the background. ' +
       "Reply in the user's language with the finished result, ready to read. " +
       'Do not ask the user questions; if information is missing, make reasonable assumptions and state them briefly.\n\n' +
@@ -533,7 +533,7 @@
       title: t('Voir toutes les tâches', 'View all tasks'),
     });
     brand.setAttribute('aria-label', t('Planifier : toutes les tâches', 'Plan: all tasks'));
-    brand.append(el('b', '', 'Planifier'), el('small', '', t('Tâches de MausBot', 'MausBot tasks')));
+    brand.append(el('b', '', 'Planifier'), el('small', '', t('Tâches de Colocs', 'Colocs tasks')));
     const newBtn = button('fsw-pl-new', '', () => openTaskModal(null, null), {
       title: t('Planifier une tâche', 'Schedule a task'),
     });
@@ -604,13 +604,13 @@
     const hero = el('section', 'fsw-pl-hero');
     const heroMain = el('div', 'fsw-pl-hero-main');
     heroMain.append(
-      el('h1', 'fsw-pl-hero-title', t("Planifie ce que MausBot fait pour toi", 'Schedule what MausBot does for you')),
+      el('h1', 'fsw-pl-hero-title', t("Planifie ce que Colocs fait pour toi", 'Schedule what Colocs does for you')),
       el(
         'p',
         'fsw-pl-hero-text',
         t(
-          "Choisis une tâche, un modèle et un rythme. MausBot (Colocs) s'en charge automatiquement, même sans message de ta part, et chaque résultat t'attend dans l'historique.",
-          'Pick a task, a model and a rhythm. MausBot (Colocs) handles it automatically, even without a message from you, and each result waits for you in the history.',
+          "Choisis une tâche, un modèle et un rythme. Colocs s'en charge automatiquement, même sans message de ta part, et chaque résultat t'attend dans l'historique.",
+          'Pick a task, a model and a rhythm. Colocs handles it automatically, even without a message from you, and each result waits for you in the history.',
         ),
       ),
     );
@@ -636,8 +636,8 @@
         'span',
         '',
         t(
-          "MausBot utilise le modèle choisi pour la tâche (ou celui de l'application par défaut). L'application FranceStudent IA doit être ouverte à l'heure prévue. Une tâche manquée démarre au prochain lancement, puis reprend son rythme.",
-          'MausBot uses the model chosen for the task (or the app model by default). The FranceStudent IA app must be open at the scheduled time. A missed task starts at the next launch, then keeps its rhythm.',
+          "Colocs utilise le modèle choisi pour la tâche (ou celui de l'application par défaut). L'application FranceStudent IA doit être ouverte à l'heure prévue. Une tâche manquée démarre au prochain lancement, puis reprend son rythme.",
+          'Colocs uses the model chosen for the task (or the app model by default). The FranceStudent IA app must be open at the scheduled time. A missed task starts at the next launch, then keeps its rhythm.',
         ),
       ),
     );
@@ -674,7 +674,7 @@
       card.append(el('b', 'fsw-pl-tpl-name', tpl.label));
       card.append(el('span', 'fsw-pl-tpl-hint', tpl.hint || ''));
       const schedule = draft ? C.scheduleLabel(draft, FR) : '';
-      card.append(el('span', 'fsw-pl-tpl-meta', `${schedule} · 🐭 MausBot`));
+      card.append(el('span', 'fsw-pl-tpl-meta', `${schedule} · 🫂 Colocs`));
       card.append(el('span', 'fsw-pl-tpl-prompt', tpl.prompt || ''));
       const use = el('span', 'fsw-pl-tpl-use');
       use.append(icon('plus'), el('span', '', t('Planifier cette tâche', 'Schedule this task')));
@@ -692,7 +692,7 @@
 
   // --- Rendu : détail d'une tâche ---------------------------------------------------------------
 
-  // Petit rendu Markdown sûr (titres, gras, code, liens, listes, paragraphes) pour les réponses de MausBot.
+  // Petit rendu Markdown sûr (titres, gras, code, liens, listes, paragraphes) pour les réponses de Colocs.
   function appendInline(node, text) {
     const src = String(text ?? '');
     let buffer = '';
@@ -892,7 +892,7 @@
     );
     card.append(meta);
 
-    card.append(el('div', 'fsw-pl-prompt-label', t('Consignes données à MausBot', 'Instructions given to MausBot')));
+    card.append(el('div', 'fsw-pl-prompt-label', t('Consignes données à Colocs', 'Instructions given to Colocs')));
     card.append(el('div', 'fsw-pl-prompt', task.prompt));
 
     const actions = el('div', 'fsw-pl-actions');
@@ -1158,9 +1158,9 @@
     promptInput.value = initial.prompt || '';
     form.append(
       field(
-        t('Ce que MausBot doit faire', 'What MausBot must do'),
+        t('Ce que Colocs doit faire', 'What Colocs must do'),
         promptInput,
-        t('Écris comme une consigne à MausBot.', 'Write it like an instruction to MausBot.'),
+        t('Écris comme une consigne à Colocs.', 'Write it like an instruction to Colocs.'),
       ),
     );
 
@@ -1244,8 +1244,8 @@
         'div',
         'fsw-pl-form-note',
         t(
-          "MausBot utilise le modèle choisi. Heure du PC. Si l'application est fermée à l'heure prévue, la tâche démarre au prochain lancement.",
-          'MausBot uses the chosen model. PC time. If the app is closed at the scheduled time, the task starts at the next launch.',
+          "Colocs utilise le modèle choisi. Heure du PC. Si l'application est fermée à l'heure prévue, la tâche démarre au prochain lancement.",
+          'Colocs uses the chosen model. PC time. If the app is closed at the scheduled time, the task starts at the next launch.',
         ),
       ),
     );
@@ -1275,7 +1275,7 @@
     };
     const prompt = val('.fsw-pl-f-prompt').trim();
     if (!prompt) {
-      toast(t('Écris ce que MausBot doit faire.', 'Write what MausBot must do.'), 'error');
+      toast(t('Écris ce que Colocs doit faire.', 'Write what Colocs must do.'), 'error');
       const target = form.querySelector('.fsw-pl-f-prompt');
       if (target) target.focus();
       return;

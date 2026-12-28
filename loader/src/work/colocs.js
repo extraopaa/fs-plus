@@ -1,4 +1,4 @@
-// Onglet MausBot (Colocs) : agents IA natifs de FS Plus, portage adapté d'OpenMausBot.
+// Onglet Colocs : agents IA natifs de FS Plus, portage adapté d'OpenMausBot.
 // S'appuie sur la logique pure de colocs-core.js (window.fsColocsCore) et sur l'API
 // FranceStudent IA avec le jeton de la session. Aucun HTML dynamique : tout est construit
 // avec createElement / textContent.
@@ -254,6 +254,7 @@
   const saveSelected = () => store.set(KEYS.selected, state.selected);
 
   function loadState() {
+    let listDirty = false;
     const list = store.get(KEYS.list, []);
     if (Array.isArray(list)) {
       for (const raw of list) {
@@ -261,13 +262,14 @@
         const id = String(raw.id);
         if (state.bots.some((b) => b.id === id) || state.bots.length >= C.MAX_BOTS) continue;
         const clean = C.normalizeProfile(raw);
+        // Ancien profil du Chief of Staff (MausBot) migré vers Colocs : on le réenregistre.
+        if (Boolean(raw.chief) && String(raw.name ?? '').trim() === 'MausBot') listDirty = true;
         state.bots.push({ id, ...clean, createdAt: Number(raw.createdAt) || Date.now() });
       }
     }
 
-    // MausBot, Chief of Staff intégré : ajouté une seule fois, toujours en tête.
+    // Colocs, Chief of Staff intégré : ajouté une seule fois, toujours en tête.
     const seeded = store.get(KEYS.chief, false) === true;
-    let listDirty = false;
     if (!state.bots.some((b) => C.isChief(b)) && !seeded) {
       if (state.bots.length < C.MAX_BOTS) {
         let chief = C.createChief();
@@ -718,13 +720,13 @@
     badge.append(icon('logo'));
     box.append(
       badge,
-      el('h2', '', t('Rencontre MausBot et tes Colocs', 'Meet MausBot and your Colocs')),
+      el('h2', '', t('Rencontre Colocs et tes Colocs', 'Meet Colocs and your Colocs')),
       el(
         'p',
         '',
         t(
-          "MausBot, ton Chief of Staff, et ses colocs sont des agents IA FranceStudent IA adaptés d'OpenMausBot : chacun a son prénom, son rôle, sa mémoire, son modèle et ses conversations. Choisis un modèle dans la galerie pour commencer.",
-          'MausBot, your Chief of Staff, and its Colocs are FranceStudent IA agents adapted from OpenMausBot: each has its own name, role, memory, model and conversations. Pick a template in the gallery to start.',
+          "Colocs, ton Chief of Staff, et tes colocs sont des agents IA FranceStudent IA adaptés d'OpenMausBot : chacun a son prénom, son rôle, sa mémoire, son modèle et ses conversations. Choisis un modèle dans la galerie pour commencer.",
+          'Colocs, your Chief of Staff, and your Colocs are FranceStudent IA agents adapted from OpenMausBot: each has its own name, role, memory, model and conversations. Pick a template in the gallery to start.',
         ),
       ),
     );
@@ -1941,7 +1943,7 @@
     if (index < 0) return;
     const bot = state.bots[index];
     if (C.isChief(bot)) {
-      toast(t('MausBot ne peut pas être supprimé.', 'MausBot cannot be deleted.'));
+      toast(t('Colocs ne peut pas être supprimé.', 'Colocs cannot be deleted.'));
       return;
     }
     const owned = [...threadsOf(botId)];
@@ -2343,9 +2345,9 @@
     const logo = el('span', 'fsw-cl-logo');
     logo.append(icon('logo'));
     const brand = el('div', 'fsw-cl-brand');
-    const sub = el('small', '', 'OpenMausBot');
-    sub.title = 'Colocs · OpenMausBot';
-    brand.append(el('b', '', 'MausBot'), sub);
+    const sub = el('small', '', t('Agents IA', 'AI agents'));
+    sub.title = 'Colocs · agents IA';
+    brand.append(el('b', '', 'Colocs'), sub);
     const newBtn = button('fsw-cl-new', '', () => openCreateModal(), { title: t('Nouveau coloc', 'New Coloc') });
     newBtn.append(icon('plus'), el('span', '', t('Nouveau', 'New')));
     head.append(logo, brand, newBtn);
