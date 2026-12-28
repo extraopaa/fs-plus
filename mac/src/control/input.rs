@@ -4,6 +4,8 @@
 use super::ffi::{self, cf, function, CGPoint};
 use super::{allowed, desk, elements, keys, Outcome};
 use std::ffi::c_void;
+use std::io::Write;
+use std::process::{Command, Stdio};
 use std::ptr;
 use std::sync::OnceLock;
 use std::time::Duration;
@@ -12,7 +14,7 @@ const STEP: Duration = Duration::from_millis(8);
 const ACCESSIBILITY: &str = "Accessibility permission is missing for FS Plus. Enable it in \
     System Settings > Privacy & Security > Accessibility, then try again.";
 
-const TERMINAL_NAMES: [&str; 10] = [
+const TERMINAL_NAMES: [&str; 12] = [
     "terminal",
     "iterm",
     "iterm2",
@@ -23,6 +25,8 @@ const TERMINAL_NAMES: [&str; 10] = [
     "warp",
     "ghostty",
     "console",
+    "tabby",
+    "rio",
 ];
 const TERMINAL_BUNDLES: [&str; 9] = [
     "com.apple.terminal",
@@ -225,6 +229,14 @@ pub fn glide(to: CGPoint) -> Outcome<()> {
     Ok(())
 }
 
+/// Amène la souris au point voulu sans cliquer (survol).
+pub fn hover(point: CGPoint) -> Outcome<()> {
+    guard_at(point)?;
+    glide(point)?;
+    guard_at(point)?;
+    Ok(())
+}
+
 pub fn click(point: CGPoint, button: &str, count: i32) -> Outcome<()> {
     let (down, up, id) = match button {
         "left" => (LEFT_DOWN, LEFT_UP, BUTTON_LEFT),
@@ -322,6 +334,63 @@ pub fn scroll(point: CGPoint, direction: &str, amount: i32) -> Outcome<()> {
     Ok(())
 }
 
+// --- Presse-papiers ----------------------------------------------------------------------
+
+fn clipboard_get() -> Option<String> {
+    let output = Command::new("/usr/bin/pbpaste")
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    String::from_utf8(output.stdout).ok()
+}
+
+fn clipboard_set(text: &str) -> Outcome<()> {
+    let mut child = Command::new("/usr/bin/pbcopy")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| format!("The clipboard is not available ({e})."))?;
+    if let Some(mut input) = child.stdin.take() {
+        if let Err(e) = input.write_all(text.as_bytes()) {
+            drop(input);
+            let _ = child.wait();
+            return Err(format!("The clipboard is not available ({e})."));
+        }
+    }
+    let status = child
+        .wait()
+        .map_err(|e| format!("The clipboard is not available ({e})."))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err("The clipboard is not available.".into())
+    }
+}
+
+/// Colle du texte par le presse-papiers, puis remet l'ancien contenu si possible.
+pub fn paste(text: &str) -> Outcome<()> {
+    active()?;
+    if text.chars().count() > 20_000 {
+        return Err("Paste at most 20000 characters at a time.".into());
+    }
+    if elements::focused_password() {
+        return Err("This is a password field: ask the user to type it themselves.".into());
+    }
+    let previous = clipboard_get();
+    clipboard_set(&text.replace("\r\n", "\n"))?;
+    let pasted = press("cmd+v", 1);
+    std::thread::sleep(Duration::from_millis(350));
+    if let Some(old) = previous {
+        let _ = clipboard_set(&old);
+    }
+    pasted
+}
+
 // --- Clavier -----------------------------------------------------------------------------
 
 fn tap_key(api: &Input, code: u16, flags: u64) {
@@ -360,6 +429,9 @@ fn type_char(api: &Input, c: char) {
 
 pub fn write(text: &str) -> Outcome<()> {
     active()?;
+    if elements::focused_password() {
+        return Err("This is a password field: ask the user to type it themselves.".into());
+    }
     let api = api().ok_or("Input is unavailable on this Mac.")?;
     if text.chars().count() > 5000 {
         return Err("Type at most 5000 characters at a time.".into());
@@ -409,10 +481,23 @@ pub fn focus(title: &str) -> Outcome<String> {
     allowed()?;
     let wanted = title.trim().to_lowercase();
     let list = desk::windows();
-    let found = list
+    let pool: Vec<&desk::WinInfo> = list
         .iter()
-        .filter(|w| w.pid != std::process::id() as i32)
-        .find(|w| !wanted.is_empty() && w.title.to_lowercase().contains(&wanted));
+        .filter(|w| w.pid != std::process::id() as i32 && !wanted.is_empty())
+        .collect();
+    let exact = pool
+        .iter()
+        .copied()
+        .find(|w| w.title.to_lowercase() == wanted);
+    let prefix = pool
+        .iter()
+        .copied()
+        .find(|w| w.title.to_lowercase().starts_with(&wanted));
+    let contains = pool
+        .iter()
+        .copied()
+        .find(|w| w.title.to_lowercase().contains(&wanted));
+    let found = exact.or(prefix).or(contains);
     let Some(win) = found else {
         let titles: Vec<&str> = list.iter().map(|w| w.title.as_str()).collect();
         return Err(format!("No such window. Open: {}", titles.join(" | ")));

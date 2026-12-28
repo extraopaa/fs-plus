@@ -5,8 +5,14 @@
   const API = 'https://api.francestudent.org';
   const NOTE =
     '\n\n(FS Plus est installé sur mon PC et j\'ai activé son contrôle du PC. Ton outil run_command ' +
-    'lance les commandes sur ce PC : avec la commande `fsplus`, tu peux voir mon écran et utiliser ' +
-    'ma souris et mon clavier. Si ma demande en a besoin, `fsplus help` explique comment faire.)';
+    'lance les commandes sur ce PC : avec la commande `fsplus`, tu vois mon écran et tu utilises ' +
+    'ma souris et mon clavier. Commandes : `screenshot`, `zoom x y w h`, `elements`, `read`, ' +
+    '`windows`, `open`, `url`, `focus`, `move x y`, `click x y` ou `click "Nom"`, `drag`, `scroll`, ' +
+    '`type` / `paste "texte" [in "Champ"]`, `keys`, `wait`, `wait stable`, `waitfor "texte"`. ' +
+    'Chaque commande renvoie une capture ; ses coordonnées sont celles de la dernière capture. ' +
+    'Regarde chaque capture avant de continuer, utilise `elements` ou `zoom` pour viser juste, ' +
+    '`paste` pour les textes longs et `wait stable` après un chargement. Ne tape jamais de mot de ' +
+    'passe. `fsplus help` donne la liste complète.)';
   const DAY = 86400;
   const real = window.fetch;
   const bridge = window.chrome.webview;
@@ -68,8 +74,26 @@
   const run = async (command) => {
     const id = ++serial;
     const { ok, text, image } = await new Promise((done) => {
-      waiting.set(id, done);
-      bridge.postMessage(`fsplus:pc:${id}|${command}`);
+      const timer = setTimeout(() => {
+        if (!waiting.has(id)) return;
+        waiting.delete(id);
+        done({
+          ok: false,
+          text: 'PC control did not answer in time. A dialog may be blocking the screen; check, then try again.',
+          image: null,
+        });
+      }, 120000);
+      waiting.set(id, (answer) => {
+        clearTimeout(timer);
+        done(answer);
+      });
+      try {
+        bridge.postMessage(`fsplus:pc:${id}|${command}`);
+      } catch (e) {
+        clearTimeout(timer);
+        waiting.delete(id);
+        done({ ok: false, text: String(e?.message ?? e), image: null });
+      }
     });
     let output = text;
     if (image) {

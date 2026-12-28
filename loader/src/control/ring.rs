@@ -118,8 +118,23 @@ unsafe fn run() -> Result<()> {
         }
         let dt = last.elapsed().as_secs_f32().clamp(0.0, 0.1);
         last = Instant::now();
+        let ready = super::allowed().is_ok();
+        // Arrêt d'urgence : Échap deux fois de suite tant que le contrôle est activé,
+        // même entre deux gestes ou pendant que l'IA réfléchit.
+        if ready {
+            let down = GetAsyncKeyState(VK_ESCAPE.0 as i32) < 0;
+            if down && !held && now() > OWN_ESCAPE.load(SeqCst) {
+                if escaped > 0 && now() - escaped < 800 {
+                    super::stop("stopped");
+                }
+                escaped = now();
+            }
+            held = down;
+        } else {
+            held = false;
+        }
         let busy = CALLS.load(SeqCst) > 0 || now() <= UNTIL.load(SeqCst);
-        if !busy || super::allowed().is_err() {
+        if !busy || !ready {
             if fade > 0.0 {
                 // Fondu de sortie : l'anneau s'éteint au lieu de disparaître d'un coup.
                 fade = (fade - dt / FADE_OUT).max(0.0);
@@ -140,15 +155,6 @@ unsafe fn run() -> Result<()> {
             }
             continue;
         }
-        // Arrêt d'urgence : Échap deux fois de suite pendant que l'IA travaille.
-        let down = GetAsyncKeyState(VK_ESCAPE.0 as i32) < 0;
-        if down && !held && now() > OWN_ESCAPE.load(SeqCst) {
-            if escaped > 0 && now() - escaped < 800 {
-                super::stop("stopped");
-            }
-            escaped = now();
-        }
-        held = down;
         let mut mouse = POINT::default();
         // Refusé pendant une demande d'administrateur ou l'écran verrouillé.
         if GetCursorPos(&mut mouse).is_err() {

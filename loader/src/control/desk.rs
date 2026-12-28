@@ -41,12 +41,50 @@ impl View {
         }
     }
 
+    /// Vue rapprochée d'une zone : agrandit jusqu'à x4, réduit si la zone dépasse 1366 px.
+    fn detail(area: RECT) -> Self {
+        let side = (area.right - area.left)
+            .max(area.bottom - area.top)
+            .max(1) as f64;
+        Self {
+            area,
+            scale: (MAX_SIDE / side).min(4.0),
+        }
+    }
+
     pub fn image(&self) -> (u32, u32) {
         let size = |n: i32| ((n as f64 * self.scale).round() as u32).max(1);
         (
             size(self.area.right - self.area.left),
             size(self.area.bottom - self.area.top),
         )
+    }
+
+    /// Rectangle écran d'une zone de l'image courante (`zoom x y w h`).
+    pub fn region(&self, x: f64, y: f64, w: f64, h: f64) -> Outcome<RECT> {
+        let (iw, ih) = self.image();
+        if ![x, y, w, h].iter().all(|n| n.is_finite()) {
+            return Err("zoom needs four numbers: x y w h. See: fsplus help".into());
+        }
+        if w < 4.0
+            || h < 4.0
+            || x < 0.0
+            || y < 0.0
+            || x + w > iw as f64 + 0.01
+            || y + h > ih as f64 + 0.01
+        {
+            return Err(format!(
+                "zoom area is outside the screenshot, which is {iw}x{ih}."
+            ));
+        }
+        let tl = self.screen(x, y)?;
+        let br = self.screen(x + w - 1.0, y + h - 1.0)?;
+        Ok(RECT {
+            left: tl.x,
+            top: tl.y,
+            right: (br.x + 1).min(self.area.right),
+            bottom: (br.y + 1).min(self.area.bottom),
+        })
     }
 
     /// Point de l'image vers point de l'écran.
@@ -81,6 +119,14 @@ pub fn view() -> Outcome<View> {
         .ok()
         .and_then(|v| *v)
         .ok_or_else(|| "Call screenshot first: coordinates are those of its image.".into())
+}
+
+/// Vue mémorisée si elle existe, sinon l'écran actif (sans changer une vue existante).
+pub fn existing_or_aim() -> Outcome<View> {
+    if let Some(view) = *VIEW.lock().unwrap_or_else(|e| e.into_inner()) {
+        return Ok(view);
+    }
+    aim(None)
 }
 
 unsafe extern "system" fn monitor(_: HMONITOR, _: HDC, area: *mut RECT, list: LPARAM) -> BOOL {
@@ -128,6 +174,20 @@ pub fn picture(view: &View) -> Outcome<Vec<u8>> {
     let pixels = unsafe { pixels(&view.area) }
         .map_err(|e| format!("The screen cannot be captured now, it may be locked ({e})."))?;
     unsafe { encode(view, &pixels) }.map_err(|e| format!("Screenshot failed ({e})."))
+}
+
+/// Capture agrandie d'une zone de l'écran ; la vue mémorisée devient cette zone.
+pub fn zoom_picture(area: RECT) -> Outcome<(Vec<u8>, View)> {
+    if area.right - area.left < 2 || area.bottom - area.top < 2 {
+        return Err("The zoom area is too small.".into());
+    }
+    let view = View::detail(area);
+    let pixels = unsafe { pixels(&area) }
+        .map_err(|e| format!("The screen cannot be captured now, it may be locked ({e})."))?;
+    let picture = unsafe { encode(&view, &pixels) }
+        .map_err(|e| format!("Screenshot failed ({e})."))?;
+    *VIEW.lock().unwrap_or_else(|e| e.into_inner()) = Some(view);
+    Ok((picture, view))
 }
 
 unsafe fn pixels(area: &RECT) -> Result<Vec<u8>> {
@@ -520,5 +580,25 @@ mod tests {
         }
         assert!(view.screen(1400.0, 0.0).is_err());
         assert!(view.inside(POINT { x: 5, y: 200 }).is_none());
+    }
+
+    #[test]
+    fn zoomed_area_maps_back() {
+        let area = RECT {
+            left: 100,
+            top: 100,
+            right: 500,
+            bottom: 300,
+        };
+        let detail = View::detail(area);
+        assert!(detail.image().0 > 900);
+        assert_eq!(detail.screen(0.0, 0.0).unwrap().x, 100);
+        let view = View::new(area);
+        let part = view.region(10.0, 20.0, 100.0, 50.0).unwrap();
+        assert!(part.left >= 100 && part.right <= 500);
+        assert_eq!(part.right - part.left, 100);
+        assert_eq!(part.bottom - part.top, 50);
+        assert!(view.region(390.0, 0.0, 50.0, 10.0).is_err());
+        assert!(view.region(0.0, 0.0, 2.0, 10.0).is_err());
     }
 }

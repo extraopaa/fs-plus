@@ -13,7 +13,7 @@ use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
 const MAX: usize = 150;
 /// Longueur maximale du texte renvoyé par `read`.
 const TEXT_MAX: usize = 8_000;
-const KINDS: [(UIA_CONTROLTYPE_ID, &str); 14] = [
+const KINDS: [(UIA_CONTROLTYPE_ID, &str); 15] = [
     (UIA_ButtonControlTypeId, "button"),
     (UIA_SplitButtonControlTypeId, "button"),
     (UIA_EditControlTypeId, "field"),
@@ -28,6 +28,7 @@ const KINDS: [(UIA_CONTROLTYPE_ID, &str); 14] = [
     (UIA_TreeItemControlTypeId, "item"),
     (UIA_DataItemControlTypeId, "item"),
     (UIA_SliderControlTypeId, "slider"),
+    (UIA_TextControlTypeId, "text"),
 ];
 
 /// Un bouton, champ ou lien lisible de la fenêtre active.
@@ -37,6 +38,7 @@ pub struct Found {
     pub name: String,
     pub point: POINT,
     pub enabled: bool,
+    pub password: bool,
 }
 
 /// Minuscules sans accents, pour comparer des libellés.
@@ -70,6 +72,10 @@ pub fn list(view: &View) -> std::result::Result<String, String> {
         unsafe { collect(window) }.map_err(|e| format!("This window cannot be read ({e})."))?;
     let mut lines = vec![format!("Window: {}", desk::title(window))];
     for item in &found {
+        // Les textes servent à `read` et `waitfor` ; la liste reste courte et cliquable.
+        if item.kind == "text" {
+            continue;
+        }
         let Some((x, y)) = view.inside(item.point) else {
             continue;
         };
@@ -94,9 +100,14 @@ fn disabled(item: &Found) -> &'static str {
 }
 
 fn short(item: &Found, at: Option<(i32, i32)>) -> String {
+    let what = if item.password {
+        format!("{} \"{}\" (password field)", item.kind, item.name)
+    } else {
+        format!("{} \"{}\"", item.kind, item.name)
+    };
     match at {
-        Some((x, y)) => format!("{} \"{}\" ({x}, {y})", item.kind, item.name),
-        None => format!("{} \"{}\" ({}, {})", item.kind, item.name, item.point.x, item.point.y),
+        Some((x, y)) => format!("{what} ({x}, {y})"),
+        None => format!("{what} ({}, {})", item.point.x, item.point.y),
     }
 }
 
@@ -114,7 +125,8 @@ pub fn find(label: &str, kind: Option<&str>) -> Outcome<Found> {
     let wanted = kind.map(str::to_lowercase);
     let pool: Vec<&Found> = all
         .iter()
-        .filter(|e| wanted.as_deref().is_none_or(|k| e.kind == k))
+                .filter(|e| wanted.as_deref().is_none_or(|k| e.kind == k))
+        .filter(|e| e.kind != "text")
         .filter(|e| !fold(&e.name).trim().is_empty())
         .collect();
     let tiers: [fn(&str, &str) -> bool; 3] = [
@@ -132,6 +144,11 @@ pub fn find(label: &str, kind: Option<&str>) -> Outcome<Found> {
             0 => continue,
             1 => {
                 let found = hits[0];
+                if found.password {
+                    return Err(
+                        "This is a password field: ask the user to type it themselves.".into(),
+                    );
+                }
                 if !found.enabled {
                     return Err(format!(
                         "The {} \"{}\" is disabled.",
@@ -234,6 +251,7 @@ unsafe fn collect(window: HWND) -> Result<Vec<Found>> {
         UIA_ControlTypePropertyId,
         UIA_BoundingRectanglePropertyId,
         UIA_IsEnabledPropertyId,
+        UIA_IsPasswordPropertyId,
     ] {
         cache.AddProperty(property)?;
     }
@@ -273,7 +291,28 @@ unsafe fn describe(element: &IUIAutomationElement) -> Result<Option<Found>> {
             y: (r.top + r.bottom) / 2,
         },
         enabled: element.CachedIsEnabled()?.as_bool(),
+        password: element.CachedIsPassword().map(|b| b.as_bool()).unwrap_or(false),
     }))
+}
+
+/// Le champ qui a le focus est-il un champ mot de passe ? (Pour refuser `type` et `paste`.)
+pub fn focused_password() -> bool {
+    unsafe {
+        let service: IUIAutomation = match CoCreateInstance(&CUIAutomation8, None, CLSCTX_ALL) {
+            Ok(service) => service,
+            Err(_) => return false,
+        };
+        if let Ok(service) = service.cast::<IUIAutomation2>() {
+            let _ = service.SetTransactionTimeout(3_000);
+        }
+        let Ok(element) = service.GetFocusedElement() else {
+            return false;
+        };
+        element
+            .CurrentIsPassword()
+            .map(|b| b.as_bool())
+            .unwrap_or(false)
+    }
 }
 
 /// Texte porté par la fenêtre elle-même (documents, pages web).
@@ -291,9 +330,15 @@ unsafe fn texts(window: HWND) -> Result<Vec<String>> {
         }
     }
     if parts.is_empty() {
-        // Documents et champs de la fenêtre : leur texte est porté par chaque contrôle.
+        // Documents, champs et textes visibles de la fenêtre.
         let cache = service.CreateCacheRequest()?;
-        cache.AddProperty(UIA_ControlTypePropertyId)?;
+        for property in [
+            UIA_ControlTypePropertyId,
+            UIA_NamePropertyId,
+            UIA_IsPasswordPropertyId,
+        ] {
+            cache.AddProperty(property)?;
+        }
         let shown =
             service.CreatePropertyCondition(UIA_IsOffscreenPropertyId, &VARIANT::from(false))?;
         let all = root.FindAllBuildCache(TreeScope_Descendants, &shown, &cache)?;
@@ -304,17 +349,32 @@ unsafe fn texts(window: HWND) -> Result<Vec<String>> {
             let Ok(kind) = element.CachedControlType() else {
                 continue;
             };
-            if kind != UIA_DocumentControlTypeId && kind != UIA_EditControlTypeId {
+            // Jamais le contenu d'un champ mot de passe.
+            if element.CachedIsPassword().map(|b| b.as_bool()).unwrap_or(false) {
                 continue;
             }
-            let text = pattern_text(&element).or_else(|| value_text(&element));
+            let text = if kind == UIA_DocumentControlTypeId || kind == UIA_EditControlTypeId {
+                pattern_text(&element).or_else(|| value_text(&element))
+            } else if [
+                UIA_TextControlTypeId,
+                UIA_HyperlinkControlTypeId,
+                UIA_ListItemControlTypeId,
+                UIA_DataItemControlTypeId,
+                UIA_TabItemControlTypeId,
+            ]
+            .contains(&kind)
+            {
+                element.CachedName().ok().map(|name| name.to_string())
+            } else {
+                None
+            };
             if let Some(found) = text {
                 let found = found.trim().to_string();
                 if !found.is_empty() && !parts.contains(&found) {
                     parts.push(found);
                 }
             }
-            if parts.len() >= 40 {
+            if parts.len() >= 150 {
                 break;
             }
         }

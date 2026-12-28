@@ -65,6 +65,52 @@ impl View {
         let fx = |n: f64, from: f64| ((n - from) * self.scale) as i32;
         seen.then(|| (fx(p.x, a.origin.x), fx(p.y, a.origin.y)))
     }
+
+    /// Vue rapprochée : agrandit une petite zone jusqu'à x4.
+    fn detail(area: CGRect) -> Self {
+        let side = area.size.width.max(area.size.height).max(1.0);
+        Self {
+            area,
+            scale: (MAX_SIDE / side).min(4.0),
+        }
+    }
+
+    /// Rectangle écran (en points) d'une zone de l'image de cette vue, pour `zoom`.
+    fn region(&self, x: f64, y: f64, w: f64, h: f64) -> Outcome<CGRect> {
+        if ![x, y, w, h].iter().all(|n| n.is_finite()) {
+            return Err("zoom needs four numbers: x y width height. See: fsplus help".into());
+        }
+        let (iw, ih) = self.image();
+        if w < 4.0 || h < 4.0 {
+            return Err("zoom width and height must be at least 4 pixels.".into());
+        }
+        if x < 0.0 || y < 0.0 || x + w > iw as f64 + 0.01 || y + h > ih as f64 + 0.01 {
+            return Err(format!(
+                "zoom area is outside the screenshot, which is {iw}x{ih}."
+            ));
+        }
+        let a = self.area;
+        let top_left = self.screen(x, y)?;
+        let last = self.screen(x + w - 1.0, y + h - 1.0)?;
+        let left = top_left
+            .x
+            .min(last.x)
+            .clamp(a.origin.x, a.origin.x + a.size.width);
+        let top = top_left
+            .y
+            .min(last.y)
+            .clamp(a.origin.y, a.origin.y + a.size.height);
+        let right = (top_left.x.max(last.x) + 1.0)
+            .clamp(a.origin.x, a.origin.x + a.size.width);
+        let bottom = (top_left.y.max(last.y) + 1.0)
+            .clamp(a.origin.y, a.origin.y + a.size.height);
+        Ok(CGRect::new(
+            left,
+            top,
+            (right - left).max(1.0),
+            (bottom - top).max(1.0),
+        ))
+    }
 }
 
 /// Écran de la dernière capture.
@@ -73,6 +119,14 @@ pub fn view() -> Outcome<View> {
         .ok()
         .and_then(|v| *v)
         .ok_or_else(|| "Call screenshot first: coordinates are those of its image.".into())
+}
+
+/// Vue de la dernière capture, ou l'écran actif sans écraser une vue déjà mémorisée.
+pub fn existing_or_aim() -> Outcome<View> {
+    if let Some(view) = *VIEW.lock().unwrap_or_else(|e| e.into_inner()) {
+        return Ok(view);
+    }
+    aim(None)
 }
 
 fn set_view(view: View) {
@@ -314,6 +368,22 @@ unsafe fn jpeg(api: &Cg, image: CGImageRef, quality: f64) -> Option<Vec<u8>> {
     let bytes = if ok { cf.data_bytes(data) } else { Vec::new() };
     cf.release(data);
     (!bytes.is_empty()).then_some(bytes)
+}
+
+/// Rectangle écran d'une zone de la dernière capture, pour `zoom`.
+pub fn region(x: f64, y: f64, w: f64, h: f64) -> Outcome<CGRect> {
+    view()?.region(x, y, w, h)
+}
+
+/// Capture JPEG agrandie d'une zone de l'écran ; la vue mémorisée devient celle du zoom.
+pub fn zoom_picture(rect: CGRect) -> Outcome<(Vec<u8>, View)> {
+    if !screen_access() {
+        return Err(SCREEN_RECORDING.into());
+    }
+    let view = View::detail(rect);
+    let picture = shoot(rect, 1, 0, 0, &view)?;
+    set_view(view);
+    Ok((picture, view))
 }
 
 // --- Fenêtres ----------------------------------------------------------------------------
@@ -576,5 +646,17 @@ mod tests {
         }
         assert!(view.screen(1400.0, 0.0).is_err());
         assert!(view.inside(CGPoint { x: 5.0, y: 200.0 }).is_none());
+    }
+
+    #[test]
+    fn zoomed_view_and_region() {
+        let detail = View::detail(CGRect::new(100.0, 50.0, 200.0, 100.0));
+        assert_eq!(detail.image(), (800, 400));
+        let full = View::new(CGRect::new(0.0, 0.0, 2560.0, 1440.0));
+        let area = full.region(0.0, 0.0, 1366.0, 768.0).unwrap();
+        assert!((area.size.width - 2560.0).abs() <= 2.0);
+        assert!((area.size.height - 1440.0).abs() <= 2.0);
+        assert!(full.region(1000.0, 0.0, 1000.0, 10.0).is_err());
+        assert!(full.region(0.0, 0.0, 2.0, 10.0).is_err());
     }
 }

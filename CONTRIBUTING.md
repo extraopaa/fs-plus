@@ -340,7 +340,30 @@ le natif pousse des messages `PostWebMessageAsJson` (`config`, `sheet`, `state`,
 
 L'IA lance `fsplus …` avec `run_command`, un outil de l'application. `loader/src/pc.js` reconnaît cette
 commande et la transmet à `loader/src/control/`, qui agit puis capture l'écran. La page envoie la capture
-dans les fichiers du compte et la joint au résultat. Aucun port n'est ouvert.
+dans les fichiers du compte et la joint au résultat. Aucun port n'est ouvert. La note ajoutée au premier
+message de la conversation donne le mémo des commandes ; `pc.js` abandonne une réponse native après
+120 s (message clair, sans laisser l'attente bloquée).
+
+Les commandes `fsplus` sont les mêmes sur Windows et sur Mac (`HELP` dans
+`loader/src/control/commands.rs` et `mac/src/control/commands.rs`) : `screenshot`, `zoom x y w h`,
+`elements`, `read`, `windows`, `open`, `url`, `focus`, `move`, `click`, `drag`, `scroll`, `type`,
+`paste "texte" [in "champ"]`, `keys`, `wait`, `wait stable` et `waitfor`. Le découpage `actions()`
+respecte les guillemets (et l'apostrophe de `l'eau`) ; `click 300,200` et `click 300 200` se valent.
+`elements` et `read` n'écrasent plus la vue mémorisée (`existing_or_aim`) et incluent les textes
+visibles (UIA `Text`/noms de contrôles, textes AX) pour `read` et `waitfor`. `zoom` recadre la zone
+demandée, l'agrandit jusqu'à ×4 et met à jour la vue pour que les clics restent dans les coordonnées
+de l'image ; `wait stable` compare deux captures JPEG successives (300 ms) jusqu'à stabilité (5 s par
+defaut, 15 s au plus) ; `paste` passe par le presse-papiers (Win32 `CF_UNICODETEXT` avec
+`Win32_System_DataExchange`, `pbpaste`/`pbcopy` sur Mac), envoie Ctrl+V ou Cmd+V puis remet l'ancien
+texte ; `move` survole sans cliquer. `windows` liste 20 fenêtres au plus avec leur application.
+
+Les champs de mot de passe sont refusés : côté Windows `UIA_IsPasswordPropertyId`
+(`CachedIsPassword`/`CurrentIsPassword`), côté Mac `AXSecureTextField` (valeur jamais lue) ; `find`,
+`type`, `paste` et `write` renvoient une erreur claire. Les terminaux (liste élargie : Windows
+Terminal, wt, WezTerm, Tabby, ConEmu… ; Terminal, iTerm, WezTerm, Ghostty, Tabby, Rio… sur Mac) et
+l'éditeur du registre restent interdits, y compris par `open`. `focus` essaie le titre exact, puis le
+préfixe, puis un extrait. Sous Windows, Échap deux fois arrête le contrôle tant qu'il est prêt, même
+entre deux actions (`ring.rs`), et `scroll` revérifie la fenêtre sous le pointeur après le trajet.
 
 Tout autre `run_command` est aussi intercepté par `loader/src/pc.js` (branche `desktop_tools_run` de
 `window.fetch`, hors `fsplus` et hors `fsmcp` traité avant par `mcp.js`) : la commande part sur le canal

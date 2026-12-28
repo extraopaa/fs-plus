@@ -4,12 +4,16 @@
 use super::{allowed, desk, ring, Outcome};
 use std::time::Duration;
 use windows::core::w;
-use windows::Win32::Foundation::{HWND, POINT};
+use windows::Win32::Foundation::{HANDLE, HGLOBAL, HWND, POINT};
+use windows::Win32::System::DataExchange::{
+    CloseClipboard, EmptyClipboard, GetClipboardData, OpenClipboard, SetClipboardData,
+};
+use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 const STEP: Duration = Duration::from_millis(8);
-const TERMINALS: [&str; 12] = [
+const TERMINALS: [&str; 17] = [
     "windowsterminal",
     "openconsole",
     "conhost",
@@ -17,10 +21,15 @@ const TERMINALS: [&str; 12] = [
     "powershell",
     "powershell_ise",
     "pwsh",
+    "wt",
+    "wezterm",
     "wezterm-gui",
     "alacritty",
     "mintty",
     "wsl",
+    "tabby",
+    "hyper",
+    "conemu",
     "regedit",
 ];
 
@@ -114,6 +123,15 @@ fn under(p: POINT) -> Outcome<()> {
     check(unsafe { WindowFromPoint(p) })
 }
 
+/// Amène la souris au point sans cliquer (survol).
+pub fn hover(p: POINT) -> Outcome<()> {
+    under(p)?;
+    glide(p)?;
+    // Ce qui est sous la souris a pu changer pendant le trajet.
+    under(p)?;
+    Ok(())
+}
+
 pub fn click(p: POINT, button: &str, count: i32) -> Outcome<()> {
     under(p)?;
     let (down, up) = match button {
@@ -163,6 +181,8 @@ pub fn scroll(p: POINT, direction: &str, amount: i32) -> Outcome<()> {
     };
     under(p)?;
     glide(p)?;
+    // Ce qui est sous la souris a pu changer pendant le trajet.
+    under(p)?;
     for _ in 0..amount.clamp(1, 30) {
         allowed()?;
         send(&[mouse(flags, 0, 0, sign * WHEEL_DELTA as i32)])?;
@@ -204,6 +224,9 @@ fn stroke(code: VIRTUAL_KEY, up: bool) -> INPUT {
 
 pub fn write(text: &str) -> Outcome<()> {
     active()?;
+    if super::elements::focused_password() {
+        return Err("This is a password field: ask the user to type it themselves.".into());
+    }
     if text.chars().count() > 5000 {
         return Err("Type at most 5000 characters at a time.".into());
     }
@@ -234,6 +257,85 @@ pub fn write(text: &str) -> Outcome<()> {
         std::thread::sleep(STEP);
     }
     Ok(())
+}
+
+// --- Presse-papiers ----------------------------------------------------------------------
+
+/// Format CF_UNICODETEXT.
+const UNICODE_TEXT: u32 = 13;
+
+fn with_clipboard<T>(action: impl FnOnce() -> Outcome<T>) -> Outcome<T> {
+    for _ in 0..8 {
+        if unsafe { OpenClipboard(None) }.is_ok() {
+            let result = action();
+            let _ = unsafe { CloseClipboard() };
+            return result;
+        }
+        std::thread::sleep(Duration::from_millis(25));
+    }
+    Err("The clipboard is busy. Try again.".into())
+}
+
+fn clipboard_text() -> Option<String> {
+    with_clipboard(|| {
+        let handle = unsafe { GetClipboardData(UNICODE_TEXT) }
+            .map_err(|_| "No text in the clipboard.".to_string())?;
+        let memory = HGLOBAL(handle.0);
+        let pointer = unsafe { GlobalLock(memory) } as *const u16;
+        if pointer.is_null() {
+            return Err("The clipboard text cannot be read.".to_string());
+        }
+        let mut length = 0usize;
+        while length < 1_000_000 && unsafe { *pointer.add(length) } != 0 {
+            length += 1;
+        }
+        let wide = unsafe { std::slice::from_raw_parts(pointer, length) };
+        let text = String::from_utf16_lossy(wide);
+        let _ = unsafe { GlobalUnlock(memory) };
+        Ok(text)
+    })
+    .ok()
+}
+
+fn set_clipboard(text: &str) -> Outcome<()> {
+    let wide: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
+    with_clipboard(|| {
+        unsafe { EmptyClipboard() }.map_err(|e| format!("Clipboard failed ({e})."))?;
+        let bytes = wide.len() * size_of::<u16>();
+        let memory = unsafe { GlobalAlloc(GMEM_MOVEABLE, bytes) }
+            .map_err(|e| format!("Clipboard failed ({e})."))?;
+        let pointer = unsafe { GlobalLock(memory) } as *mut u16;
+        if pointer.is_null() {
+            return Err("Clipboard failed.".into());
+        }
+        unsafe {
+            std::ptr::copy_nonoverlapping(wide.as_ptr(), pointer, wide.len());
+            let _ = GlobalUnlock(memory);
+            SetClipboardData(UNICODE_TEXT, Some(HANDLE(memory.0)))
+                .map(|_| ())
+                .map_err(|e| format!("Clipboard failed ({e})."))
+        }
+    })
+}
+
+/// Colle du texte par le presse-papiers (Ctrl+V), puis remet l'ancien texte.
+pub fn paste(text: &str) -> Outcome<()> {
+    active()?;
+    if super::elements::focused_password() {
+        return Err("This is a password field: ask the user to type it themselves.".into());
+    }
+    let text = text.replace("\r\n", "\n");
+    if text.chars().count() > 20_000 {
+        return Err("Paste at most 20000 characters at a time.".into());
+    }
+    let previous = clipboard_text();
+    set_clipboard(&text)?;
+    let result = press("ctrl+v", 1);
+    std::thread::sleep(Duration::from_millis(350));
+    if let Some(old) = previous {
+        let _ = set_clipboard(&old);
+    }
+    result
 }
 
 fn code(name: &str) -> Option<VIRTUAL_KEY> {
@@ -325,10 +427,24 @@ pub fn focus(title: &str) -> Outcome<String> {
     allowed()?;
     let wanted = title.trim().to_lowercase();
     let list = desk::windows();
-    let found = list
+    let pool: Vec<&(HWND, String)> = list
         .iter()
         .filter(|(w, _)| *w != crate::window::handle())
-        .find(|(_, t)| !wanted.is_empty() && t.to_lowercase().contains(&wanted));
+        .collect();
+    let found = pool
+        .iter()
+        .copied()
+        .find(|(_, t)| !wanted.is_empty() && t.to_lowercase() == wanted)
+        .or_else(|| {
+            pool.iter()
+                .copied()
+                .find(|(_, t)| !wanted.is_empty() && t.to_lowercase().starts_with(&wanted))
+        })
+        .or_else(|| {
+            pool.iter()
+                .copied()
+                .find(|(_, t)| !wanted.is_empty() && t.to_lowercase().contains(&wanted))
+        });
     let Some((window, title)) = found else {
         let titles: Vec<&str> = list.iter().map(|(_, t)| t.as_str()).collect();
         return Err(format!("No such window. Open: {}", titles.join(" | ")));

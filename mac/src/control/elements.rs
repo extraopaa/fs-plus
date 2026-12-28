@@ -93,6 +93,7 @@ pub struct Found {
     pub point: CGPoint,
     pub enabled: bool,
     pub window: String,
+    pub password: bool,
 }
 
 /// Minuscules sans accents, pour comparer des libellés.
@@ -187,15 +188,20 @@ unsafe fn enabled(element: AxElement) -> bool {
     on
 }
 
-fn label_of(element: AxElement) -> String {
+fn label_of(element: AxElement, secure: bool) -> String {
     unsafe {
-        for attr in [
-            "AXTitle",
-            "AXDescription",
-            "AXPlaceholderValue",
-            "AXHelp",
-            "AXValue",
-        ] {
+        let attrs: &[&str] = if secure {
+            &["AXTitle", "AXDescription", "AXPlaceholderValue", "AXHelp"]
+        } else {
+            &[
+                "AXTitle",
+                "AXDescription",
+                "AXPlaceholderValue",
+                "AXHelp",
+                "AXValue",
+            ]
+        };
+        for &attr in attrs {
             if let Some(text) = string_attr(element, attr) {
                 let clean = text.trim();
                 if !clean.is_empty() {
@@ -207,13 +213,13 @@ fn label_of(element: AxElement) -> String {
     String::new()
 }
 
-unsafe fn describe(element: AxElement, kind: &'static str) -> Option<Found> {
+unsafe fn describe(element: AxElement, kind: &'static str, secure: bool) -> Option<Found> {
     let pos = size_attr(element, "AXPosition", false)?;
     let dim = size_attr(element, "AXSize", true)?;
     if dim.x <= 0.0 || dim.y <= 0.0 {
         return None;
     }
-    let name = label_of(element);
+    let name = label_of(element, secure);
     if name.trim().is_empty() && kind != "field" {
         return None;
     }
@@ -226,6 +232,7 @@ unsafe fn describe(element: AxElement, kind: &'static str) -> Option<Found> {
         },
         enabled: enabled(element),
         window: String::new(),
+        password: secure,
     })
 }
 
@@ -241,8 +248,9 @@ unsafe fn walk(element: AxElement, depth: usize, tree: &mut Tree) {
     }
     tree.visited += 1;
     let role = string_attr(element, "AXRole").unwrap_or_default();
+    let secure = role == "AXSecureTextField";
     if let Some(kind) = kind_of(&role) {
-        if let Some(found) = describe(element, kind) {
+        if let Some(found) = describe(element, kind, secure) {
             tree.elements.push(found);
         }
     }
@@ -378,6 +386,11 @@ pub fn find(label: &str, kind: Option<&str>) -> Outcome<Found> {
                         found.kind, found.name
                     ));
                 }
+                if found.password {
+                    return Err(
+                        "This is a password field: ask the user to type it themselves.".into(),
+                    );
+                }
                 let mut found = found.clone();
                 found.window = title;
                 return Ok(found);
@@ -444,6 +457,34 @@ pub fn appears(label: &str) -> Option<String> {
                 .find(|t| fold(t).contains(&needle))
                 .map(|t| format!("text \"{}\"", t.chars().take(80).collect::<String>()))
         })
+}
+
+/// Le champ qui a le focus est-il un champ de mot de passe ?
+pub fn focused_password() -> bool {
+    let Some(api) = ax() else {
+        return false;
+    };
+    unsafe {
+        let (pid, _, _) = super::input::frontmost_app();
+        if pid == 0 {
+            return false;
+        }
+        let app = (api.create_app)(pid);
+        if app.is_null() {
+            return false;
+        }
+        let focused = copy(app, "AXFocusedUIElement");
+        let secure = focused.is_some_and(|element| {
+            string_attr(element as AxElement, "AXRole").as_deref() == Some("AXSecureTextField")
+        });
+        if let Some(cf) = cf() {
+            if let Some(element) = focused {
+                cf.release(element);
+            }
+            cf.release(app);
+        }
+        secure
+    }
 }
 
 /// Texte visible de l'application au premier plan, pour `fsplus read`.
