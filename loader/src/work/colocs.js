@@ -2332,38 +2332,6 @@
 
   // --- Montage et visibilité --------------------------------------------------------------------
 
-  // L'effet de verre de l'application (data-lg) ne doit pas s'appliquer au panneau Colocs.
-  // On retire seulement le filtre `backdrop-filter` (url(#lg-…)) : effacer aussi data-lg / data-lg-key
-  // ferait recalculer le filtre à chaque passage du moteur de verre (boucle sans fin).
-  function stripGlass(node) {
-    if (!node || node.nodeType !== 1) return;
-    if (node.style && node.style.backdropFilter && node.style.backdropFilter.includes('url(')) {
-      node.style.removeProperty('backdrop-filter');
-      node.style.removeProperty('-webkit-backdrop-filter');
-      if (!node.getAttribute('style')) node.removeAttribute('style');
-    }
-  }
-
-  function guardGlass(el) {
-    if (!el || el.__fspColocGuard) return;
-    el.__fspColocGuard = true;
-    stripGlass(el);
-    const obs = new MutationObserver((records) => {
-      for (const rec of records) {
-        if (rec.type === 'attributes') {
-          stripGlass(rec.target);
-        } else {
-          for (const n of rec.addedNodes || []) {
-            if (n.nodeType !== 1) continue;
-            stripGlass(n);
-            for (const c of n.querySelectorAll('[data-lg],[data-lg-id],[data-lg-key], [style*="backdrop-filter"]')) stripGlass(c);
-          }
-        }
-      }
-    });
-    obs.observe(el, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-lg', 'data-lg-id', 'data-lg-key', 'style'] });
-  }
-
   function mountDom() {
     if (root && root.isConnected) return;
     if (!document.body) return;
@@ -2408,8 +2376,6 @@
       if (e.target === modalEl) closeModal();
     });
     document.body.append(root, modalEl);
-    guardGlass(root);
-    guardGlass(modalEl);
     renderAll();
     renderModal();
   }

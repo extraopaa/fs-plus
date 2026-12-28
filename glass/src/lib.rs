@@ -24,6 +24,11 @@ use web_sys::{
 
 const FLOATING: &str = "[role=dialog],[role=alertdialog],[role=menu],[role=listbox],\
     [data-slot=popover-content],[data-slot=model-picker-panel]";
+/// Panneaux FS Plus dessinés par la page (MausBot Colocs, Planifier) : verre teinté.
+const PANELS: &str = "#fsw-colocs, #fsw-plan";
+/// Leurs fenêtres de création, d'édition et de confirmation.
+const PANEL_DIALOGS: &str = "#fsw-colocs [role=dialog], #fsw-colocs [role=alertdialog], \
+    #fsw-plan [role=dialog], #fsw-plan [role=alertdialog]";
 /// Plaques posées derrière les grandes surfaces, séparées de la page.
 const PLATES: [(&str, &str); 2] = [
     ("[data-sidebar=sidebar]", "lg-plate-side"),
@@ -302,10 +307,12 @@ impl Glass {
         } else {
             tone
         };
-        // Plein écran : aucun bord visible, donc un simple flou.
-        let value = if full {
+        // Plein écran ou grand panneau FS Plus (Colocs, Planifier) : un simple flou, bien plus
+        // léger que le filtre SVG sur toute la surface.
+        let value = if full || kind == "panel" {
             el.remove_attribute("data-lg-id")?;
-            format!("blur({}px) saturate(1.4){tone}", blur.max(24.0))
+            let least = if kind == "panel" { 8.0 } else { 24.0 };
+            format!("blur({}px) saturate(1.4){tone}", blur.max(least))
         } else {
             self.serial.set(self.serial.get() + 1);
             let id = format!("lg-{}", self.serial.get());
@@ -564,6 +571,13 @@ impl Glass {
             self.apply(&el, "sample", &own.map_or(look, Look::preset), 0.0)?;
         }
         self.plates()?;
+        // Panneaux FS Plus : verre flouté (flou simple sur grande surface), teinte propre.
+        for el in self.all(PANELS)? {
+            self.apply(&el, "panel", &look, 10.0)?;
+        }
+        for el in self.all(PANEL_DIALOGS)? {
+            self.apply(&el, "floating", &look, 6.0)?;
+        }
         for (selector, kind) in [(BUBBLES, "bubble"), (CHIPS, "chip")] {
             for el in self.all(selector)? {
                 // Un très long message garde un fond simple : la carte serait trop lourde.
@@ -573,6 +587,11 @@ impl Glass {
             }
         }
         for el in self.all(FLOATING)? {
+            // Les listes et menus des panneaux FS Plus gardent leur style ; seules leurs
+            // fenêtres sont habillées par PANEL_DIALOGS.
+            if el.closest(PANELS).ok().flatten().is_some() {
+                continue;
+            }
             // Un panneau dans un panneau garde un fond simple.
             let nested = el
                 .parent_element()
@@ -583,6 +602,10 @@ impl Glass {
             }
         }
         for field in self.all(FIELDS)? {
+            // Les champs des panneaux FS Plus gardent leur propre cadre, pas celui du composeur.
+            if field.closest(PANELS).ok().flatten().is_some() {
+                continue;
+            }
             if let Some(el) = self.composer(field.into()) {
                 self.apply(&el, "composer", &look, 0.0)?;
                 if let Some(bar) = el.closest(".app-composer-bar")? {
@@ -756,10 +779,14 @@ pub fn start() -> Result<(), JsValue> {
     options.set_subtree(true);
     MutationObserver::new(&body_schedule)?.observe_with_options(&body, &options)?;
 
-    // Changement de thème.
+    // Changement de thème ou d'onglet (MausBot, Planifier).
     let theme = MutationObserverInit::new();
     theme.set_attributes(true);
-    theme.set_attribute_filter(&js_sys::Array::of1(&"class".into()));
+    theme.set_attribute_filter(&js_sys::Array::of3(
+        &"class".into(),
+        &"data-fsp-colocs".into(),
+        &"data-fsp-plan".into(),
+    ));
     let html = window
         .document()
         .and_then(|d| d.document_element())

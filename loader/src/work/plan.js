@@ -177,44 +177,6 @@
     setTimeout(() => node.remove(), 3200);
   }
 
-  // --- Garde anti-verre -------------------------------------------------------------------------
-  // Ne retire QUE le backdrop-filter url( du moteur de verre. Ne jamais toucher aux attributs
-  // data-lg* : le scan du verre les réutilise et une boucle infinie figerait la page.
-
-  function stripGlass(node) {
-    if (!node || node.nodeType !== 1) return;
-    if (node.style && node.style.backdropFilter && node.style.backdropFilter.includes('url(')) {
-      node.style.removeProperty('backdrop-filter');
-      node.style.removeProperty('-webkit-backdrop-filter');
-      if (!node.getAttribute('style')) node.removeAttribute('style');
-    }
-  }
-
-  function guardGlass(elNode) {
-    if (!elNode || elNode.__fswPlanGuard) return;
-    elNode.__fswPlanGuard = true;
-    stripGlass(elNode);
-    const obs = new MutationObserver((records) => {
-      for (const rec of records) {
-        if (rec.type === 'attributes') {
-          stripGlass(rec.target);
-        } else {
-          for (const n of rec.addedNodes || []) {
-            if (n.nodeType !== 1) continue;
-            stripGlass(n);
-            for (const c of n.querySelectorAll('[style*="backdrop-filter"]')) stripGlass(c);
-          }
-        }
-      }
-    });
-    obs.observe(elNode, {
-      subtree: true,
-      childList: true,
-      attributes: true,
-      attributeFilter: ['style'],
-    });
-  }
-
   // --- Tri et états -----------------------------------------------------------------------------
 
   const isDoneOnce = (task) => Boolean(task && task.frequency === 'once' && !task.enabled && !task.nextAt);
@@ -1466,7 +1428,6 @@
     toastsEl = el('div', 'fsw-pl-toasts');
     root.append(sideEl, mainEl, modalEl, toastsEl);
     document.body.append(root);
-    guardGlass(root);
     if (!state.loaded) loadState();
     renderAll();
     renderModal();

@@ -46,12 +46,21 @@ html[data-fsp-plan] #fsw-plan {
   -webkit-font-smoothing: antialiased;
 }
 
-/* Le verre de l'application ne s'applique pas au panneau Planifier. */
+/* Liquid Glass : feuille de verre ambrée ; le moteur (glass/src/lib.rs) pose data-lg="panel"
+   et un backdrop-filter de flou (la grande surface garde un flou simple, plus léger).
+   Les surfaces internes deviennent translucides pour laisser voir le verre. */
 html[data-lg-on] #fsw-plan {
-  background: #0b0d12 !important;
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
-  box-shadow: 0 18px 50px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .08);
+  --pl-bg: transparent;
+  --pl-side: color-mix(in srgb, #0e1118 32%, transparent);
+  --pl-card: color-mix(in srgb, #121620 58%, transparent);
+  --pl-card-2: color-mix(in srgb, #161b27 70%, transparent);
+  background:
+    radial-gradient(720px 300px at 88% -10%, rgba(245, 184, 77, .10), transparent 65%),
+    color-mix(in srgb, #0b0d12 66%, transparent) !important;
+  border-color: rgba(255, 255, 255, .16) !important;
+  box-shadow:
+    var(--lg-edge, inset 0 0 0 1px rgba(255, 255, 255, .12)),
+    0 18px 50px rgba(0, 0, 0, .38) !important;
 }
 
 #fsw-plan *,

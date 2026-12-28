@@ -595,7 +595,9 @@ côté du mode Work.
   modèle, sa mémoire, ses instructions, sans outils), la réponse coule dans un message `role:
   'delegate'` de la conversation d'origine (« MausBot → Scout ») et peut être arrêtée.
 - `loader/src/work/colocs.css` : styles `.fsw-cl-*` et `#fsw-colocs` (menus modèle et conversations,
-  modale, mémoire, délégation, carte d'accord).
+  modale, mémoire, délégation, carte d'accord). En Liquid Glass (`html[data-lg-on]`), le panneau
+  reçoit `data-lg="panel"` et un `backdrop-filter` de flou posés par `glass/src/lib.rs`, avec une
+  teinte bleutée translucide définie dans ce fichier.
 - `tools/colocs.test.mjs` : tests de la logique pure (`node --test tools/colocs.test.mjs`).
 
 Intégration à la barre du haut (`loader/src/work/app.js`) : troisième bouton `#fsw-mode-colocs` de
@@ -711,10 +713,16 @@ dans l'historique.
 
 Interface (`plan.js`, `plan.css`) : la racine `#fsw-plan.fsw-pl` est posée dans `body` au premier
 `open()` et affichée par `html[data-fsp-plan] #fsw-plan` (mêmes marges que `#fsw-colocs`,
-`z-index` 45, fond opaque `#0b0d12`). `stripGlass` / `guardGlass` neutralisent le verre de
-l'application en retirant UNIQUEMENT le style `backdrop-filter` contenant `url(` ; ils ne
-touchent JAMAIS aux attributs `data-lg*` (le scan du verre les réutilise : les retirer boucle à
-l'infini et fige la page). Un `MutationObserver` surveille seulement l'attribut `style`. La
+`z-index` 45, fond opaque `#0b0d12` hors verre). En Liquid Glass (`html[data-lg-on]`),
+`glass/src/lib.rs` habille `#fsw-colocs` et `#fsw-plan` avec `apply(..., "panel", ..., 10.0)` :
+`data-lg="panel"` et un `backdrop-filter` de flou (plus léger que le filtre SVG sur une si
+grande surface), et leurs fenêtres `role=dialog` / `role=alertdialog` en `floating` (réfraction
+SVG). Les listes (`role=listbox`), menus et champs internes sont exclus des boucles `FLOATING`
+et `FIELDS` du moteur pour garder leur style ; le `MutationObserver` sur `<html>` surveille aussi
+`data-fsp-colocs` et `data-fsp-plan` pour relancer le balayage à l'ouverture de l'onglet.
+`colocs.css` et `plan.css` définissent les teintes translucides (bleu pour MausBot, ambré pour
+Planifier) et rendent les surfaces internes translucides ; aucun `stripGlass` / `guardGlass`
+n'existe côté page. La
 colonne de gauche (`.fsw-pl-side`) contient la marque, le bouton **Nouvelle** et la liste triée
 (en cours, actives par prochaine exécution, en pause, terminées) avec compteurs actives / en
 pause. Les textes de l'interface disent « MausBot » / « MausBot (Colocs) » (sous-titre « Tâches
