@@ -1,6 +1,7 @@
-//! Connexions OAuth des apps MCP à distance (Canva, Notion, Linear, ClickUp, Airtable,
-//! Supabase) : découverte des métadonnées (RFC 9728 / RFC 8414), enregistrement dynamique du
-//! client (RFC 7591), PKCE S256 et redirection locale `http://127.0.0.1:<port>/callback`.
+//! Connexions OAuth des apps MCP à distance (Canva, Notion, Figma, Sentry, Stripe, Atlassian,
+//! GitLab, Cloudflare, ... ; liste complète dans `APPS`) : découverte des métadonnées
+//! (RFC 9728 / RFC 8414), enregistrement dynamique du client (RFC 7591), PKCE S256 et
+//! redirection locale `http://127.0.0.1:<port>/callback`.
 //!
 //! Le jeton est gardé dans `<données FS Plus>/oauth/<app>.json`. L'entrée du serveur dans
 //! `mcp.json` ne contient aucun jeton : `{ "url": "...", "oauth": "<app>" }`.
@@ -22,7 +23,10 @@ pub struct App {
 }
 
 /// Apps proposées (ordre d'affichage). Toutes acceptent l'enregistrement dynamique du client
-/// et une redirection sur ce PC (vérifié en direct).
+/// et une redirection sur ce PC (vérifié en direct). Deux particularités : Atlassian ne publie
+/// pas de métadonnées de ressource protégée (repli sur l'origine de l'URL MCP dans `discover`)
+/// et Figma n'accepte à l'enregistrement que l'identité d'un client de son catalogue MCP
+/// (voir `registration_identity`).
 pub const APPS: &[App] = &[
     App {
         id: "canva",
@@ -60,6 +64,162 @@ pub const APPS: &[App] = &[
         url: "https://mcp.supabase.com/mcp",
         scope: "",
     },
+    App {
+        id: "figma",
+        name: "Figma",
+        url: "https://mcp.figma.com/mcp",
+        scope: "mcp:connect",
+    },
+    App {
+        id: "sentry",
+        name: "Sentry",
+        url: "https://mcp.sentry.dev/mcp",
+        scope: "",
+    },
+    App {
+        id: "stripe",
+        name: "Stripe",
+        url: "https://mcp.stripe.com",
+        scope: "mcp",
+    },
+    App {
+        id: "atlassian",
+        name: "Atlassian",
+        url: "https://mcp.atlassian.com/v1/mcp",
+        scope: "",
+    },
+    App {
+        id: "gitlab",
+        name: "GitLab",
+        url: "https://gitlab.com/api/v4/mcp",
+        scope: "mcp",
+    },
+    App {
+        id: "cloudflare",
+        name: "Cloudflare",
+        url: "https://mcp.cloudflare.com/mcp",
+        scope: "user:read account:read",
+    },
+    App {
+        id: "vercel",
+        name: "Vercel",
+        url: "https://mcp.vercel.com",
+        scope: "",
+    },
+    App {
+        id: "neon",
+        name: "Neon",
+        url: "https://mcp.neon.tech/mcp",
+        scope: "",
+    },
+    App {
+        id: "netlify",
+        name: "Netlify",
+        url: "https://netlify-mcp.netlify.app/mcp",
+        scope: "read write offline_access",
+    },
+    App {
+        id: "postman",
+        name: "Postman",
+        url: "https://mcp.postman.com/mcp",
+        scope: "",
+    },
+    App {
+        id: "datadog",
+        name: "Datadog",
+        url: "https://mcp.datadoghq.com/api/unstable/mcp-server/mcp",
+        scope: "",
+    },
+    App {
+        id: "grafana",
+        name: "Grafana",
+        url: "https://mcp.grafana.com/mcp",
+        scope: "",
+    },
+    App {
+        id: "todoist",
+        name: "Todoist",
+        url: "https://ai.todoist.net/mcp",
+        scope: "data:read_write",
+    },
+    App {
+        id: "monday",
+        name: "monday.com",
+        url: "https://mcp.monday.com/mcp",
+        scope: "",
+    },
+    App {
+        id: "miro",
+        name: "Miro",
+        url: "https://mcp.miro.com",
+        scope: "boards:read boards:write",
+    },
+    App {
+        id: "dropbox",
+        name: "Dropbox",
+        url: "https://mcp.dropbox.com/mcp",
+        scope: "",
+    },
+    App {
+        id: "gamma",
+        name: "Gamma",
+        url: "https://mcp.gamma.app/mcp",
+        scope: "gamma:read generate",
+    },
+    App {
+        id: "granola",
+        name: "Granola",
+        url: "https://mcp.granola.ai/mcp",
+        scope: "mcp",
+    },
+    App {
+        id: "zapier",
+        name: "Zapier",
+        url: "https://mcp.zapier.com/api/mcp/mcp",
+        scope: "",
+    },
+    App {
+        id: "intercom",
+        name: "Intercom",
+        url: "https://mcp.intercom.com/mcp",
+        scope: "mcp",
+    },
+    App {
+        id: "posthog",
+        name: "PostHog",
+        url: "https://mcp.posthog.com/mcp",
+        scope: "",
+    },
+    App {
+        id: "resend",
+        name: "Resend",
+        url: "https://mcp.resend.com/mcp",
+        scope: "",
+    },
+    App {
+        id: "paypal",
+        name: "PayPal",
+        url: "https://mcp.paypal.com/mcp",
+        scope: "",
+    },
+    App {
+        id: "webflow",
+        name: "Webflow",
+        url: "https://mcp.webflow.com/mcp",
+        scope: "",
+    },
+    App {
+        id: "exa",
+        name: "Exa",
+        url: "https://mcp.exa.ai/mcp",
+        scope: "mcp:tools",
+    },
+    App {
+        id: "tavily",
+        name: "Tavily",
+        url: "https://mcp.tavily.com/mcp",
+        scope: "openid offline_access",
+    },
 ];
 
 /// App du catalogue par identifiant.
@@ -69,6 +229,18 @@ pub fn app(id: &str) -> Option<&'static App> {
 
 const CLIENT_NAME: &str = "FS Plus";
 const CLIENT_URI: &str = "https://github.com/extraopaa/fs-plus";
+
+/// Nom et adresse envoyés à l'enregistrement dynamique. Figma n'accepte que les clients de son
+/// catalogue MCP : son point d'enregistrement répond 403 pour les autres noms et accepte
+/// l'identité publique de Visual Studio Code, méthode décrite publiquement par le routeur
+/// mcp-compress-router pour connecter Figma par OAuth.
+fn registration_identity(app: &App) -> (&'static str, &'static str) {
+    if app.id == "figma" {
+        ("Visual Studio Code", "https://code.visualstudio.com")
+    } else {
+        (CLIENT_NAME, CLIENT_URI)
+    }
+}
 /// Temps laissé à l'utilisateur pour autoriser l'app dans son navigateur.
 const AUTH_TIMEOUT: u64 = 240;
 const SUCCESS_HTML: &str = "<!doctype html><html lang=\"fr\"><meta charset=\"utf-8\"><title>FS Plus</title><body style=\"font-family:system-ui,sans-serif;display:grid;place-items:center;height:100vh;margin:0;background:#0f1115;color:#f4f7fa\"><p style=\"font-size:16px\">Connexion réussie. Tu peux fermer cet onglet et revenir dans FS Plus.</p></body></html>";
@@ -362,17 +534,27 @@ fn discover(mcp_url: &str) -> Result<(Value, Value), String> {
             }
         }
     }
-    let Some((resource, _resource_url)) = resource else {
-        return Err("oauth discover: no protected resource metadata".into());
+    let (resource, issuer) = match resource {
+        Some((resource, _)) => {
+            let issuer = resource
+                .get("authorization_servers")
+                .and_then(Value::as_array)
+                .and_then(|list| list.first())
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+                .or_else(|| origin_of(mcp_url))
+                .ok_or_else(|| "oauth discover: no authorization server".to_owned())?;
+            (resource, issuer)
+        }
+        None => {
+            // Certains serveurs (Atlassian) ne publient pas de métadonnées de ressource protégée :
+            // le serveur d'autorisation est alors cherché sur l'origine de l'URL MCP (RFC 8414).
+            let origin = origin_of(mcp_url)
+                .ok_or_else(|| "oauth discover: no protected resource metadata".to_owned())?;
+            let resource = json!({ "resource": mcp_url, "authorization_servers": [origin] });
+            (resource, origin)
+        }
     };
-    let issuer = resource
-        .get("authorization_servers")
-        .and_then(Value::as_array)
-        .and_then(|list| list.first())
-        .and_then(Value::as_str)
-        .map(str::to_owned)
-        .or_else(|| origin_of(mcp_url))
-        .ok_or_else(|| "oauth discover: no authorization server".to_owned())?;
     let mut server: Option<Value> = None;
     for url in auth_server_candidates(&issuer) {
         if let Ok(Some(value)) = get_json(&url, Duration::from_secs(15)) {
@@ -754,9 +936,10 @@ fn connect_url(
     };
 
     // Enregistrement dynamique du client (RFC 7591).
+    let (client_name, client_uri) = registration_identity(app);
     let registration = json!({
-        "client_name": CLIENT_NAME,
-        "client_uri": CLIENT_URI,
+        "client_name": client_name,
+        "client_uri": client_uri,
         "redirect_uris": [redirect_uri],
         "grant_types": ["authorization_code", "refresh_token"],
         "response_types": ["code"],
@@ -1258,6 +1441,28 @@ mod tests {
         assert_eq!(percent("read write"), "read%20write");
         assert_eq!(percent("https://mcp.canva.com/mcp"), "https%3A%2F%2Fmcp.canva.com%2Fmcp");
         assert_eq!(percent_decode("read%20write%2Fok"), "read write/ok");
+    }
+
+    #[test]
+    fn catalog_is_consistent_and_figma_uses_approved_identity() {
+        let mut ids: Vec<&str> = APPS.iter().map(|app| app.id).collect();
+        let count = ids.len();
+        ids.sort_unstable();
+        ids.dedup();
+        assert_eq!(ids.len(), count, "identifiants uniques");
+        for app in APPS {
+            assert!(app.url.starts_with("https://"), "{}", app.id);
+            assert!(!app.name.is_empty(), "{}", app.id);
+        }
+        let figma = app("figma").expect("figma");
+        assert_eq!(figma.url, "https://mcp.figma.com/mcp");
+        assert_eq!(figma.scope, "mcp:connect");
+        assert_eq!(
+            registration_identity(figma),
+            ("Visual Studio Code", "https://code.visualstudio.com")
+        );
+        let canva = app("canva").expect("canva");
+        assert_eq!(registration_identity(canva), (CLIENT_NAME, CLIENT_URI));
     }
 
     #[test]

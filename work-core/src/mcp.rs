@@ -51,7 +51,7 @@ impl Answer {
     }
 }
 
-const HELP: &str = r#"fsmcp uses the MCP servers configured in FS Plus: local servers installed on the user's PC (for example Blender or Roblox Studio) and apps connected with OAuth (Canva, Notion, Linear, ClickUp, Airtable, Supabase). Run it with run_command.
+const HELP: &str = r#"fsmcp uses the MCP servers configured in FS Plus: local servers installed on the user's PC (for example Blender or Roblox Studio) and apps connected with OAuth (Canva, Notion, Figma, Sentry, Stripe, Atlassian, GitLab, Cloudflare, ...). Run it with run_command.
 
 - fsmcp list : list the local MCP servers and their tools (name and short description)
 - fsmcp tools <server> : full description and input schema (JSON arguments) of each tool of one server
@@ -1934,7 +1934,7 @@ fn list(data_dir: &Path) -> Answer {
     }
     if loaded.servers.is_empty() {
         out.push_str(
-            "No local MCP server found. Servers are read from FS Plus's own mcp.json file in the FS Plus folder (format: {\"mcpServers\": {\"name\": {\"command\": \"...\", \"args\": [...]}}}). Apps connected with OAuth (Canva, Notion, Linear, ClickUp, Airtable, Supabase) are added there from Settings > MCP.",
+            "No local MCP server found. Servers are read from FS Plus's own mcp.json file in the FS Plus folder (format: {\"mcpServers\": {\"name\": {\"command\": \"...\", \"args\": [...]}}}). Apps connected with OAuth (Canva, Notion, Figma, Sentry, Stripe, Atlassian, GitLab, Cloudflare, ...) are added there from Settings > MCP.",
         );
         return Answer::done(out);
     }

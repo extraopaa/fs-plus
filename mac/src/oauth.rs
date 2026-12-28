@@ -1,4 +1,5 @@
-//! Apps MCP par OAuth sur macOS : Canva, Notion, Linear, ClickUp, Airtable et Supabase.
+//! Apps MCP par OAuth sur macOS : catalogue `work_core::oauth::APPS` (Canva, Notion, Figma,
+//! Sentry, Stripe, Atlassian, GitLab, Cloudflare, ...).
 //! La page envoie `fsplus:oauth:<json>` (`{"id", "op", "app"}` avec `op` : `status`, `connect`
 //! ou `disconnect`) ; chaque demande reçoit `fsplus:oauth:<json>` (`{"id", "ok": true, "value": ...}`
 //! ou `{"id", "ok": false, "error"}`). Le travail (découverte OAuth, inscription du client,

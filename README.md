@@ -3,8 +3,8 @@
 </p>
 
 <p align="center">
-  <b><a href="../../releases/download/v0.3.0-alpha.48/FS-Plus-Setup.exe">⬇️ Télécharger l'alpha pour Windows</a></b>
-  &nbsp;·&nbsp; <b><a href="../../releases/download/v0.3.0-alpha.48/FS-Plus-macOS.dmg">🍎 Télécharger l'alpha pour macOS</a></b>
+  <b><a href="../../releases/download/v0.3.0-alpha.49/FS-Plus-Setup.exe">⬇️ Télécharger l'alpha pour Windows</a></b>
+  &nbsp;·&nbsp; <b><a href="../../releases/download/v0.3.0-alpha.49/FS-Plus-macOS.dmg">🍎 Télécharger l'alpha pour macOS</a></b>
   &nbsp;·&nbsp; <a href="../../releases">Nouveautés</a>
   &nbsp;·&nbsp; <a href="../../issues/new/choose">Signaler un problème</a>
 </p>
@@ -23,7 +23,7 @@ retire quand tu veux.
 |---|---|
 | 🫧 **Liquid Glass** | L'interface devient du verre et déforme en direct ce qui se trouve derrière. Six styles (Regular, Frosted, Dome, Clair, Océan, Discret), 11 réglages et une apparence automatique (suivre Windows ou la nuit). Sur Windows, le verre en direct reprend aussi un fond d'écran animé (Wallpaper Engine, Lively...) à la place du fond fixe ; sans fond animé, rien ne change. Sur Mac, le verre en direct réfracte aussi ce qui se trouve derrière la fenêtre ; sans l'autorisation d'enregistrement de l'écran, il utilise une photo du fond d'écran. |
 | 🖱️ **Contrôle du PC** | Demande à l'IA d'agir sur ton PC : elle voit l'écran, bouge la souris et tape au clavier. Elle peut cliquer par nom, attendre un élément, lire le texte d'une fenêtre ou ne voir qu'une seule fenêtre. Un bandeau avec **Arrêter** suit le travail, et une option demande ton accord avant chaque clic. Pendant qu'elle travaille, ses étapes sont réunies dans une seule carte « N actions sur ton ordinateur » dans la conversation. Désactivé par défaut. Sur Mac, autorise FS Plus dans **Réglages Système > Confidentialité et sécurité** (Accessibilité et Enregistrement de l'écran). |
-| 🧩 **MCP locaux** | L'IA utilise les serveurs MCP installés sur ton PC (Blender, Roblox Studio...) avec ses outils habituels, sans serveur public ni tunnel. FS Plus a son propre fichier de serveurs, `mcp.json` dans son dossier : il est créé au premier lancement avec Blender et Roblox Studio s'ils sont détectés sur le PC. Dans **Paramètres > MCP**, le bloc **Serveurs locaux** les liste et permet d'en ajouter ou d'en retirer un à la main (commande ou URL locale). La ligne **GitHub** de la section Apps a un bouton **Connecter** propre à FS Plus : il installe le serveur MCP GitHub officiel et branche ton compte GitHub dans tes conversations par une autorisation dans le navigateur, sans jeton à créer. Les lignes **Canva, Notion, Linear, ClickUp, Airtable et Supabase** de la section Apps ont aussi leur bouton **Connecter** : une autorisation dans le navigateur et l'IA utilise l'app avec `fsmcp`, sans jeton à créer. |
+| 🧩 **MCP locaux** | L'IA utilise les serveurs MCP installés sur ton PC (Blender, Roblox Studio...) avec ses outils habituels, sans serveur public ni tunnel. FS Plus a son propre fichier de serveurs, `mcp.json` dans son dossier : il est créé au premier lancement avec Blender et Roblox Studio s'ils sont détectés sur le PC. Dans **Paramètres > MCP**, le bloc **Serveurs locaux** les liste et permet d'en ajouter ou d'en retirer un à la main (commande ou URL locale). La ligne **GitHub** de la section Apps a un bouton **Connecter** propre à FS Plus : il installe le serveur MCP GitHub officiel et branche ton compte GitHub dans tes conversations par une autorisation dans le navigateur, sans jeton à créer. Les lignes **Canva, Notion, Figma, Sentry, Stripe, Atlassian, GitLab, Cloudflare...** (32 apps, liste ci-dessous) de la section Apps ont aussi leur bouton **Connecter** : une autorisation dans le navigateur et l'IA utilise l'app avec `fsmcp`, sans jeton à créer. |
 | 🎓 **Marketplace de skills** | Dans **Skills**, un bloc **Marketplace** (badge FS PLUS) propose 12 skills prêts à l'emploi : fiche de révision, quiz d'entraînement, tuteur maths, plan de devoirs, dissertation, explication simple, correction de devoir, vocabulaire de langue, Grand oral, résumé de livre, recherche fiable, prise de notes. Le bouton **Ajouter** enregistre vraiment le skill dans ton compte FranceStudent : il arrive dans **Mes skills**, devient actif dans le chat et s'appelle avec `$Nom-du-skill`. Filtres par catégorie, bouton **Masquer** et mention **Ajouté** pour les skills déjà dans ton compte. Des pastilles donnent aussi accès aux marketplaces Anthropic (**Anthropic Skills**, **Anthropic Travail**, **Anthropic Plugins**) et **+ Ajouter** accepte un marketplace personnalisé par son dépôt GitHub : **Ajouter** installe le skill avec ses fichiers annexes. |
 | 🐾 **Compagnon** | Un compagnon de bureau (Windows) : une petite fenêtre transparente, toujours au-dessus des autres fenêtres, affiche le personnage de ton choix parmi les 60 pets de FranceStudent IA (Ours, Lapin, Chat, Dinosaure, Renard, Pingouin, Chevalier, Robot facteur...). Il suit l'activité réelle de l'IA : au repos il cligne des yeux et regarde vers la souris, quand l'IA réfléchit puis travaille il s'anime avec une bulle « Réfléchit… » puis « Au travail… », à la fin d'une réponse il rebondit avec « Prêt », en cas d'erreur il secoue la tête avec « Bloqué ». Clique dessus pour une petite réaction, glisse-le où tu veux (sa place est retenue), clic droit pour le menu (choisir un personnage, masquer, projet d'origine). Le bouton patte dans la barre du haut règle tout : personnage, taille, bulles. Adapté du projet open source [Compagnon France Student IA (non officiel)](https://github.com/leo51500/Compagnon-France-Student-IA-Non-Officiel) de **leo51500**. |
 | 🧪 **Mode Work (ultra expérimental)** | Un espace de travail intégré à l'application : agents (Plan, Build, Équipe, Codeur, Reviewer, Testeur), fil d'activité en direct avec chrono et sous-agents, fichiers modifiés, fichiers du projet, actions de l'IA avec annulation, terminal et sessions. La barre supérieure et le panneau de droite prennent leur place sans rien recouvrir. Détails ci-dessous. |
@@ -41,7 +41,7 @@ retire quand tu veux.
 ## Installer
 
 1. Installe d'abord **FranceStudent IA**. Si tu as encore **FranceStudent GPT**, son ancien nom, mets-la à jour.
-2. Télécharge [**FS-Plus-Setup.exe**](../../releases/download/v0.3.0-alpha.48/FS-Plus-Setup.exe) et lance-le.
+2. Télécharge [**FS-Plus-Setup.exe**](../../releases/download/v0.3.0-alpha.49/FS-Plus-Setup.exe) et lance-le.
 3. Ferme l'application, puis rouvre-la.
 
 Les réglages sont dans **Paramètres > Apparence**.
@@ -51,7 +51,7 @@ Les réglages sont dans **Paramètres > Apparence**.
 ### Sur macOS (alpha)
 
 1. Installe d'abord **FranceStudent IA**, puis ferme-la.
-2. Télécharge [**FS-Plus-macOS.dmg**](../../releases/download/v0.3.0-alpha.48/FS-Plus-macOS.dmg), ouvre-le et glisse **FS Plus** dans Applications.
+2. Télécharge [**FS-Plus-macOS.dmg**](../../releases/download/v0.3.0-alpha.49/FS-Plus-macOS.dmg), ouvre-le et glisse **FS Plus** dans Applications.
 3. Au premier lancement, fais un clic droit sur **FS Plus** puis **Ouvrir** (l'application n'est pas notariée). Si macOS refuse : **Réglages Système > Confidentialité et sécurité > Ouvrir quand même**.
 4. Ouvre ensuite **FS Plus** : il lance une copie de FranceStudent IA avec l'addon, sans modifier l'application installée.
 
@@ -290,20 +290,25 @@ réautoriser. La ligne n'indique **À reconnecter** que si l'autorisation a ét�
 (clique alors sur **Reconnecter**). **Déconnecter** retire le serveur, le compte et les jetons.
 Seul ce serveur parle à GitHub (`github.com` et `api.github.com`).
 
-**Apps (Canva, Notion, Linear, ClickUp, Airtable, Supabase) :** dans **Paramètres > MCP**, la
-section Apps liste aussi ces apps avec un bouton **Connecter** propre à FS Plus (la ligne Notion de
-l'application est reprise, les autres lignes sont ajoutées sous Atlassian). Clique sur
-**Connecter** : ton navigateur s'ouvre sur la page d'autorisation de l'app ; connecte-toi et
-autorise FS Plus. Aucun jeton à créer ni à coller. La ligne affiche **Connecté** et l'IA voit les
-outils de l'app (designs Canva, pages Notion, tickets Linear, tâches ClickUp, bases Airtable,
-projets Supabase...) avec `fsmcp`, comme les serveurs locaux. FS Plus garde l'autorisation dans son
-dossier (`%LOCALAPPDATA%\FS Plus\oauth\<app>.json`, `~/Library/Application Support/FS Plus/oauth/`
-sur Mac) ; elle se rafraîchit toute seule, donc pas besoin de te reconnecter à chaque lancement. Le
-serveur de l'app est ajouté à `mcp.json` avec son adresse et le nom de l'app, sans jeton dedans
-(`"canva": { "url": "https://mcp.canva.com/mcp", "oauth": "canva" }`). **Déconnecter** retire le
-serveur de `mcp.json` et efface l'autorisation. Si l'app refuse la connexion ou si
-l'autorisation n'est plus valable, un message clair s'affiche : clique sur **Déconnecter** puis
-**Connecter** pour réautoriser.
+**Apps (32 apps, dont Canva, Notion, Figma, Sentry, Stripe, Atlassian, GitLab, Cloudflare...) :**
+dans **Paramètres > MCP**, la section Apps liste aussi ces apps avec un bouton **Connecter** propre
+à FS Plus (la ligne Notion de l'application est reprise, les autres lignes sont ajoutées à la fin
+de la liste, sous Atlassian). Liste complète : Airtable, Atlassian (Jira, Confluence), Canva,
+ClickUp, Cloudflare, Datadog, Dropbox, Exa, Figma, Gamma, GitLab, Grafana, Granola, Intercom,
+Linear, Miro, monday.com, Neon, Netlify, Notion, PayPal, PostHog, Postman, Resend, Sentry, Stripe,
+Supabase, Tavily, Todoist, Vercel, Webflow, Zapier. Clique sur **Connecter** : ton navigateur
+s'ouvre sur la page d'autorisation de l'app ; connecte-toi et autorise FS Plus. Aucun jeton à
+créer ni à coller. La ligne affiche **Connecté** et l'IA voit les outils de l'app (designs Canva
+et Figma, pages Notion, tickets Linear et Jira, dépôts GitLab, paiements Stripe et PayPal, tâches
+Todoist et monday.com...) avec `fsmcp`, comme les serveurs locaux. FS Plus garde l'autorisation
+dans son dossier (`%LOCALAPPDATA%\FS Plus\oauth\<app>.json`,
+`~/Library/Application Support/FS Plus/oauth/` sur Mac) ; elle se rafraîchit toute seule, donc pas
+besoin de te reconnecter à chaque lancement. Le serveur de l'app est ajouté à `mcp.json` avec son
+adresse et le nom de l'app, sans jeton dedans (`"canva": { "url": "https://mcp.canva.com/mcp",
+"oauth": "canva" }`). **Déconnecter** retire le serveur de `mcp.json` et efface l'autorisation.
+Si l'app refuse la connexion ou si l'autorisation n'est plus valable, un message clair s'affiche :
+clique sur **Déconnecter** puis **Connecter** pour réautoriser. Pour Figma, FS Plus s'enregistre
+avec l'identité publique de Visual Studio Code, seule acceptée par le catalogue MCP de Figma.
 </details>
 
 <details>

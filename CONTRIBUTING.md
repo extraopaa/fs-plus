@@ -96,12 +96,13 @@ refusé, les jetons sont effacés et la page repasse en **À reconnecter**. Le p
   `github.json` effacé, session GitHub fermée.
 - `status` renvoie `work_core::mcp::github_status`.
 
-**Apps OAuth (Canva, Notion, Linear, ClickUp, Airtable, Supabase).** La section Apps du panneau MCP
-propose aussi ces apps avec un bouton **Connecter** propre à FS Plus (bloc `oa` dans
-`loader/src/work/app.js`, styles `.fsw-gh-*` réutilisés) : la ligne **Notion** de l'application est
-reprise comme GitHub (bouton officiel masqué par `data-fsw-gh-hide`, badge FS PLUS, état, boutons),
-et les lignes **Canva, Linear, ClickUp, Airtable, Supabase** sont ajoutées à la fin de la liste
-(`data-fsw-oa-row`, icônes de marque simple-icons). Chaque ligne affiche **Connecter** /
+**Apps OAuth (32 apps : Canva, Notion, Figma, Sentry, Stripe, Atlassian, GitLab, Cloudflare...).**
+La section Apps du panneau MCP propose aussi ces apps avec un bouton **Connecter** propre à FS Plus
+(bloc `oa` dans `loader/src/work/app.js`, styles `.fsw-gh-*` réutilisés) : la ligne **Notion** de
+l'application est reprise comme GitHub (bouton officiel masqué par `data-fsw-gh-hide`, badge FS
+PLUS, état, boutons), et les lignes **Canva, Linear, ClickUp, Airtable, Supabase, Figma, Sentry,
+Stripe, Atlassian, GitLab, Cloudflare...** sont ajoutées à la fin de la liste (`data-fsw-oa-row`,
+icônes de marque simple-icons ou logos équivalents). Chaque ligne affiche **Connecter** /
 **Connexion…** / **Déconnecter** et l'état **Connecté** ; les erreurs du natif (`oauth timeout`,
 `oauth denied`, `oauth browser`, `oauth discover`, `oauth register`, `oauth network`,
 `oauth refresh`) sont traduites en messages clairs et les toasts confirment connexion et
@@ -112,10 +113,11 @@ Le flux est dans `work-core/src/oauth.rs` (catalogue `APPS`, `status`, `connect`
 macOS ; `https://` obligatoire, `http://` seulement pour `127.0.0.1`, `localhost` et `::1`).
 `connect` fait, dans l'ordre : requête `initialize` non authentifiée sur l'URL MCP → réponse 401
 dont l'en-tête `WWW-Authenticate` donne l'URL des métadonnées de la ressource protégée
-(RFC 9728, repli sur `/.well-known/oauth-protected-resource`) → métadonnées du serveur
-d'autorisation (RFC 8414, avec insertion du chemin de l'émetteur, repli OpenID) → enregistrement
-dynamique du client (RFC 7591, `token_endpoint_auth_method` `none` si annoncé, sinon
-`client_secret_post`) → PKCE S256 et état aléatoires → ouverture du navigateur par le pont natif
+(RFC 9728, repli sur `/.well-known/oauth-protected-resource`, puis sur l'origine de l'URL MCP
+comme serveur d'autorisation quand aucune métadonnée de ressource n'est publiée, cas d'Atlassian)
+→ métadonnées du serveur d'autorisation (RFC 8414, avec insertion du chemin de l'émetteur, repli
+OpenID) → enregistrement dynamique du client (RFC 7591, `token_endpoint_auth_method` `none` si
+annoncé, sinon `client_secret_post`) → PKCE S256 et état aléatoires → ouverture du navigateur par le pont natif
 (`open` passé en rappel) sur la page d'autorisation → petit serveur local temporaire
 `http://127.0.0.1:<port>/callback` (jusqu'à 240 s, page HTML française « Connexion réussie » ou
 « Connexion refusée ») → échange du code contre `access_token` et `refresh_token` sur
@@ -124,12 +126,37 @@ dynamique du client (RFC 7591, `token_endpoint_auth_method` `none` si annoncé, 
 `expires_at`, `scope`), et l'entrée du serveur dans `mcp.json` vaut
 `{ "url": "<url de l'app>", "oauth": "<app>" }` (aucun jeton dans `mcp.json`). `access_token`
 rafraîchit le jeton (grant `refresh_token`) quand `expires_at` est à moins de 60 s. `disconnect`
-retire l'entrée de `mcp.json`, ferme la session MCP de l'app et efface le fichier. URL validées :
-`https://mcp.canva.com/mcp`, `https://mcp.notion.com/mcp`, `https://mcp.linear.app/mcp`,
-`https://mcp.clickup.com/mcp`, `https://mcp.airtable.com/mcp` (serveur d'autorisation
-`https://airtable.com/oauth2/v1`), `https://mcp.supabase.com/mcp` (serveur d'autorisation
-`https://api.supabase.com`, `client_secret_post`). Figma (enregistrement refusé, 403) et Calendly
-(redirection `https` exigée) ne sont pas dans le catalogue.
+retire l'entrée de `mcp.json`, ferme la session MCP de l'app et efface le fichier. URL validées
+en direct (découverte, enregistrement dynamique, page d'autorisation) : Canva
+(`https://mcp.canva.com/mcp`), Notion (`https://mcp.notion.com/mcp`), Linear
+(`https://mcp.linear.app/mcp`), ClickUp (`https://mcp.clickup.com/mcp`), Airtable
+(`https://mcp.airtable.com/mcp`, serveur d'autorisation `https://airtable.com/oauth2/v1`),
+Supabase (`https://mcp.supabase.com/mcp`, serveur d'autorisation `https://api.supabase.com`),
+Figma (`https://mcp.figma.com/mcp`, scope `mcp:connect`, autorisation `https://www.figma.com/oauth/mcp`,
+enregistrement `https://api.figma.com/v1/oauth/mcp/register`), Sentry
+(`https://mcp.sentry.dev/mcp`), Stripe (`https://mcp.stripe.com`, serveur d'autorisation
+`https://access.stripe.com/mcp`, scope `mcp`), Atlassian (`https://mcp.atlassian.com/v1/mcp`,
+sans métadonnées de ressource protégée), GitLab (`https://gitlab.com/api/v4/mcp`, scope `mcp`),
+Cloudflare (`https://mcp.cloudflare.com/mcp`, scopes `user:read account:read`), Vercel
+(`https://mcp.vercel.com`), Neon (`https://mcp.neon.tech/mcp`), Netlify
+(`https://netlify-mcp.netlify.app/mcp`, scopes `read write offline_access`), Postman
+(`https://mcp.postman.com/mcp`), Datadog (`https://mcp.datadoghq.com/api/unstable/mcp-server/mcp`),
+Grafana (`https://mcp.grafana.com/mcp`), Todoist (`https://ai.todoist.net/mcp`, scope
+`data:read_write`), monday.com (`https://mcp.monday.com/mcp`), Miro (`https://mcp.miro.com`, scopes
+`boards:read boards:write`), Dropbox (`https://mcp.dropbox.com/mcp`), Gamma
+(`https://mcp.gamma.app/mcp`, scopes `gamma:read generate`), Granola (`https://mcp.granola.ai/mcp`,
+scope `mcp`), Zapier (`https://mcp.zapier.com/api/mcp/mcp`), Intercom
+(`https://mcp.intercom.com/mcp`, scope `mcp`), PostHog (`https://mcp.posthog.com/mcp`), Resend
+(`https://mcp.resend.com/mcp`), PayPal (`https://mcp.paypal.com/mcp`), Webflow
+(`https://mcp.webflow.com/mcp`), Exa (`https://mcp.exa.ai/mcp`, scope `mcp:tools`), Tavily
+(`https://mcp.tavily.com/mcp`, scopes `openid offline_access`). Particularité Figma : son point
+d'enregistrement refuse les noms de clients hors de son catalogue MCP (403) et accepte l'identité
+publique de Visual Studio Code ; `registration_identity` envoie donc `client_name` « Visual Studio
+Code » et `client_uri` `https://code.visualstudio.com` pour Figma uniquement (méthode décrite
+publiquement par mcp-compress-router). Asana (client préenregistré obligatoire), Calendly
+(redirection `https` exigée, refusée pour `http://127.0.0.1`) et les services sans enregistrement
+dynamique (Slack, HubSpot, Box, Zendesk, PagerDuty, MongoDB Atlas, Render, Shopify...) ne sont pas
+dans le catalogue.
 
 Côté client MCP (`work-core/src/mcp.rs`), un serveur peut porter un champ `oauth` : `HttpServer`
 accepte alors une URL `https://` distante, ajoute `Authorization: Bearer <jeton>` (jeton obtenu par
