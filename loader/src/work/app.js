@@ -4850,12 +4850,28 @@
     mcpCfg.confirm = '';
   }
 
-  // Carte d'un serveur local : nom, badge éventuel, détail (commande ou URL), retrait.
+  // Nom lisible d'un serveur local : « Roblox_Studio » -> « Roblox Studio », « github » -> « GitHub ».
+  function mcpCfgLabel(name) {
+    const raw = String(name || '').trim();
+    if (!raw) return '';
+    if (/^github$/i.test(raw)) return 'GitHub';
+    return raw
+      .split(/[_-]+/)
+      .filter(Boolean)
+      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+      .join(' ');
+  }
+
+  // Carte d'un serveur local : nom lisible, type, badge éventuel, détail (commande ou URL), retrait.
   function mcpCfgCard(server) {
     const card = U.el('div', 'fsw-mcp-card');
     const info = U.el('div', 'fsw-mcp-info');
     const top = U.el('div', 'fsw-mcp-top');
-    top.append(U.el('span', 'fsw-mcp-name', String(server.name || '')));
+    const rawName = String(server.name || '');
+    const nameEl = U.el('span', 'fsw-mcp-name', mcpCfgLabel(rawName));
+    if (rawName && nameEl.textContent !== rawName) nameEl.title = rawName;
+    top.append(nameEl);
+    top.append(U.el('span', 'fsw-mcp-tag', server.kind === 'url' ? 'URL' : t('Commande', 'Command')));
     if (server.disabled) {
       top.append(
         U.el(
@@ -5523,6 +5539,7 @@
   const OA_APPS = [
     {
       id: 'canva',
+      cat: 'create',
       name: 'Canva',
       fr: 'Crée et modifie des designs, présentations et documents Canva.',
       en: 'Create and edit Canva designs, presentations and documents.',
@@ -5530,6 +5547,7 @@
     },
     {
       id: 'linear',
+      cat: 'work',
       name: 'Linear',
       fr: 'Gère tes projets et tickets Linear.',
       en: 'Manage your Linear projects and issues.',
@@ -5537,6 +5555,7 @@
     },
     {
       id: 'clickup',
+      cat: 'work',
       name: 'ClickUp',
       fr: 'Gère tes tâches et espaces ClickUp.',
       en: 'Manage your ClickUp tasks and spaces.',
@@ -5544,6 +5563,7 @@
     },
     {
       id: 'airtable',
+      cat: 'work',
       name: 'Airtable',
       fr: 'Lis et modifie tes bases Airtable.',
       en: 'Read and edit your Airtable bases.',
@@ -5551,6 +5571,7 @@
     },
     {
       id: 'supabase',
+      cat: 'dev',
       name: 'Supabase',
       fr: 'Gère tes projets et bases Supabase.',
       en: 'Manage your Supabase projects and databases.',
@@ -5558,6 +5579,7 @@
     },
     {
       id: 'figma',
+      cat: 'create',
       name: 'Figma',
       fr: 'Lis et modifie tes maquettes et fichiers Figma.',
       en: 'Read and edit your Figma designs and files.',
@@ -5565,6 +5587,7 @@
     },
     {
       id: 'sentry',
+      cat: 'dev',
       name: 'Sentry',
       fr: 'Consulte tes erreurs et performances Sentry.',
       en: 'Check your Sentry errors and performance.',
@@ -5572,6 +5595,7 @@
     },
     {
       id: 'stripe',
+      cat: 'finance',
       name: 'Stripe',
       fr: 'Gère tes paiements, clients et factures Stripe.',
       en: 'Manage your Stripe payments, customers and invoices.',
@@ -5579,6 +5603,7 @@
     },
     {
       id: 'atlassian',
+      cat: 'work',
       name: 'Atlassian',
       fr: 'Gère tes tickets Jira et pages Confluence.',
       en: 'Manage your Jira issues and Confluence pages.',
@@ -5586,6 +5611,7 @@
     },
     {
       id: 'gitlab',
+      cat: 'dev',
       name: 'GitLab',
       fr: 'Gère tes dépôts, merge requests et tickets GitLab.',
       en: 'Manage your GitLab repositories, merge requests and issues.',
@@ -5593,6 +5619,7 @@
     },
     {
       id: 'cloudflare',
+      cat: 'dev',
       name: 'Cloudflare',
       fr: 'Gère tes sites, DNS et services Cloudflare.',
       en: 'Manage your Cloudflare sites, DNS and services.',
@@ -5600,6 +5627,7 @@
     },
     {
       id: 'vercel',
+      cat: 'dev',
       name: 'Vercel',
       fr: 'Gère tes projets et déploiements Vercel.',
       en: 'Manage your Vercel projects and deployments.',
@@ -5607,6 +5635,7 @@
     },
     {
       id: 'neon',
+      cat: 'dev',
       name: 'Neon',
       fr: 'Gère tes bases PostgreSQL Neon.',
       en: 'Manage your Neon PostgreSQL databases.',
@@ -5614,6 +5643,7 @@
     },
     {
       id: 'netlify',
+      cat: 'dev',
       name: 'Netlify',
       fr: 'Gère tes sites et déploiements Netlify.',
       en: 'Manage your Netlify sites and deployments.',
@@ -5621,6 +5651,7 @@
     },
     {
       id: 'postman',
+      cat: 'dev',
       name: 'Postman',
       fr: 'Consulte et exécute tes collections Postman.',
       en: 'Browse and run your Postman collections.',
@@ -5628,6 +5659,7 @@
     },
     {
       id: 'datadog',
+      cat: 'dev',
       name: 'Datadog',
       fr: 'Consulte tes métriques, logs et incidents Datadog.',
       en: 'Check your Datadog metrics, logs and incidents.',
@@ -5635,6 +5667,7 @@
     },
     {
       id: 'grafana',
+      cat: 'dev',
       name: 'Grafana',
       fr: 'Consulte tes tableaux de bord et métriques Grafana.',
       en: 'Check your Grafana dashboards and metrics.',
@@ -5642,6 +5675,7 @@
     },
     {
       id: 'todoist',
+      cat: 'work',
       name: 'Todoist',
       fr: 'Gère tes tâches et projets Todoist.',
       en: 'Manage your Todoist tasks and projects.',
@@ -5649,6 +5683,7 @@
     },
     {
       id: 'monday',
+      cat: 'work',
       name: 'monday.com',
       fr: 'Gère tes tableaux et tâches monday.com.',
       en: 'Manage your monday.com boards and tasks.',
@@ -5660,6 +5695,7 @@
     },
     {
       id: 'miro',
+      cat: 'create',
       name: 'Miro',
       fr: 'Lis et modifie tes tableaux Miro.',
       en: 'Read and edit your Miro boards.',
@@ -5667,6 +5703,7 @@
     },
     {
       id: 'dropbox',
+      cat: 'work',
       name: 'Dropbox',
       fr: 'Recherche et consulte tes fichiers Dropbox.',
       en: 'Search and browse your Dropbox files.',
@@ -5674,6 +5711,7 @@
     },
     {
       id: 'gamma',
+      cat: 'create',
       name: 'Gamma',
       fr: 'Crée et modifie tes présentations Gamma.',
       en: 'Create and edit your Gamma presentations.',
@@ -5681,6 +5719,7 @@
     },
     {
       id: 'granola',
+      cat: 'work',
       name: 'Granola',
       fr: 'Consulte tes notes de réunion Granola.',
       en: 'Read your Granola meeting notes.',
@@ -5688,6 +5727,7 @@
     },
     {
       id: 'zapier',
+      cat: 'work',
       name: 'Zapier',
       fr: 'Pilote tes automatisations et apps Zapier.',
       en: 'Run your Zapier automations and apps.',
@@ -5695,6 +5735,7 @@
     },
     {
       id: 'intercom',
+      cat: 'work',
       name: 'Intercom',
       fr: 'Gère tes conversations et contacts Intercom.',
       en: 'Manage your Intercom conversations and contacts.',
@@ -5702,6 +5743,7 @@
     },
     {
       id: 'posthog',
+      cat: 'dev',
       name: 'PostHog',
       fr: 'Consulte tes analyses et événements PostHog.',
       en: 'Check your PostHog analytics and events.',
@@ -5709,6 +5751,7 @@
     },
     {
       id: 'resend',
+      cat: 'dev',
       name: 'Resend',
       fr: 'Envoie et gère tes e-mails Resend.',
       en: 'Send and manage your Resend emails.',
@@ -5716,6 +5759,7 @@
     },
     {
       id: 'paypal',
+      cat: 'finance',
       name: 'PayPal',
       fr: 'Consulte tes paiements et factures PayPal.',
       en: 'Check your PayPal payments and invoices.',
@@ -5723,6 +5767,7 @@
     },
     {
       id: 'webflow',
+      cat: 'create',
       name: 'Webflow',
       fr: 'Gère tes sites et collections Webflow.',
       en: 'Manage your Webflow sites and collections.',
@@ -5730,6 +5775,7 @@
     },
     {
       id: 'exa',
+      cat: 'finance',
       name: 'Exa',
       fr: 'Cherche sur le web avec la recherche IA Exa.',
       en: 'Search the web with Exa AI search.',
@@ -5738,6 +5784,7 @@
     },
     {
       id: 'tavily',
+      cat: 'finance',
       name: 'Tavily',
       fr: 'Cherche sur le web avec la recherche IA Tavily.',
       en: 'Search the web with Tavily AI search.',
@@ -5746,6 +5793,7 @@
     },
     {
       id: 'notion',
+      cat: 'work',
       name: 'Notion',
       fr: 'Recherche et consulte le contenu de ton workspace.',
       en: 'Search and read your workspace content.',
@@ -5759,6 +5807,8 @@
     loading: false,
     busy: {}, // id -> true pendant la connexion ou la déconnexion
     rows: new Map(), // id -> { row, top, actions } lignes injectées par FS Plus
+    query: '', // recherche dans la grille Apps
+    filter: 'all', // all | on | work | dev | create | finance
   };
 
   const OA_BADGE =
@@ -5801,6 +5851,179 @@
     return null;
   }
 
+  // Catégories de la grille Apps : clé, libellé français, libellé anglais.
+  const OA_FILTERS = [
+    ['all', 'Toutes', 'All'],
+    ['on', 'Connectées', 'Connected'],
+    ['work', 'Travail', 'Work'],
+    ['dev', 'Développement', 'Development'],
+    ['create', 'Création', 'Creation'],
+    ['finance', 'Finance & web', 'Finance & web'],
+  ];
+
+  // Minuscules sans accents, pour la recherche (skFold est déclaré plus bas).
+  const oaFold = (value) =>
+    String(value || '')
+      .normalize('NFD')
+      .replace(/\p{Diacritic}/gu, '')
+      .toLowerCase();
+
+  function oaCatLabel(cat) {
+    const found = OA_FILTERS.find((item) => item[0] === cat);
+    return found ? t(found[1], found[2]) : '';
+  }
+
+  // Ce que la grille sait d'une ligne Apps : ligne FS Plus (data-fsw-oa-row) ou ligne officielle.
+  function oaMeta(row) {
+    const id = row.getAttribute('data-fsw-oa-row');
+    if (id) {
+      const app = oaApp(id);
+      if (!app) return null;
+      return {
+        id,
+        name: app.name,
+        desc: t(app.fr, app.en),
+        cat: app.cat || 'work',
+        connected: oaConnected(id),
+        off: false,
+      };
+    }
+    const title = (row.querySelector('p')?.textContent || '').trim();
+    if (title === 'GitHub') {
+      return {
+        id: 'github',
+        name: 'GitHub',
+        desc: t('Accède aux dépôts, tickets et pull requests GitHub.', 'Access GitHub repositories, issues and pull requests.'),
+        cat: 'dev',
+        connected: Boolean(gh.status?.connected),
+        off: false,
+      };
+    }
+    if (title === 'Notion') {
+      const app = oaApp('notion');
+      return {
+        id: 'notion',
+        name: 'Notion',
+        desc: app ? t(app.fr, app.en) : '',
+        cat: app?.cat || 'work',
+        connected: oaConnected('notion'),
+        off: false,
+      };
+    }
+    // Lignes officielles « Prochainement » : Microsoft 365 et l'ancienne ligne Atlassian en double.
+    return {
+      id: '',
+      name: title,
+      desc: '',
+      cat: '',
+      connected: false,
+      off: title === 'Microsoft 365' || title === 'Atlassian',
+    };
+  }
+
+  // Barre de la section Apps : recherche, compteur et filtres par catégorie.
+  function oaBuildBar() {
+    const bar = U.el('div', 'fsw-mcp-bar');
+    bar.setAttribute('data-fsw-mcp-bar', '');
+    const top = U.el('div', 'fsw-mcp-bar-row');
+    const search = U.el('label', 'fsw-mcp-search');
+    search.append(U.icon('search', 'fsw-mcp-search-icon'));
+    const input = U.el('input', 'fsw-mcp-search-input');
+    input.type = 'search';
+    input.placeholder = t('Rechercher une app…', 'Search for an app…');
+    input.setAttribute('aria-label', t('Rechercher une app', 'Search for an app'));
+    input.value = oa.query;
+    input.addEventListener('input', () => {
+      oa.query = input.value;
+      oaApplyFilter();
+    });
+    search.append(input);
+    const meta = U.el('div', 'fsw-mcp-meta');
+    meta.append(U.el('span', `${OA_BADGE} fsw-mcp-fslegend`, 'FS PLUS'));
+    const count = U.el('span', 'fsw-mcp-count');
+    count.setAttribute('data-fsw-mcp-count', '');
+    meta.append(count);
+    top.append(search, meta);
+    const chips = U.el('div', 'fsw-mcp-chips');
+    chips.setAttribute('role', 'group');
+    chips.setAttribute('aria-label', t('Filtrer les apps', 'Filter apps'));
+    for (const [id, fr, en] of OA_FILTERS) {
+      const chip = U.el('button', 'fsw-mcp-chip', t(fr, en));
+      chip.type = 'button';
+      chip.setAttribute('data-fsw-mcp-chip', id);
+      chip.setAttribute('aria-pressed', oa.filter === id ? 'true' : 'false');
+      chip.classList.toggle('is-active', oa.filter === id);
+      chip.addEventListener('click', () => {
+        if (oa.filter === id) return;
+        oa.filter = id;
+        oaApplyFilter();
+      });
+      chips.append(chip);
+    }
+    bar.append(top, chips);
+    return bar;
+  }
+
+  // Applique la recherche, le filtre et le tri (apps connectées en premier) à la grille Apps.
+  function oaApplyFilter() {
+    const section = oaSection();
+    if (!section) return;
+    const bar = section.section.querySelector(':scope > [data-fsw-mcp-bar]');
+    if (!bar) return;
+    for (const chip of bar.querySelectorAll('[data-fsw-mcp-chip]')) {
+      const on = chip.getAttribute('data-fsw-mcp-chip') === oa.filter;
+      chip.classList.toggle('is-active', on);
+      const pressed = on ? 'true' : 'false';
+      if (chip.getAttribute('aria-pressed') !== pressed) chip.setAttribute('aria-pressed', pressed);
+    }
+    const list = section.list;
+    const rows = [...list.children].filter((node) => node.nodeType === 1);
+    const q = oaFold(oa.query.trim());
+    let shown = 0;
+    let connected = 0;
+    rows.forEach((row, index) => {
+      if (!row.hasAttribute('data-fsw-mcp-card')) row.setAttribute('data-fsw-mcp-card', '');
+      const meta = oaMeta(row);
+      if (!meta || meta.off) {
+        if (!row.hasAttribute('data-fsw-mcp-off')) row.setAttribute('data-fsw-mcp-off', '');
+        if (row.style.order) row.style.order = '';
+        return;
+      }
+      if (row.hasAttribute('data-fsw-mcp-off')) row.removeAttribute('data-fsw-mcp-off');
+      if (row.getAttribute('data-fsw-mcp-cat') !== meta.cat) row.setAttribute('data-fsw-mcp-cat', meta.cat);
+      const hay = oaFold([meta.name, meta.desc, oaCatLabel(meta.cat), meta.id].join(' '));
+      const okQuery = !q || hay.includes(q);
+      const okFilter =
+        oa.filter === 'all' ? true : oa.filter === 'on' ? meta.connected : meta.cat === oa.filter;
+      const visible = okQuery && okFilter;
+      if (visible) {
+        if (row.hasAttribute('data-fsw-mcp-out')) row.removeAttribute('data-fsw-mcp-out');
+        shown++;
+      } else if (!row.hasAttribute('data-fsw-mcp-out')) {
+        row.setAttribute('data-fsw-mcp-out', '');
+      }
+      if (meta.connected) connected++;
+      const order = meta.connected ? String(index) : String(1000 + index);
+      if (row.style.order !== order) row.style.order = order;
+    });
+    const count = bar.querySelector('[data-fsw-mcp-count]');
+    if (count) {
+      let text;
+      if (!q && oa.filter === 'all') {
+        const c = t(`${connected} connectée${connected > 1 ? 's' : ''}`, `${connected} connected`);
+        text = `${shown} app${shown > 1 ? 's' : ''} · ${c}`;
+      } else {
+        text = `${shown} app${shown > 1 ? 's' : ''}`;
+      }
+      if (count.textContent !== text) count.textContent = text;
+    }
+    const empty = section.section.querySelector(':scope > [data-fsw-mcp-empty]');
+    if (empty) {
+      const hide = shown > 0;
+      if (empty.hidden !== hide) empty.hidden = hide;
+    }
+  }
+
   function oaSvg(app) {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
@@ -5829,7 +6052,9 @@
     iconBox.append(oaSvg(app));
     const info = U.el('div', 'min-w-0 flex-1');
     const top = U.el('div', 'flex flex-wrap items-center gap-2');
-    top.append(U.el('p', 'text-sm font-medium', app.name), U.el('span', OA_BADGE, 'FS PLUS'));
+    const own = U.el('span', OA_BADGE, 'FS PLUS');
+    own.setAttribute('data-fsw-mcp-fsbadge', '');
+    top.append(U.el('p', 'text-sm font-medium', app.name), own);
     info.append(top, U.el('p', 'text-muted-foreground mt-1 text-xs leading-5', t(app.fr, app.en)));
     const actions = U.el('div', 'fsw-gh-actions');
     actions.setAttribute('data-fsw-oa-actions', '');
@@ -5927,6 +6152,7 @@
       if (refs && !refs.row.isConnected) refs.row.remove();
       if (refs) oaPaintRow(app, refs);
     }
+    if (oaSection()) oaApplyFilter();
   }
 
   function oaSetStatus(value) {
@@ -5961,8 +6187,14 @@
         if (refs.row.isConnected) refs.row.remove();
       }
       oa.rows.clear();
+      if (oa.query || oa.filter !== 'all') {
+        oa.query = '';
+        oa.filter = 'all';
+      }
       return;
     }
+    if (!section.section.hasAttribute('data-fsw-mcp-apps')) section.section.setAttribute('data-fsw-mcp-apps', '');
+    if (!section.list.hasAttribute('data-fsw-mcp-apps-list')) section.list.setAttribute('data-fsw-mcp-apps-list', '');
     for (const app of OA_APPS) {
       if (app.existing) continue;
       let refs = oa.rows.get(app.id);
@@ -5976,6 +6208,16 @@
     for (const app of OA_APPS) {
       if (app.existing) oaPaintExisting(app);
     }
+    if (!section.section.querySelector(':scope > [data-fsw-mcp-bar]')) {
+      section.section.append(oaBuildBar());
+    }
+    if (!section.section.querySelector(':scope > [data-fsw-mcp-empty]')) {
+      const empty = U.el('div', 'fsw-mcp-empty', t('Aucune app ne correspond.', 'No app matches.'));
+      empty.setAttribute('data-fsw-mcp-empty', '');
+      empty.hidden = true;
+      section.section.append(empty);
+    }
+    oaApplyFilter();
     if (oa.apps === null && !oa.loading) oaReload();
   }
 

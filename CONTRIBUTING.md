@@ -60,16 +60,18 @@ devient jamais du code). Côté natif pour `fsmcp` : `loader/src/mcp.rs`
 
 Le menu des réglages MCP (section « MCP locaux » dans `loader/src/work/app.js`, styles `.fsw-mcp-*`
 dans `work.css`) ajoute un bloc « Serveurs locaux » (badge FS PLUS) juste sous la section
-officielle « Serveurs personnalisés » de l'onglet **Paramètres > MCP**. Il liste les serveurs de
-`mcp.json` et permet d'en ajouter (bouton + : nom, commande et arguments un par ligne, ou URL
-locale `127.0.0.1`, `localhost` ou `::1`) ou d'en retirer (corbeille avec confirmation).
+officielle « Serveurs personnalisés » de l'onglet **Paramètres > MCP**. Il présente les serveurs de
+`mcp.json` en cartes compactes, avec un nom lisible (`Roblox Studio`, `Blender`, `GitHub`...) et
+une petite étiquette de type **Commande** ou **URL**, et permet d'en ajouter (bouton + : nom,
+commande et arguments un par ligne, ou URL locale `127.0.0.1`, `localhost` ou `::1`) ou d'en retirer
+(corbeille avec confirmation).
 
 La ligne **GitHub** de la section Apps du panneau MCP est reprise par FS Plus : le badge
 « Prochainement » et le bouton officiel désactivé sont masqués (`data-fsw-gh-hide`) et remplacés
-par un badge FS PLUS, l'état de connexion (vert **Connecté**, orange **À reconnecter**) et des
-boutons **Connecter** / **Reconnecter** / **Déconnecter** (bloc `gh` dans `loader/src/work/app.js`,
-styles `.fsw-gh-*`). La connexion est faite par `work_core::github` : OAuth GitHub dans le
-navigateur (PKCE S256, retour sur `http://localhost:<port>/callback`, écoute sur `127.0.0.1`),
+par l'état de connexion (vert **Connecté**, orange **À reconnecter**) et des boutons **Connecter** /
+**Reconnecter** / **Déconnecter** (bloc `gh` dans `loader/src/work/app.js`, styles `.fsw-gh-*`).
+La connexion est faite par `work_core::github` : OAuth GitHub dans le navigateur (PKCE S256,
+retour sur `http://localhost:<port>/callback`, écoute sur `127.0.0.1`),
 client public du serveur MCP officiel lu dans le binaire installé (chaînes `OAuthClientID=` et
 `OAuthClientSecret=` de ses informations de build Go : rien n'est inscrit dans FS Plus), scopes
 par défaut du serveur officiel. Les jetons (accès et rafraîchissement) et le login sont gardés
@@ -97,13 +99,25 @@ refusé, les jetons sont effacés et la page repasse en **À reconnecter**. Le p
 - `status` renvoie `work_core::mcp::github_status`.
 
 **Apps OAuth (32 apps : Canva, Notion, Figma, Sentry, Stripe, Atlassian, GitLab, Cloudflare...).**
-La section Apps du panneau MCP propose aussi ces apps avec un bouton **Connecter** propre à FS Plus
-(bloc `oa` dans `loader/src/work/app.js`, styles `.fsw-gh-*` réutilisés) : la ligne **Notion** de
-l'application est reprise comme GitHub (bouton officiel masqué par `data-fsw-gh-hide`, badge FS
-PLUS, état, boutons), et les lignes **Canva, Linear, ClickUp, Airtable, Supabase, Figma, Sentry,
-Stripe, Atlassian, GitLab, Cloudflare...** sont ajoutées à la fin de la liste (`data-fsw-oa-row`,
-icônes de marque simple-icons ou logos équivalents). Chaque ligne affiche **Connecter** /
-**Connexion…** / **Déconnecter** et l'état **Connecté** ; les erreurs du natif (`oauth timeout`,
+La section Apps du panneau MCP propose aussi ces apps dans une grille compacte de cartes sur deux
+colonnes, avec un bouton **Connecter** propre à FS Plus (bloc `oa` dans `loader/src/work/app.js`,
+styles `.fsw-gh-*` réutilisés et styles `.fsw-mcp-*` pour la grille) : la ligne **Notion** de
+l'application est reprise comme GitHub (bouton officiel masqué par `data-fsw-gh-hide`, état,
+boutons), et les lignes **Canva, Linear, ClickUp, Airtable, Supabase, Figma, Sentry, Stripe,
+Atlassian, GitLab, Cloudflare...** sont ajoutées à la section Apps (`data-fsw-oa-row`, icônes de
+marque simple-icons ou logos équivalents). La barre de recherche (**Rechercher une app…**) et les
+filtres par catégorie (**Toutes**, **Connectées**, **Travail**, **Développement**, **Création**,
+**Finance & web**) masquent les cartes hors filtre ; les apps connectées passent en premier, les
+badges **FS PLUS** répétés sont masqués (`data-fsw-oa-badge`, `data-fsw-gh-badge`) au profit d'un
+seul badge dans la barre, et le compteur affiche le nombre d'apps et de connectées. Les lignes
+**Prochainement** de l'application (Microsoft 365 et l'ancienne ligne Atlassian en double) sont
+masquées. Les attributs posés par `app.js` servent aux styles et au filtrage :
+`data-fsw-mcp-apps` (section), `data-fsw-mcp-apps-list` (grille), `data-fsw-mcp-card` (carte),
+`data-fsw-mcp-bar` (barre), `data-fsw-mcp-chip` (filtre), `data-fsw-mcp-off` / `data-fsw-mcp-out`
+(lignes masquées) et `data-fsw-mcp-empty` (message vide) ; le bloc des serveurs locaux garde
+`data-fsw-mcp-list`.
+Chaque carte affiche **Connecter** / **Connexion…** / **Déconnecter** et l'état **Connecté**, avec
+une description sur une ligne et des boutons compacts ; les erreurs du natif (`oauth timeout`,
 `oauth denied`, `oauth browser`, `oauth discover`, `oauth register`, `oauth network`,
 `oauth refresh`) sont traduites en messages clairs et les toasts confirment connexion et
 déconnexion.

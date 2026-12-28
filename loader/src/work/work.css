@@ -2303,19 +2303,34 @@ html[data-lg-on] .fsw-toast {
 .fsw-mcp-cards {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
 }
 
 .fsw-mcp-card {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
   min-width: 0;
-  padding: 10px 12px;
+  padding: 8px 10px;
   border: 1px solid var(--border, #94a3b824);
-  border-radius: 8px;
+  border-radius: 9px;
   background: transparent;
+}
+
+.fsw-mcp-tag {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--foreground, #fff) 6%, transparent);
+  color: var(--muted-foreground, #b1bac9);
+  font-size: 9.5px;
+  font-weight: 500;
+  line-height: 1.3;
+  letter-spacing: .02em;
+  text-transform: uppercase;
 }
 
 /* GitHub : bouton FS Plus dans la liste Apps, a la place du bouton officiel desactive. */
@@ -2397,10 +2412,11 @@ html[data-lg-on] .fsw-toast {
   background: transparent;
   color: var(--muted-foreground, #b1bac9);
   font-family: ui-monospace, "SF Mono", Consolas, "Cascadia Mono", monospace;
-  font-size: 11px;
-  line-height: 1.4;
+  font-size: 10.5px;
+  line-height: 1.35;
   white-space: nowrap;
   text-overflow: ellipsis;
+  opacity: .8;
 }
 
 .fsw-mcp-trash {
@@ -2455,6 +2471,285 @@ html[data-lg-on] .fsw-toast {
 
 .fsw-mcp-danger:hover {
   background: color-mix(in srgb, var(--destructive, #e03e3e) 14%, transparent);
+}
+
+/* --- MCP : section Apps compacte (grille 2 colonnes, recherche, filtres) --------------------- */
+
+[data-fsw-mcp-apps] {
+  display: flex !important;
+  flex-direction: column !important;
+  min-width: 0;
+}
+
+[data-fsw-mcp-apps] > * {
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+}
+
+[data-fsw-mcp-apps] > p {
+  order: 1;
+}
+
+[data-fsw-mcp-apps] > [data-fsw-mcp-bar] {
+  order: 2;
+  margin-top: 10px !important;
+}
+
+[data-fsw-mcp-apps] > [data-fsw-mcp-apps-list] {
+  order: 3;
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 8px !important;
+  margin-top: 10px !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  overflow: visible !important;
+}
+
+[data-fsw-mcp-apps] > [data-fsw-mcp-empty] {
+  order: 4;
+  margin-top: 10px !important;
+  padding: 16px;
+  border: 1px dashed var(--border, #94a3b824);
+  border-radius: 10px;
+  color: var(--muted-foreground, #b1bac9);
+  font-size: 12.5px;
+  line-height: 1.4;
+  text-align: center;
+}
+
+[data-fsw-mcp-apps] > [data-fsw-mcp-empty][hidden] {
+  display: none !important;
+}
+
+[data-fsw-mcp-apps-list] > [data-fsw-mcp-card] {
+  display: flex !important;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  padding: 8px 9px !important;
+  border: 1px solid var(--border, #94a3b824) !important;
+  border-radius: 10px !important;
+  background: color-mix(in srgb, var(--foreground, #fff) 3.5%, transparent) !important;
+  transition: border-color .15s, background-color .15s;
+}
+
+[data-fsw-mcp-apps-list] > [data-fsw-mcp-card]:hover {
+  border-color: color-mix(in srgb, var(--foreground, #fff) 18%, transparent) !important;
+  background: color-mix(in srgb, var(--foreground, #fff) 5.5%, transparent) !important;
+}
+
+[data-fsw-mcp-apps-list] > [data-fsw-mcp-card][data-fsw-mcp-off],
+[data-fsw-mcp-apps-list] > [data-fsw-mcp-card][data-fsw-mcp-out] {
+  display: none !important;
+}
+
+[data-fsw-mcp-card] > div:first-child {
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  gap: 8px !important;
+  min-width: 0;
+}
+
+[data-fsw-mcp-card] > div:first-child > span:first-child {
+  width: 28px !important;
+  height: 28px !important;
+  border-radius: 8px !important;
+}
+
+[data-fsw-mcp-card] > div:first-child > span:first-child svg {
+  width: 15px !important;
+  height: 15px !important;
+}
+
+[data-fsw-mcp-card] > div:first-child > .min-w-0 {
+  flex: 1 1 auto;
+  min-width: 0 !important;
+  overflow: hidden;
+}
+
+[data-fsw-mcp-card] > div:first-child > .min-w-0 > div {
+  flex-wrap: nowrap !important;
+  gap: 5px !important;
+  min-width: 0;
+}
+
+[data-fsw-mcp-card] p {
+  margin: 0 !important;
+}
+
+[data-fsw-mcp-card] p.text-sm {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  line-height: 1.25 !important;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-fsw-mcp-card] p.text-xs {
+  margin-top: 2px !important;
+  overflow: hidden;
+  color: var(--muted-foreground, #b1bac9) !important;
+  font-size: 11px !important;
+  line-height: 1.3 !important;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-fsw-mcp-card] [data-fsw-oa-badge],
+[data-fsw-mcp-card] [data-fsw-gh-badge],
+[data-fsw-mcp-card] [data-fsw-mcp-fsbadge] {
+  display: none !important;
+}
+
+[data-fsw-mcp-card] [data-fsw-oa-state],
+[data-fsw-mcp-card] [data-fsw-gh-state] {
+  flex: none;
+  font-size: 10.5px !important;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+[data-fsw-mcp-card] .fsw-gh-actions {
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 5px !important;
+}
+
+[data-fsw-mcp-card] button:not([data-fsw-gh-hide]) {
+  flex: none;
+  height: 28px !important;
+  padding: 0 9px !important;
+  border-radius: 7px !important;
+  font-size: 12px !important;
+  line-height: 1 !important;
+  white-space: nowrap;
+}
+
+/* Barre de recherche et filtres de la section Apps. */
+.fsw-mcp-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.fsw-mcp-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.fsw-mcp-search {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--border, #94a3b824);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--foreground, #fff) 4%, transparent);
+  color: var(--muted-foreground, #b1bac9);
+}
+
+.fsw-mcp-search:focus-within {
+  border-color: var(--ring, #6366f1);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring, #6366f1) 22%, transparent);
+}
+
+.fsw-mcp-search-icon {
+  flex: none;
+  width: 15px;
+  height: 15px;
+}
+
+.fsw-mcp-search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--foreground, #f4f7fa);
+  font: 400 13px/1.2 -apple-system, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+}
+
+.fsw-mcp-search-input::placeholder {
+  color: var(--muted-foreground, #b1bac9);
+  opacity: .75;
+}
+
+.fsw-mcp-search-input::-webkit-search-cancel-button {
+  cursor: pointer;
+}
+
+.fsw-mcp-meta {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+
+.fsw-mcp-fslegend {
+  padding: 2px 6px !important;
+  font-size: 9px !important;
+}
+
+.fsw-mcp-count {
+  color: var(--muted-foreground, #b1bac9);
+  font-size: 11.5px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.fsw-mcp-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.fsw-mcp-chip {
+  padding: 4px 10px;
+  border: 1px solid var(--border, #94a3b824);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted-foreground, #b1bac9);
+  font: 500 11.5px/1.2 -apple-system, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color .15s, color .15s, border-color .15s;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.fsw-mcp-chip:hover {
+  color: var(--foreground, #f4f7fa);
+  background: color-mix(in srgb, var(--foreground, #fff) 6%, transparent);
+}
+
+.fsw-mcp-chip.is-active {
+  color: var(--foreground, #f4f7fa);
+  border-color: color-mix(in srgb, var(--foreground, #fff) 30%, transparent);
+  background: color-mix(in srgb, var(--foreground, #fff) 13%, transparent);
+}
+
+.fsw-mcp-chip:focus-visible {
+  outline: 2px solid var(--ring, #6366f1);
+  outline-offset: 2px;
+}
+
+@media (max-width: 820px) {
+  [data-fsw-mcp-apps] > [data-fsw-mcp-apps-list] {
+    grid-template-columns: 1fr !important;
+  }
 }
 
 /* Dialogue « Ajouter un serveur local ». Le fond assombrit le dialogue des réglages ;
