@@ -78,6 +78,9 @@
     calendar: 'M4 6h16v14H4zM8 3v4M16 3v4M4 10h16',
     bolt: 'M13 2L4 14h6l-1 8 9-12h-6z',
     refresh: 'M4 12a8 8 0 0 1 14-5l2 2M20 4v5h-5M20 12a8 8 0 0 1-14 5l-2-2M4 20v-5h5',
+    stop: 'M6 6h12v12H6z',
+    duplicate: 'M9 9h11v11H9zM5 15V4h11',
+    download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
   };
 
   function icon(name, className) {
@@ -130,6 +133,8 @@
     expandedRuns: new Set(),
   };
   const running = new Set();
+  const controllers = new Map();
+  const stopRequested = new Set();
 
   let root = null;
   let sideEl = null;
@@ -166,15 +171,36 @@
 
   // --- Toasts internes --------------------------------------------------------------------------
 
-  function toast(text, kind = 'ok') {
+  function toast(text, kind = 'ok', action = null) {
     if (!toastsEl || !text) return;
     const type = kind === 'error' ? 'error' : kind === 'info' ? 'info' : 'ok';
     const node = el('div', 'fsw-pl-toast', text);
     node.dataset.kind = type;
     node.setAttribute('role', type === 'error' ? 'alert' : 'status');
+    if (typeof action === 'function') {
+      node.classList.add('is-clickable');
+      node.setAttribute('role', 'button');
+      node.tabIndex = 0;
+      node.title = t('Ouvrir la tâche', 'Open the task');
+      const run = () => {
+        try {
+          node.remove();
+        } catch {
+          // Déjà retiré.
+        }
+        action();
+      };
+      node.addEventListener('click', run);
+      node.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          run();
+        }
+      });
+    }
     toastsEl.append(node);
     while (toastsEl.children.length > 4) toastsEl.firstElementChild.remove();
-    setTimeout(() => node.remove(), 3200);
+    setTimeout(() => node.remove(), typeof action === 'function' ? 5200 : 3200);
   }
 
   // --- Tri et états -----------------------------------------------------------------------------
@@ -323,7 +349,7 @@
     return appModelId();
   }
 
-  async function runAiTask(task) {
+  async function runAiTask(task, outerSignal = null) {
     const session = await window.__TAURI_INTERNALS__?.invoke?.('desktop_session');
     if (!session?.accessToken) {
       throw new Error(t('Session expirée : reconnecte-toi.', 'Session expired: sign in again.'));
@@ -342,7 +368,16 @@
     }
     const chatId = crypto.randomUUID();
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 180000);
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, 180000);
+    const stopFromOutside = () => controller.abort();
+    if (outerSignal) {
+      if (outerSignal.aborted) controller.abort();
+      else outerSignal.addEventListener('abort', stopFromOutside, { once: true });
+    }
     const prompt =
       "You are Colocs, the user's AI assistant in FS Plus. " +
       'Scheduled task requested by the user, running automatically in the background. ' +
@@ -430,10 +465,14 @@
       if (!content) throw new Error(t('Réponse vide.', 'Empty answer.'));
       return content;
     } catch (e) {
-      if (e?.name === 'AbortError') throw new Error(t('Délai dépassé.', 'Timed out.'));
+      if (e?.name === 'AbortError') {
+        if (outerSignal?.aborted) throw new Error(t('Tâche arrêtée.', 'Task stopped.'));
+        if (timedOut) throw new Error(t('Délai dépassé.', 'Timed out.'));
+      }
       throw e;
     } finally {
       clearTimeout(timer);
+      outerSignal?.removeEventListener?.('abort', stopFromOutside);
       try {
         await window.fetch(`${API}/chats/${chatId}`, {
           method: 'DELETE',
@@ -450,32 +489,39 @@
   async function executeTask(taskInput, { auto } = {}) {
     if (!taskInput || !taskInput.id || running.has(taskInput.id)) return null;
     let task = state.tasks.find((item) => item.id === taskInput.id) || taskInput;
+    const controller = new AbortController();
     running.add(task.id);
+    controllers.set(task.id, controller);
     if (auto || task.frequency === 'once') {
       task = C.advanceAfterRun(task, new Date());
       replaceTask(task);
     }
     if (state.open) renderAll();
     let run;
+    let stopped = false;
     try {
-      const text = await runAiTask(task);
+      const text = await runAiTask(task, controller.signal);
       run = { id: C.newId('run'), at: Date.now(), ok: true, text, error: '' };
     } catch (e) {
+      stopped = stopRequested.has(task.id) || (controller.signal.aborted && !auto);
       run = {
         id: C.newId('run'),
         at: Date.now(),
         ok: false,
         text: '',
-        error: String(e?.message || e || 'Erreur'),
+        error: stopped ? t('Tâche arrêtée par toi.', 'Task stopped by you.') : String(e?.message || e || 'Erreur'),
       };
     }
     const current = state.tasks.find((item) => item.id === task.id);
     if (current) replaceTask(C.addRun(current, run));
+    controllers.delete(task.id);
+    stopRequested.delete(task.id);
     running.delete(task.id);
     if (state.open) {
       renderAll();
-      if (run.ok) toast(t(`Tâche terminée : ${task.name}`, `Task done: ${task.name}`), 'ok');
-      else toast(t(`Échec de la tâche : ${task.name}`, `Task failed: ${task.name}`), 'error');
+      if (stopped) toast(t(`Tâche arrêtée : ${task.name}`, `Task stopped: ${task.name}`), 'info', () => selectTaskById(task.id));
+      else if (run.ok) toast(t(`Tâche terminée : ${task.name}`, `Task done: ${task.name}`), 'ok', () => selectTaskById(task.id));
+      else toast(t(`Échec de la tâche : ${task.name}`, `Task failed: ${task.name}`), 'error', () => selectTaskById(task.id));
     }
     if (auto) {
       try {
@@ -540,6 +586,19 @@
     newBtn.append(icon('plus'), el('span', '', t('Nouvelle', 'New')));
     head.append(logo, brand, newBtn);
     sideEl.append(head);
+
+    const counts = C.taskStats(state.tasks);
+    const bulk = el('div', 'fsw-pl-bulk');
+    const pauseAllBtn = button('fsw-pl-bulk-btn', t('Tout mettre en pause', 'Pause all'), () => pauseAll(), {
+      title: t('Mettre toutes les tâches en pause', 'Pause all tasks'),
+      disabled: counts.active === 0,
+    });
+    const resumeAllBtn = button('fsw-pl-bulk-btn', t('Tout réactiver', 'Resume all'), () => resumeAll(), {
+      title: t('Réactiver toutes les tâches en pause', 'Resume all paused tasks'),
+      disabled: counts.paused === 0,
+    });
+    bulk.append(pauseAllBtn, resumeAllBtn);
+    sideEl.append(bulk);
 
     const list = el('div', 'fsw-pl-list');
     list.setAttribute('role', 'listbox');
@@ -913,6 +972,14 @@
     }
     actions.append(runBtn);
 
+    if (isRunning) {
+      const stopBtn = button('fsw-pl-btn is-danger', '', () => stopTask(task.id), {
+        title: t('Arrêter cette exécution', 'Stop this run'),
+      });
+      stopBtn.append(icon('stop'), el('span', '', t('Arrêter', 'Stop')));
+      actions.append(stopBtn);
+    }
+
     const toggleBtn = button(
       'fsw-pl-btn is-soft',
       '',
@@ -934,6 +1001,12 @@
     editBtn.append(icon('edit'), el('span', '', t('Modifier', 'Edit')));
     actions.append(editBtn);
 
+    const dupBtn = button('fsw-pl-btn is-soft', '', () => duplicateTask(task), {
+      title: t('Créer une copie de cette tâche', 'Create a copy of this task'),
+    });
+    dupBtn.append(icon('duplicate'), el('span', '', t('Dupliquer', 'Duplicate')));
+    actions.append(dupBtn);
+
     const delBtn = button(
       'fsw-pl-btn is-danger',
       '',
@@ -953,6 +1026,12 @@
     const runsHead = el('div', 'fsw-pl-runs-head');
     runsHead.append(el('h3', 'fsw-pl-runs-title', t('Historique des exécutions', 'Run history')));
     runsHead.append(el('span', 'fsw-pl-runs-count', String(task.runs.length)));
+    const exportBtn = button('fsw-pl-runs-export', '', () => exportTaskMarkdown(task), {
+      title: t('Exporter la tâche et son historique en Markdown', 'Export task and history as Markdown'),
+    });
+    exportBtn.setAttribute('aria-label', t('Exporter en Markdown', 'Export as Markdown'));
+    exportBtn.append(icon('download'));
+    runsHead.append(exportBtn);
     runsSection.append(runsHead);
 
     if (!task.runs.length) {
@@ -1007,7 +1086,92 @@
     renderAll();
   }
 
+  function selectTaskById(taskId) {
+    if (!taskId || !state.tasks.some((task) => task.id === taskId)) return;
+    if (!state.open) open();
+    state.selected = taskId;
+    state.expandedRuns.clear();
+    renderAll();
+  }
+
+  const slugText = (value) =>
+    String(value ?? '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 40) || 'tache';
+
+  function exportTaskMarkdown(task) {
+    const markdown = C.taskToMarkdown ? C.taskToMarkdown(task, FR) : '';
+    if (!markdown) return;
+    const blob = new Blob([markdown], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = el('a');
+    link.href = url;
+    link.download = `tache-${slugText(task.name)}-${todayKey()}.md`;
+    link.style.display = 'none';
+    document.body.append(link);
+    link.click();
+    setTimeout(() => {
+      try {
+        link.remove();
+        URL.revokeObjectURL(url);
+      } catch {
+        // Déjà nettoyé.
+      }
+    }, 1500);
+    toast(t('Tâche et historique exportés en Markdown', 'Task and history exported as Markdown'), 'ok');
+  }
+
   // --- Actions sur les tâches -------------------------------------------------------------------
+
+  function stopTask(taskId) {
+    const controller = controllers.get(taskId);
+    if (!controller) return;
+    stopRequested.add(taskId);
+    controller.abort();
+    toast(t('Arrêt de la tâche…', 'Stopping task…'), 'info');
+  }
+
+  function pauseAll() {
+    const now = new Date();
+    if (!state.tasks.some((task) => task.enabled)) return;
+    state.tasks = C.setAllEnabled(state.tasks, false, now);
+    saveTasks();
+    renderAll();
+    toast(t('Toutes les tâches sont en pause', 'All tasks are paused'), 'info');
+  }
+
+  function resumeAll() {
+    const now = new Date();
+    if (!state.tasks.some((task) => !task.enabled)) return;
+    state.tasks = C.setAllEnabled(state.tasks, true, now);
+    saveTasks();
+    renderAll();
+    const active = state.tasks.filter((task) => task.enabled).length;
+    toast(
+      active
+        ? t(`${active} tâche${active > 1 ? 's' : ''} réactivée${active > 1 ? 's' : ''}`, `${active} task${active > 1 ? 's' : ''} resumed`)
+        : t('Aucune tâche à réactiver (dates passées).', 'No task to resume (dates are past).'),
+      active ? 'ok' : 'info',
+    );
+  }
+
+  function duplicateTask(task) {
+    const copy = C.duplicateTask(task, new Date());
+    if (!copy) {
+      toast(t('Impossible de dupliquer la tâche.', 'Could not duplicate the task.'), 'error');
+      return;
+    }
+    state.tasks.unshift(copy);
+    saveTasks();
+    state.selected = copy.id;
+    state.expandedRuns.clear();
+    renderAll();
+    toast(t('Tâche dupliquée', 'Task duplicated'), 'ok');
+  }
 
   function toggleTask(task) {
     if (running.has(task.id)) return;
@@ -1074,6 +1238,7 @@
           frequency: editing.frequency,
           time: editing.time,
           weekday: editing.weekday,
+          weekdays: C.readWeekdays(editing),
           day: editing.day,
           date: editing.date,
           emoji: editing.emoji,
@@ -1086,6 +1251,14 @@
           frequency: C.FREQUENCIES.includes(draft.frequency) ? draft.frequency : 'weekly',
           time: draft.time || '09:00',
           weekday: Number.isInteger(draft.weekday) ? draft.weekday : now.getDay(),
+          weekdays: C.cleanWeekdays(
+            Array.isArray(draft.weekdays) && draft.weekdays.length
+              ? draft.weekdays
+              : Number.isInteger(draft.weekday)
+                ? draft.weekday
+                : now.getDay(),
+            now.getDay(),
+          ),
           day: Number.isInteger(draft.day) ? draft.day : 1,
           date: isDateKey(draft.date) ? draft.date : todayKey(),
           emoji: draft.emoji || '⏰',
@@ -1183,15 +1356,19 @@
     // Champs conditionnels (jour de semaine, jour du mois, date)
     const condValues = {
       weekday: String(initial.weekday),
+      weekdays: Array.isArray(initial.weekdays) && initial.weekdays.length ? initial.weekdays.slice() : [Number(initial.weekday) || 0],
       day: String(initial.day),
       date: isDateKey(initial.date) ? initial.date : todayKey(),
     };
     function readCondValues() {
       if (!condEl) return;
-      const w = condEl.querySelector('.fsw-pl-f-weekday');
+      const chips = [...condEl.querySelectorAll('.fsw-pl-weekday-chip')];
+      if (chips.length) {
+        const picked = chips.filter((chip) => chip.dataset.on === 'true').map((chip) => Number(chip.dataset.day));
+        condValues.weekdays = C.cleanWeekdays(picked, 1);
+      }
       const d = condEl.querySelector('.fsw-pl-f-day');
       const dt = condEl.querySelector('.fsw-pl-f-date');
-      if (w) condValues.weekday = w.value;
       if (d) condValues.day = d.value;
       if (dt) condValues.date = dt.value;
     }
@@ -1199,15 +1376,47 @@
       const zone = el('div', 'fsw-pl-cond');
       const freq = freqSelect.value;
       if (freq === 'weekly') {
-        const select = el('select', 'fsw-pl-input fsw-pl-select fsw-pl-f-weekday');
+        const picked = C.cleanWeekdays(condValues.weekdays, 1);
+        condValues.weekdays = picked;
+        const chips = el('div', 'fsw-pl-weekdays');
+        chips.setAttribute('role', 'group');
+        chips.setAttribute('aria-label', t('Jours de la semaine', 'Days of the week'));
+        const paint = () => {
+          for (const chip of chips.querySelectorAll('.fsw-pl-weekday-chip')) {
+            const on = condValues.weekdays.includes(Number(chip.dataset.day));
+            chip.dataset.on = String(on);
+            chip.setAttribute('aria-pressed', String(on));
+          }
+        };
         for (const day of C.WEEKDAYS) {
-          const opt = el('option', '', FR ? day.label : day.en || day.label);
-          opt.value = String(day.value);
-          select.append(opt);
+          const on = picked.includes(day.value);
+          const chip = button(
+            'fsw-pl-weekday-chip',
+            FR ? day.short : day.enShort,
+            () => {
+              const current = condValues.weekdays;
+              if (current.includes(day.value)) {
+                if (current.length === 1) return;
+                condValues.weekdays = current.filter((value) => value !== day.value);
+              } else {
+                condValues.weekdays = C.cleanWeekdays([...current, day.value], 1);
+              }
+              condValues.weekday = String(C.primaryWeekday(condValues.weekdays));
+              paint();
+            },
+            { title: FR ? day.label : day.en, dataset: { day: String(day.value), on: String(on) } },
+          );
+          chip.setAttribute('aria-pressed', String(on));
+          chips.append(chip);
         }
-        select.value = condValues.weekday;
-        if (!select.value) select.value = String(C.WEEKDAYS[0].value);
-        zone.append(field(t('Jour de la semaine', 'Day of the week'), select));
+        paint();
+        zone.append(
+          field(
+            t('Jours de la semaine', 'Days of the week'),
+            chips,
+            t('Choisis un ou plusieurs jours.', 'Pick one or more days.'),
+          ),
+        );
       } else if (freq === 'monthly') {
         const input = el('input', 'fsw-pl-input fsw-pl-f-day');
         input.type = 'number';
@@ -1262,6 +1471,7 @@
     form.append(foot);
     form.addEventListener('submit', (e) => {
       e.preventDefault();
+      readCondValues();
       submitTaskForm(form, editing, condValues);
     });
     dialog.append(form);
@@ -1289,8 +1499,11 @@
       if (target) target.focus();
       return;
     }
-    let weekday = Number(val('.fsw-pl-f-weekday') || condValues.weekday);
-    if (!Number.isInteger(weekday) || weekday < 0 || weekday > 6) weekday = 1;
+    const pickedDays =
+      Array.isArray(condValues.weekdays) && condValues.weekdays.length
+        ? C.cleanWeekdays(condValues.weekdays, 1)
+        : C.cleanWeekdays(Number(condValues.weekday), 1);
+    const weekday = C.primaryWeekday(pickedDays);
     let day = Number(val('.fsw-pl-f-day') || condValues.day);
     if (!Number.isFinite(day)) day = 1;
     day = Math.min(31, Math.max(1, Math.trunc(day)));
@@ -1305,6 +1518,7 @@
       frequency: freq,
       time: val('.fsw-pl-f-time') || '09:00',
       weekday,
+      weekdays: pickedDays,
       day,
       date: freq === 'once' ? date : '',
       enabled,

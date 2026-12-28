@@ -1,0 +1,456 @@
+/* Extras FS Plus : palette de commandes, aide intégrée, sauvegarde, mode économie.
+   Styles concaténés après plan.css. Tout est préfixé .fsw-ex- ou #fsw-ex-. */
+
+#fsw-ex-palette-btn,
+#fsw-ex-help-btn {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+}
+
+.fsw-ex-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 240;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 12vh 16px 24px;
+  box-sizing: border-box;
+  background: rgba(4, 6, 10, .46);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+}
+
+.fsw-ex-overlay[hidden] {
+  display: none !important;
+}
+
+.fsw-ex-dialog,
+.fsw-ex-dialog * {
+  box-sizing: border-box;
+}
+
+.fsw-ex-dialog {
+  width: min(620px, 100%);
+  max-height: min(78vh, 720px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, .13);
+  background: #12141b;
+  color: #f3f4f7;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 255, 255, .05);
+  font-family: -apple-system, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  font-size: 13px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+.fsw-ex-dialog button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.fsw-ex-dialog input {
+  font: inherit;
+  color: inherit;
+}
+
+/* --- Palette de commandes -------------------------------------------------------------------- */
+
+.fsw-ex-palette-overlay {
+  padding-top: 14vh;
+}
+
+.fsw-ex-palette {
+  width: min(560px, 100%);
+}
+
+.fsw-ex-palette-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, .08);
+}
+
+.fsw-ex-palette-ico {
+  width: 17px;
+  height: 17px;
+  flex: none;
+  color: #9ca3af;
+}
+
+.fsw-ex-palette-input {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font-size: 15px;
+  color: #f3f4f7;
+}
+
+.fsw-ex-palette-input::placeholder {
+  color: #7c8392;
+}
+
+.fsw-ex-kbd {
+  flex: none;
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, .12);
+  background: rgba(255, 255, 255, .05);
+  color: #9ca3af;
+  font-size: 10.5px;
+  font-family: inherit;
+}
+
+.fsw-ex-palette-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.fsw-ex-palette-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 11px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #e5e7eb;
+  text-align: left;
+  transition: background-color .1s ease, color .1s ease;
+}
+
+.fsw-ex-palette-item:hover,
+.fsw-ex-palette-item[data-active=true] {
+  background: rgba(255, 255, 255, .08);
+  color: #fff;
+}
+
+.fsw-ex-palette-item[data-active=true] {
+  box-shadow: inset 2px 0 0 #60a5fa;
+}
+
+.fsw-ex-item-main {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fsw-ex-item-tag {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  color: #86efac;
+  background: rgba(34, 197, 94, .14);
+  border: 1px solid rgba(34, 197, 94, .3);
+}
+
+.fsw-ex-palette-empty {
+  padding: 24px 12px;
+  text-align: center;
+  color: #9ca3af;
+  font-size: 12.5px;
+}
+
+.fsw-ex-palette-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 8px 14px;
+  border-top: 1px solid rgba(255, 255, 255, .08);
+  color: #8b93a1;
+  font-size: 11px;
+}
+
+/* --- Centre d'aide ---------------------------------------------------------------------------- */
+
+.fsw-ex-help {
+  width: min(680px, 100%);
+}
+
+.fsw-ex-help-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 16px;
+  border-bottom: 1px solid rgba(255, 255, 255, .08);
+}
+
+.fsw-ex-help-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.fsw-ex-help-ico {
+  width: 19px;
+  height: 19px;
+  flex: none;
+  color: #93c5fd;
+}
+
+.fsw-ex-help-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: #f3f4f7;
+}
+
+.fsw-ex-badge {
+  flex: none;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(96, 165, 250, .35);
+  background: rgba(59, 130, 246, .16);
+  color: #bfdbfe;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: .06em;
+}
+
+.fsw-ex-icon-btn {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #a1a1aa;
+}
+
+.fsw-ex-icon-btn:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, .09);
+}
+
+.fsw-ex-icon-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+.fsw-ex-help-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 6px 18px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.fsw-ex-help-section {
+  padding: 11px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, .06);
+}
+
+.fsw-ex-help-section:last-of-type {
+  border-bottom: 0;
+}
+
+.fsw-ex-help-section h3 {
+  margin: 0 0 5px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #f3f4f7;
+}
+
+.fsw-ex-help-section p {
+  margin: 0 0 5px;
+  font-size: 12.5px;
+  color: #b8bfcb;
+}
+
+.fsw-ex-help-section p:last-child {
+  margin-bottom: 0;
+}
+
+.fsw-ex-help-tip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(96, 165, 250, .22);
+  background: rgba(59, 130, 246, .1);
+  color: #cfe0fb;
+  font-size: 12px;
+}
+
+.fsw-ex-help-tip svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+/* --- Confirmation ----------------------------------------------------------------------------- */
+
+.fsw-ex-confirm-overlay {
+  align-items: center;
+  padding-top: 24px;
+}
+
+.fsw-ex-confirm-overlay .fsw-ex-dialog {
+  width: min(430px, 100%);
+  padding: 18px;
+  gap: 6px;
+}
+
+.fsw-ex-confirm-title {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 600;
+}
+
+.fsw-ex-confirm-text {
+  margin: 0;
+  color: #b8bfcb;
+  font-size: 12.5px;
+}
+
+.fsw-ex-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.fsw-ex-btn {
+  height: 32px;
+  padding: 0 13px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, .14);
+  background: rgba(255, 255, 255, .05);
+  color: #e5e7eb;
+  font-size: 12.5px;
+}
+
+.fsw-ex-btn:hover {
+  background: rgba(255, 255, 255, .1);
+  color: #fff;
+}
+
+.fsw-ex-btn-primary {
+  border-color: rgba(96, 165, 250, .55);
+  background: #2563eb;
+  color: #fff;
+}
+
+.fsw-ex-btn-primary:hover {
+  background: #3b82f6;
+}
+
+.fsw-ex-btn-danger {
+  border-color: rgba(248, 113, 113, .5);
+  background: #b91c1c;
+}
+
+.fsw-ex-btn-danger:hover {
+  background: #dc2626;
+}
+
+/* --- Notifications des extras ----------------------------------------------------------------- */
+
+.fsw-ex-toasts {
+  position: fixed;
+  left: 50%;
+  bottom: 22px;
+  transform: translateX(-50%);
+  z-index: 250;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.fsw-ex-toast {
+  max-width: min(480px, 88vw);
+  padding: 9px 14px;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 255, 255, .13);
+  background: rgba(18, 20, 27, .96);
+  color: #f3f4f7;
+  font-family: -apple-system, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  font-size: 12.5px;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, .42);
+  animation: fsw-ex-toast-in .16s ease;
+}
+
+.fsw-ex-toast[data-kind=ok] {
+  border-color: rgba(74, 222, 128, .4);
+}
+
+.fsw-ex-toast[data-kind=error] {
+  border-color: rgba(248, 113, 113, .45);
+}
+
+@keyframes fsw-ex-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* --- Mode économie : animations, flocons et flous coupés -------------------------------------- */
+
+html[data-fsp-eco] .fsw-winter {
+  display: none !important;
+}
+
+html[data-fsp-eco] #fsw-colocs,
+html[data-fsp-eco] #fsw-plan,
+html[data-fsp-eco] .fsw-ex-overlay,
+html[data-fsp-eco] .fsw-ex-dialog {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+html[data-fsp-eco] .fsw-ex-toast {
+  animation: none !important;
+}
+
+html[data-fsp-eco] *,
+html[data-fsp-eco] *::before,
+html[data-fsp-eco] *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fsw-ex-toast {
+    animation: none;
+  }
+}

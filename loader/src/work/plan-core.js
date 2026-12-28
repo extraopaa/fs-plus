@@ -161,6 +161,47 @@
         'Prépare un point budget simple : rappelle-moi de vérifier mes dépenses de la semaine, ' +
         'propose une méthode rapide pour les trier et donne une astuce pour économiser un peu cette semaine.',
     },
+    {
+      id: 'revisions-espacees',
+      label: 'Révisions espacées',
+      emoji: '🧠',
+      category: 'etudes',
+      hint: 'Deux rappels par semaine pour revoir tes leçons.',
+      frequency: 'weekly',
+      weekdays: [1, 4],
+      time: '18:00',
+      prompt:
+        "Fais-moi réviser avec la méthode des répétitions espacées : pose-moi 3 questions courtes " +
+        "sur une matière vue récemment (ou choisis une matière scolaire utile si je n'ai rien précisé), " +
+        "corrige mes réponses et indique ce qu'il faut revoir la prochaine fois.",
+    },
+    {
+      id: 'suivi-notes',
+      label: 'Suivi de mes notes',
+      emoji: '📈',
+      category: 'etudes',
+      hint: 'Faire le point sur ses résultats et progresser.',
+      frequency: 'weekly',
+      weekday: 5,
+      time: '17:30',
+      prompt:
+        'Aide-moi à faire le point sur mes résultats de la semaine : propose-moi un tableau simple ' +
+        'pour noter mes notes par matière, repère les points forts et les difficultés, puis fixe ' +
+        'un petit objectif de révision pour la semaine prochaine.',
+    },
+    {
+      id: 'rappels-echeances',
+      label: "Rappels d'échéances",
+      emoji: '📌',
+      category: 'quotidien',
+      hint: 'Un rappel court pour ne rien rater.',
+      frequency: 'daily',
+      time: '08:00',
+      prompt:
+        'Rappelle-moi les échéances importantes des prochains jours (devoirs, contrôles, projets, ' +
+        "rendez-vous) et propose un ordre de priorité avec une seule action à faire aujourd'hui. " +
+        "Si je ne t'ai rien précisé, donne-moi une méthode simple pour suivre mes échéances.",
+    },
   ];
 
   // --- Dates et heures ---------------------------------------------------------------------------
@@ -231,6 +272,39 @@
     const serial = (++idSerial).toString(36);
     const rand = Math.random().toString(36).slice(2, 6) || '0';
     return `${p}-${stamp}-${serial}-${rand}`;
+  };
+
+  // Jours d'une tâche hebdomadaire : `weekdays` (plusieurs jours) avec repli sur `weekday`.
+  const cleanWeekdays = (value, fallback = 1) => {
+    const list = [];
+    const add = (raw) => {
+      const n = Number(raw);
+      if (Number.isInteger(n) && n >= 0 && n <= 6 && !list.includes(n)) list.push(n);
+    };
+    if (Array.isArray(value)) {
+      for (const raw of value.slice(0, 7)) add(raw);
+    } else if (value !== undefined && value !== null && value !== '') {
+      add(value);
+    }
+    if (!list.length) add(fallback);
+    return list.sort((a, b) => a - b);
+  };
+
+  const WEEK_ORDER = WEEKDAYS.map((day) => day.value);
+
+  const primaryWeekday = (values, fallback = 1) => {
+    const list = cleanWeekdays(values, fallback);
+    for (const day of WEEK_ORDER) {
+      if (list.includes(day)) return day;
+    }
+    return list[0];
+  };
+
+  const readWeekdays = (src) => {
+    if (src && typeof src === 'object' && Array.isArray(src.weekdays) && src.weekdays.length) {
+      return cleanWeekdays(src.weekdays, 1);
+    }
+    return cleanWeekdays(src && typeof src === 'object' ? src.weekday : undefined, 1);
   };
 
   const clipText = (value, max) => {
@@ -309,13 +383,17 @@
     const tpl = templateById(templateId);
     if (!tpl) return null;
     const base = asDate(now) || new Date();
+    const weekdays = Array.isArray(tpl.weekdays) && tpl.weekdays.length
+      ? cleanWeekdays(tpl.weekdays, 1)
+      : cleanWeekdays(Number.isInteger(tpl.weekday) ? tpl.weekday : 1, 1);
     return {
       name: tpl.label,
       emoji: tpl.emoji,
       prompt: tpl.prompt,
       frequency: tpl.frequency,
       time: tpl.time,
-      weekday: Number.isInteger(tpl.weekday) ? tpl.weekday : 1,
+      weekday: primaryWeekday(weekdays),
+      weekdays,
       day: Number.isInteger(tpl.day) ? tpl.day : 1,
       date: tpl.frequency === 'once' ? addDays(dayKey(base), tpl.offsetDays ?? 1) : '',
       templateId: tpl.id,
@@ -351,11 +429,10 @@
     }
 
     if (freq === 'weekly') {
-      const wdRaw = Number(task.weekday);
-      const target = Number.isFinite(wdRaw) ? ((Math.trunc(wdRaw) % 7) + 7) % 7 : 1;
+      const targets = readWeekdays(task);
       for (let off = 0; off <= 7; off++) {
         const cand = new Date(y, mo, d + off, h, m, 0, 0);
-        if (cand.getDay() === target && cand.getTime() > base.getTime()) return cand;
+        if (targets.includes(cand.getDay()) && cand.getTime() > base.getTime()) return cand;
       }
       return null;
     }
@@ -396,6 +473,7 @@
     const frequency = normalizeFrequency(input.frequency);
     const date = frequency === 'once' && isDayKey(input.date) ? input.date : '';
     if (frequency === 'once' && !date) return null;
+    const weekdays = readWeekdays(input);
     const task = {
       id,
       name: cleanName(input.name) || cleanName(prompt.slice(0, 60)) || 'Tâche planifiée',
@@ -404,7 +482,8 @@
       model: normalizeModel(input.model),
       frequency,
       time: timeValid(input.time) ? input.time : '09:00',
-      weekday: intInRange(input.weekday, 0, 6, 1),
+      weekday: primaryWeekday(weekdays),
+      weekdays,
       day: intInRange(input.day, 1, 31, 1),
       date,
       enabled: input.enabled !== false,
@@ -438,6 +517,7 @@
     const has = (key) => Object.prototype.hasOwnProperty.call(p, key);
     const nowDate = asDate(now) || new Date();
     const oldDate = isDayKey(base.date) ? base.date : '';
+    const baseWeekdays = readWeekdays(base);
     const out = {
       id: typeof base.id === 'string' ? base.id : '',
       name: cleanName(base.name) || 'Tâche planifiée',
@@ -446,7 +526,8 @@
       model: normalizeModel(base.model),
       frequency: normalizeFrequency(base.frequency),
       time: timeValid(base.time) ? base.time : '09:00',
-      weekday: intInRange(base.weekday, 0, 6, 1),
+      weekday: primaryWeekday(baseWeekdays),
+      weekdays: baseWeekdays,
       day: intInRange(base.day, 1, 31, 1),
       date: oldDate,
       enabled: base.enabled !== false,
@@ -468,7 +549,17 @@
     }
     if (has('frequency') && FREQUENCIES.includes(p.frequency)) out.frequency = p.frequency;
     if (has('time') && timeValid(p.time)) out.time = p.time;
-    if (has('weekday')) out.weekday = intInRange(p.weekday, 0, 6, out.weekday);
+    if (has('weekdays')) {
+      out.weekdays = cleanWeekdays(p.weekdays, primaryWeekday(out.weekdays));
+      out.weekday = primaryWeekday(out.weekdays);
+    }
+    if (has('weekday') && !has('weekdays')) {
+      const day = intInRange(p.weekday, 0, 6, out.weekday);
+      if (day !== out.weekday || !has('frequency')) {
+        out.weekdays = [day];
+        out.weekday = day;
+      }
+    }
     if (has('day')) out.day = intInRange(p.day, 1, 31, out.day);
     if (has('date') && isDayKey(p.date)) out.date = p.date;
     if (has('enabled')) out.enabled = Boolean(p.enabled);
@@ -500,6 +591,7 @@
     if (!prompt) return null;
     const baseNow = asDate(now) || new Date();
     const frequency = normalizeFrequency(raw.frequency);
+    const weekdays = readWeekdays(raw);
     const task = {
       id,
       name: cleanName(raw.name) || cleanName(prompt.slice(0, 60)) || 'Tâche planifiée',
@@ -508,7 +600,8 @@
       model: normalizeModel(raw.model),
       frequency,
       time: timeValid(raw.time) ? raw.time : '09:00',
-      weekday: intInRange(raw.weekday, 0, 6, 1),
+      weekday: primaryWeekday(weekdays),
+      weekdays,
       day: intInRange(raw.day, 1, 31, 1),
       date: frequency === 'once' && isDayKey(raw.date) ? raw.date : '',
       enabled: raw.enabled !== false,
@@ -590,6 +683,49 @@
     return { ...base, runs: [entry, ...prev].slice(0, MAX_RUNS), lastRunAt: at };
   };
 
+  /// Copie d'une tâche : nouvel identifiant, nom « (copie) », historique vidé, prochaine
+  /// exécution recalculée depuis maintenant.
+  const duplicateTask = (task, now = new Date(), makeId = newId) => {
+    if (!task || typeof task !== 'object' || Array.isArray(task)) return null;
+    const mk = typeof makeId === 'function' ? makeId : newId;
+    const source = normalizeTask({ ...task, id: typeof task.id === 'string' && task.id ? task.id : 'source' }, now) || task;
+    const weekdays = readWeekdays(source);
+    const suffix = ' (copie)';
+    const baseName = cleanName(source.name) || 'Tâche';
+    const copyName = `${baseName.slice(0, Math.max(0, MAX_NAME - suffix.length)).trim()}${suffix}`;
+    return buildBaseTask(
+      {
+        name: copyName,
+        emoji: source.emoji,
+        prompt: source.prompt,
+        model: source.model,
+        frequency: source.frequency,
+        time: source.time,
+        weekday: primaryWeekday(weekdays),
+        weekdays,
+        day: source.day,
+        date: source.date,
+        enabled: source.enabled !== false,
+        templateId: source.templateId,
+      },
+      now,
+      String(mk('task')),
+    );
+  };
+
+  /// Active ou met en pause toutes les tâches en une fois ; renvoie la nouvelle liste.
+  const setAllEnabled = (tasks, enabled, now = new Date()) => {
+    if (!Array.isArray(tasks)) return [];
+    const on = Boolean(enabled);
+    const out = [];
+    for (const task of tasks) {
+      if (!task || typeof task !== 'object') continue;
+      const updated = updateTask(task, { enabled: on }, now);
+      if (updated) out.push(updated);
+    }
+    return out;
+  };
+
   // --- Libellés ----------------------------------------------------------------------------------
 
   const formatWith = (locale, options, date) => {
@@ -614,12 +750,26 @@
     return short ? day.enShort : day.en;
   };
 
+  /// Liste lisible de jours (« lundi, mercredi et vendredi » / « Mon Wed Fri »).
+  const weekdaysLabel = (values, FR = true, short = false) => {
+    const list = cleanWeekdays(values, 1);
+    const names = WEEKDAYS.filter((day) => list.includes(day.value)).map((day) =>
+      FR ? (short ? day.short : day.label) : (short ? day.enShort : day.en),
+    );
+    if (!names.length) return '';
+    if (short) return names.join(' ');
+    const parts = FR ? names.map((name) => name.toLowerCase()) : names;
+    if (parts.length === 1) return parts[0];
+    const head = parts.slice(0, -1).join(', ');
+    return FR ? `${head} et ${parts[parts.length - 1]}` : `${head} and ${parts[parts.length - 1]}`;
+  };
+
   const scheduleLabel = (task, FR = true) => {
     if (!task || typeof task !== 'object') return '';
     const time = timeValid(task.time) ? task.time : '09:00';
     if (task.frequency === 'weekly') {
-      const name = weekdayLabel(task.weekday, FR) || (FR ? 'lundi' : 'Monday');
-      return FR ? `Chaque ${name.toLowerCase()} à ${time}` : `Every ${name} at ${time}`;
+      const name = weekdaysLabel(readWeekdays(task), FR) || (FR ? 'lundi' : 'Monday');
+      return FR ? `Chaque ${name} à ${time}` : `Every ${name} at ${time}`;
     }
     if (task.frequency === 'monthly') {
       const d = intInRange(task.day, 1, 31, 1);
@@ -637,7 +787,7 @@
     if (!task || typeof task !== 'object') return '';
     const time = timeValid(task.time) ? task.time : '09:00';
     if (task.frequency === 'weekly') {
-      const name = weekdayLabel(task.weekday, FR, true) || (FR ? 'Lun.' : 'Mon');
+      const name = weekdaysLabel(readWeekdays(task), FR, true) || (FR ? 'Lun.' : 'Mon');
       return `${name} ${time}`;
     }
     if (task.frequency === 'monthly') {
@@ -705,6 +855,34 @@
     return best;
   };
 
+  /// Export Markdown d'une tâche : consigne complète et historique des exécutions.
+  const taskToMarkdown = (task, FR = true) => {
+    if (!task || typeof task !== 'object') return '';
+    const title = `${cleanEmoji(task.emoji, '⏰')} ${cleanName(task.name) || 'Tâche'}`.trim();
+    const lines = [
+      `# ${title}`,
+      '',
+      `${FR ? 'Rythme' : 'Schedule'} : ${scheduleLabel(task, FR)}`,
+      '',
+      `## ${FR ? 'Consigne' : 'Instruction'}`,
+      '',
+      String(task.prompt ?? '').trim(),
+      '',
+      `## ${FR ? 'Historique' : 'History'}`,
+      '',
+    ];
+    const runs = Array.isArray(task.runs) ? task.runs : [];
+    if (!runs.length) lines.push(FR ? '_Aucune exécution._' : '_No run yet._', '');
+    for (const run of runs) {
+      if (!run || typeof run !== 'object') continue;
+      const when = runTimeLabel(run.at, FR) || dayKey(new Date(Number(run.at) || Date.now()));
+      lines.push(`### ${when} — ${run.ok ? (FR ? 'réussi' : 'ok') : FR ? 'échec' : 'failed'}`, '');
+      const body = String(run.ok ? run.text || '' : run.error || run.text || '').trim();
+      if (body) lines.push(body, '');
+    }
+    return `${lines.join('\n').replace(/\n{3,}/g, '\n\n').trim()}\n`;
+  };
+
   window.fsPlanCore = {
     MAX_TASKS,
     MAX_NAME,
@@ -739,6 +917,13 @@
     normalizeTask,
     normalizeTasks,
     syncTasks,
+    cleanWeekdays,
+    primaryWeekday,
+    readWeekdays,
+    duplicateTask,
+    setAllEnabled,
+    weekdaysLabel,
+    taskToMarkdown,
     templateDraft,
     scheduleLabel,
     shortSchedule,

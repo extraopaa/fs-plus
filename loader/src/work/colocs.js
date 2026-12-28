@@ -17,6 +17,7 @@
     active: 'fsp-colocs:active',
     selected: 'fsp-colocs:selected',
     chief: 'fsp-colocs:chief',
+    groups: 'fsp-colocs:groups',
   };
   const WORK_BASE = 910000000;
 
@@ -79,6 +80,13 @@
     crown: 'M4 18h16M5 8l4 4 3-6 3 6 4-4-1 8H6z',
     chevron: 'M6 9l6 6 6-6',
     history: 'M3 12a9 9 0 1 0 3-6.7M3 4v5h5M12 8v4l3 2',
+    download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
+    share: 'M12 15V4M8 7l4-4 4 4M5 12v7h14v-7',
+    pin: 'M9 4h6l-1 6 3 3v2H7v-2l3-3zM12 15v6',
+    archive: 'M4 5h16v4H4zM6 9v10h12V9M10 13h4',
+    paperclip: 'M20 11l-8 8a5 5 0 0 1-7-7l9-9a3 3 0 0 1 4 4l-9 9a1.5 1.5 0 0 1-2-2l8-8',
+    brain: 'M9 4a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 2 5 3 3 0 0 0 3 3V4zM15 4a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-2 5 3 3 0 0 1-3 3V4zM12 4v16',
+    reload: 'M20 12a8 8 0 1 1-2.3-5.7M20 4v4h-4',
   };
 
   function icon(name, className) {
@@ -135,6 +143,7 @@
   const state = {
     open: false,
     bots: [],
+    groups: [],
     threads: {},
     active: {},
     selected: '',
@@ -153,7 +162,14 @@
     modal: null,
     confirm: null,
     focusComposer: false,
+    showArchived: false,
+    editDraft: null,
   };
+
+  // Pièces jointes en cours de rédaction et fichiers à envoyer (clé = id du message).
+  let composerFiles = [];
+  let composerFilesKey = '';
+  const pendingFiles = new Map();
 
   let idSerial = 0;
   const newId = () => `${Date.now().toString(36)}-${++idSerial}`;
@@ -162,7 +178,7 @@
   const newThreadId = () => `t${Date.now().toString(36)}${(++threadSerial).toString(36)}${Math.random().toString(36).slice(2, 5)}`;
 
   const makeThread = () => {
-    const th = { id: newThreadId(), title: '', at: Date.now(), messages: [] };
+    const th = { id: newThreadId(), title: '', at: Date.now(), messages: [], pinned: false, archived: false };
     seenThreadIds.add(th.id);
     return th;
   };
@@ -174,13 +190,20 @@
     seenThreadIds.add(id);
     const rawMessages = Array.isArray(raw.messages) ? raw.messages : [];
     const messages = C.trimMessages(rawMessages).map((m) =>
-      (m.role === 'tool' && m.state === 'running') || (m.role === 'delegate' && m.state === 'running')
+      (m.role === 'tool' || m.role === 'delegate' || m.role === 'group') && m.state === 'running'
         ? { ...m, state: 'failed' }
         : m,
     );
     const title = String(raw.title || '').slice(0, 80);
     const at = Number(raw.at) || (messages.length ? Number(messages[messages.length - 1].at) || Date.now() : Date.now());
-    return { id, title: C.threadTitle(messages) || title, at, messages };
+    return {
+      id,
+      title: C.threadTitle(messages) || title,
+      at,
+      messages,
+      pinned: Boolean(raw.pinned),
+      archived: Boolean(raw.archived),
+    };
   }
 
   function threadsOf(botId) {
@@ -206,6 +229,9 @@
   const messagesOf = (botId) => activeThread(botId).messages;
   const threadById = (botId, threadId) => threadsOf(botId).find((th) => th.id === threadId) || null;
   const selectedBot = () => state.bots.find((b) => b.id === state.selected) || null;
+  const selectedGroup = () => state.groups.find((g) => g.id === state.selected) || null;
+  const selectedTarget = () => selectedBot() || selectedGroup();
+  const ownerById = (id) => state.bots.find((b) => b.id === id) || state.groups.find((g) => g.id === id) || null;
 
   const threadHasRunningDelegate = (thread) =>
     Boolean(thread && Array.isArray(thread.messages) && thread.messages.some((m) => m && m.role === 'delegate' && m.state === 'running'));
@@ -227,7 +253,7 @@
 
   function saveThreads() {
     const out = {};
-    for (const bot of state.bots) {
+    for (const bot of [...state.bots, ...state.groups]) {
       const list = Array.isArray(state.threads[bot.id]) ? state.threads[bot.id] : [];
       const activeId = state.active[bot.id];
       const kept = list
@@ -236,6 +262,8 @@
             th &&
             (th.messages.length > 0 ||
               th.id === activeId ||
+              th.pinned ||
+              th.archived ||
               state.running.has(th.id) ||
               threadHasRunningDelegate(th)),
         )
@@ -244,11 +272,19 @@
           title: C.threadTitle(th.messages) || th.title || '',
           at: Number(th.at) || Date.now(),
           messages: C.trimMessages(th.messages),
+          pinned: Boolean(th.pinned),
+          archived: Boolean(th.archived),
         }));
       if (kept.length) out[bot.id] = kept;
     }
     store.set(KEYS.threads, out);
   }
+
+  const saveGroups = () =>
+    store.set(
+      KEYS.groups,
+      state.groups.map((g) => C.normalizeGroup(g)).filter((g) => g && g.id),
+    );
 
   const saveActive = () => store.set(KEYS.active, { ...state.active });
   const saveSelected = () => store.set(KEYS.selected, state.selected);
@@ -291,7 +327,8 @@
     const rawThreads = store.get(KEYS.threads, null);
     const legacy = store.get(KEYS.chats, null);
     const rawActive = store.get(KEYS.active, {});
-    for (const bot of state.bots) {
+    state.groups = C.normalizeGroups(store.get(KEYS.groups, []));
+    for (const bot of [...state.bots, ...state.groups]) {
       const arr =
         rawThreads && typeof rawThreads === 'object' && Array.isArray(rawThreads[bot.id]) ? rawThreads[bot.id] : [];
       const threads = [];
@@ -318,9 +355,10 @@
     }
 
     const saved = store.get(KEYS.selected, '');
-    state.selected = state.bots.some((b) => b.id === saved) ? saved : state.bots[0]?.id || '';
+    state.selected = ownerById(saved) ? saved : state.bots[0]?.id || state.groups[0]?.id || '';
 
     if (listDirty) saveList();
+    saveGroups();
     saveThreads();
     saveActive();
     if (legacy !== null) {
@@ -348,6 +386,7 @@
   let sendBtn = null;
   let stopInline = null;
   let streamBubble = null;
+  let attachBar = null;
   let composerBotId = '';
   const streamTimers = new Map();
   const delegateTimers = new Map();
@@ -654,10 +693,76 @@
 
   // --- Rendu : liste des colocs -----------------------------------------------------------------
 
+  function openSearchHit(hit) {
+    if (!hit || !ownerById(hit.ownerId)) return;
+    if (hit.kind === 'group') selectGroup(hit.ownerId);
+    else selectBot(hit.ownerId);
+    if (hit.threadId && threadById(hit.ownerId, hit.threadId)) switchThread(hit.ownerId, hit.threadId);
+  }
+
+  function buildSearchResults(query) {
+    const hits = C.searchColocs({
+      bots: state.bots,
+      groups: state.groups,
+      threads: state.threads,
+      query,
+      limit: 40,
+    });
+    const box = el('div', 'fsw-cl-results');
+    if (!hits.length) {
+      box.append(el('div', 'fsw-cl-empty-list', t('Aucun résultat.', 'No result.')));
+      return box;
+    }
+    box.append(el('div', 'fsw-cl-side-title', t('Résultats', 'Results')));
+    for (const hit of hits) {
+      const item = button('fsw-cl-result', '', () => openSearchHit(hit));
+      const av = el('span', 'fsw-cl-avatar fsw-cl-result-ico', hit.emoji || '🤖');
+      av.dataset.tone = 'teal';
+      const main = el('span', 'fsw-cl-result-main');
+      const kindLabel =
+        hit.kind === 'memory'
+          ? t('Mémoire', 'Memory')
+          : hit.kind === 'bot'
+            ? t('Coloc', 'Coloc')
+            : hit.kind === 'group'
+              ? t('Groupe', 'Group')
+              : t('Conversation', 'Conversation');
+      main.append(
+        el('span', 'fsw-cl-result-top', `${hit.name} · ${kindLabel}`),
+        el('span', 'fsw-cl-result-title', hit.title || ''),
+        el('span', 'fsw-cl-result-snippet', hit.snippet || ''),
+      );
+      item.append(av, main);
+      if (hit.ownerId === state.selected) item.dataset.on = 'true';
+      box.append(item);
+    }
+    return box;
+  }
+
+  function renderSideFoot() {
+    if (!sideFoot) return;
+    const count = state.bots.length;
+    const groups = state.groups.length;
+    sideFoot.replaceChildren(
+      el(
+        'span',
+        '',
+        `${count} ${count > 1 ? t('colocs', 'Colocs') : t('coloc', 'Coloc')}${groups ? ` · ${groups} ${groups > 1 ? t('groupes', 'groups') : t('groupe', 'group')}` : ''}`,
+      ),
+      el('span', '', 'FranceStudent IA'),
+    );
+  }
+
   function renderSide() {
     if (!sideList) return;
     sideList.replaceChildren();
-    const query = state.filter.trim().toLowerCase();
+    const rawQuery = state.filter.trim();
+    if (rawQuery.length >= 2) {
+      sideList.append(buildSearchResults(rawQuery));
+      renderSideFoot();
+      return;
+    }
+    const query = rawQuery.toLowerCase();
     const bots = state.bots.filter(
       (b) => !query || b.name.toLowerCase().includes(query) || b.role.toLowerCase().includes(query),
     );
@@ -703,13 +808,41 @@
       }
       sideList.append(item);
     }
-    if (sideFoot) {
-      const count = state.bots.length;
-      sideFoot.replaceChildren(
-        el('span', '', `${count} ${count > 1 ? t('colocs', 'Colocs') : t('coloc', 'Coloc')}`),
-        el('span', '', 'FranceStudent IA'),
-      );
+    if (state.groups.length) {
+      sideList.append(el('div', 'fsw-cl-side-title', t('Groupes', 'Groups')));
+      for (const group of state.groups) {
+        const members = C.groupMembers(group, state.bots);
+        const item = button('fsw-cl-item fsw-cl-group-item', '', () => selectGroup(group.id));
+        item.dataset.on = String(group.id === state.selected);
+        item.dataset.id = group.id;
+        item.setAttribute('role', 'option');
+        item.setAttribute('aria-selected', String(group.id === state.selected));
+        const av = el('span', 'fsw-cl-avatar', group.emoji || '🫂');
+        av.dataset.tone = 'sky';
+        item.append(av);
+        const main = el('span', 'fsw-cl-item-main');
+        const top = el('span', 'fsw-cl-item-top');
+        top.append(
+          el('b', 'fsw-cl-item-name', C.groupTitle(group)),
+          el('span', 'fsw-cl-item-role', `${members.length} ${members.length > 1 ? t('membres', 'members') : t('membre', 'member')}`),
+        );
+        const running = botRunning(group.id);
+        const preview = running
+          ? t('Le groupe travaille…', 'The group is working…')
+          : C.lastPreview(messagesOf(group.id)) || t('Nouvelle conversation', 'New conversation');
+        main.append(top, el('span', 'fsw-cl-item-preview', preview));
+        item.append(main);
+        if (running) {
+          const busy = el('span', 'fsw-cl-busy');
+          busy.append(el('i', 'fsw-cl-spin'));
+          item.append(busy);
+        } else if (state.unread.has(group.id) && group.id !== state.selected) {
+          item.append(el('i', 'fsw-cl-unread'));
+        }
+        sideList.append(item);
+      }
     }
+    renderSideFoot();
   }
 
   // --- Rendu : conversation ---------------------------------------------------------------------
@@ -909,6 +1042,17 @@
     return card;
   }
 
+  function buildFilesChips(files) {
+    const box = el('div', 'fsw-cl-msg-files');
+    for (const file of Array.isArray(files) ? files : []) {
+      if (!file || !file.name) continue;
+      const chip = el('span', 'fsw-cl-file-chip');
+      chip.append(icon(file.kind === 'image' ? 'file' : 'paperclip'), el('span', '', file.name));
+      box.append(chip);
+    }
+    return box;
+  }
+
   function buildThread(bot) {
     const thread = activeThread(bot.id);
     const threadId = thread.id;
@@ -919,18 +1063,37 @@
       wrap.append(buildHero(bot));
       return { thread: wrap, bubble };
     }
-    for (const message of messages) {
+    const idle = !state.running.has(threadId);
+    for (let mi = 0; mi < messages.length; mi++) {
+      const message = messages[mi];
       if (!message || typeof message !== 'object') continue;
       if (message.role === 'user') {
         const row = el('div', 'fsw-cl-msg fsw-cl-msg-user');
-        row.append(el('div', 'fsw-cl-bubble', message.text || ''), el('small', 'fsw-cl-time', clock(message.at)));
+        const hasFiles = Array.isArray(message.files) && message.files.length > 0;
+        if (message.text || !hasFiles) row.append(el('div', 'fsw-cl-bubble', message.text || ''));
+        if (hasFiles) row.append(buildFilesChips(message.files));
+        const meta = el('div', 'fsw-cl-msg-meta');
+        meta.append(el('small', 'fsw-cl-time', clock(message.at)));
+        if (idle) {
+          const edit = iconButton('fsw-cl-msg-act', 'edit', t('Modifier le message', 'Edit message'), () => editMessage(bot, message.id));
+          edit.dataset.act = 'edit-message';
+          meta.append(edit);
+        }
+        row.append(meta);
         wrap.append(row);
       } else if (message.role === 'assistant') {
         const row = el('div', 'fsw-cl-msg fsw-cl-msg-bot');
         row.append(avatar(bot, 'fsw-cl-avatar-sm'));
+        const col = el('div', 'fsw-cl-bot-col');
         const body = el('div', 'fsw-cl-bubble fsw-cl-md');
         renderMarkdownInto(body, message.text || '');
-        row.append(body);
+        col.append(body);
+        if (idle && mi === messages.length - 1) {
+          const regen = iconButton('fsw-cl-msg-act', 'reload', t('Régénérer la réponse', 'Regenerate answer'), () => regenerate(bot));
+          regen.dataset.act = 'regenerate';
+          col.append(regen);
+        }
+        row.append(col);
         wrap.append(row);
       } else if (message.role === 'tool') {
         wrap.append(buildTool(message));
@@ -953,6 +1116,128 @@
       wrap.append(row);
     }
     return { thread: wrap, bubble };
+  }
+
+  // --- Groupes : en-tête, fil, composeur ---------------------------------------------------------
+
+  function buildGroupHead(group) {
+    const head = el('header', 'fsw-cl-head');
+    const av = el('span', 'fsw-cl-avatar', group.emoji || '🫂');
+    av.dataset.tone = 'sky';
+    head.append(av);
+    const members = C.groupMembers(group, state.bots);
+    const info = el('div', 'fsw-cl-head-info');
+    info.append(
+      el('b', '', C.groupTitle(group)),
+      el('small', '', members.map((m) => `${m.emoji || '🤖'} ${m.name}`).join(', ') || t('Aucun membre', 'No member')),
+    );
+    head.append(info);
+    const actions = el('div', 'fsw-cl-head-actions');
+    const threadId = activeThreadId(group.id);
+    if (state.running.has(threadId)) {
+      const stop = button('fsw-cl-stop', '', () => stopBot(group.id), { title: t('Arrêter', 'Stop') });
+      stop.append(icon('stop'), el('span', '', 'Stop'));
+      actions.append(stop);
+    }
+    const threads = iconButton('fsw-cl-act', 'history', t('Conversations', 'Conversations'), () => {
+      state.threadsMenu = state.threadsMenu === group.id ? '' : group.id;
+      state.modelMenu = '';
+      renderMain();
+    });
+    threads.dataset.act = 'threads';
+    threads.setAttribute('aria-haspopup', 'menu');
+    threads.setAttribute('aria-expanded', String(state.threadsMenu === group.id));
+    const fresh = iconButton('fsw-cl-act', 'plus', t('Nouvelle conversation', 'New conversation'), () => newThread(group.id));
+    fresh.dataset.act = 'new';
+    const edit = iconButton('fsw-cl-act', 'edit', t('Modifier le groupe', 'Edit group'), () => openGroupModal(group));
+    edit.dataset.act = 'edit';
+    const exportBtn = iconButton('fsw-cl-act', 'download', t('Exporter la conversation en Markdown', 'Export conversation as Markdown'), () => exportConversation(group));
+    exportBtn.dataset.act = 'export';
+    const remove = iconButton('fsw-cl-act', 'trash', t('Supprimer le groupe', 'Delete group'), () => {
+      state.confirm = { kind: 'group', groupId: group.id };
+      renderModal();
+    });
+    remove.dataset.act = 'delete';
+    actions.append(threads, fresh, edit, exportBtn, remove);
+    head.append(actions);
+    if (state.threadsMenu === group.id) head.append(buildThreadsMenu(group));
+    return head;
+  }
+
+  function buildGroupThread(group) {
+    const thread = activeThread(group.id);
+    const wrap = el('div', 'fsw-cl-thread');
+    const messages = thread.messages;
+    if (!messages.length) {
+      const box = el('div', 'fsw-cl-empty');
+      const badge = el('span', 'fsw-cl-empty-ico');
+      badge.append(icon('users'));
+      box.append(badge, el('h2', '', C.groupTitle(group)));
+      const members = C.groupMembers(group, state.bots);
+      box.append(
+        el(
+          'p',
+          '',
+          members.length
+            ? t(
+                `Pose une question au groupe : ${members.map((m) => m.name).join(', ')}. Chaque membre répond avec son propre modèle et sa mémoire.`,
+                `Ask the group a question: ${members.map((m) => m.name).join(', ')}. Each member answers with its own model and memory.`,
+              )
+            : t('Ce groupe ne contient plus de coloc. Modifie-le ou supprime-le.', 'This group has no Coloc left. Edit or delete it.'),
+        ),
+      );
+      wrap.append(box);
+      return wrap;
+    }
+    const idle = !state.running.has(thread.id);
+    for (const message of messages) {
+      if (!message || typeof message !== 'object') continue;
+      if (message.role === 'user') {
+        const row = el('div', 'fsw-cl-msg fsw-cl-msg-user');
+        const hasFiles = Array.isArray(message.files) && message.files.length > 0;
+        if (message.text || !hasFiles) row.append(el('div', 'fsw-cl-bubble', message.text || ''));
+        if (hasFiles) row.append(buildFilesChips(message.files));
+        const meta = el('div', 'fsw-cl-msg-meta');
+        meta.append(el('small', 'fsw-cl-time', clock(message.at)));
+        if (idle) {
+          const edit = iconButton('fsw-cl-msg-act', 'edit', t('Modifier le message', 'Edit message'), () => editMessage(group, message.id));
+          edit.dataset.act = 'edit-message';
+          meta.append(edit);
+        }
+        row.append(meta);
+        wrap.append(row);
+      } else if (message.role === 'group') {
+        const stateName = ['running', 'done', 'failed'].includes(message.state) ? message.state : 'done';
+        const card = el('div', 'fsw-cl-gmsg');
+        card.dataset.state = stateName;
+        card.dataset.bot = message.botId || '';
+        const member = state.bots.find((b) => b.id === message.botId);
+        const h = el('div', 'fsw-cl-gmsg-head');
+        const av = el('span', 'fsw-cl-avatar fsw-cl-avatar-sm', member ? member.emoji || '🤖' : message.emoji || '🤖');
+        av.dataset.tone = member ? member.tone || 'teal' : message.tone || 'teal';
+        h.append(
+          av,
+          el('b', 'fsw-cl-gmsg-name', member ? member.name : message.name || t('Coloc', 'Coloc')),
+          el('small', 'fsw-cl-gmsg-time', clock(message.at)),
+        );
+        card.append(h);
+        if (message.text) {
+          const body = el('div', 'fsw-cl-gmsg-body fsw-cl-md');
+          renderMarkdownInto(body, message.text);
+          card.append(body);
+        } else if (stateName === 'running') {
+          const wait = el('div', 'fsw-cl-gmsg-wait');
+          wait.append(el('i', 'fsw-cl-spin'), el('span', '', t('Réfléchit…', 'Thinking…')));
+          card.append(wait);
+        } else {
+          card.append(el('div', 'fsw-cl-gmsg-wait', t('Pas de réponse.', 'No answer.')));
+        }
+        wrap.append(card);
+      }
+    }
+    const error = state.errors.get(thread.id);
+    if (error) wrap.append(el('div', 'fsw-cl-error', error));
+    return wrap;
   }
 
   function buildModelMenu(bot) {
@@ -986,36 +1271,76 @@
     return menu;
   }
 
-  function buildThreadsMenu(bot) {
+  function buildThreadsMenu(owner) {
     const menu = el('div', 'fsw-cl-threads-menu');
     menu.append(el('div', 'fsw-cl-menu-head', t('Conversations', 'Conversations')));
-    const activeId = activeThreadId(bot.id);
-    for (const thread of threadsOf(bot.id)) {
+    const activeId = activeThreadId(owner.id);
+    const all = threadsOf(owner.id);
+    const shown = C.sortThreads(all.filter((thread) => !thread.archived));
+    const archived = all.filter((thread) => thread.archived);
+    const makeItem = (thread) => {
       const item = el('div', 'fsw-cl-thread-item');
       item.dataset.on = String(thread.id === activeId);
-      const open = button('fsw-cl-thread-open', '', () => switchThread(bot.id, thread.id));
+      const open = button('fsw-cl-thread-open', '', () => switchThread(owner.id, thread.id));
       open.dataset.thread = thread.id;
       const title = C.threadTitle(thread.messages) || thread.title || t('Nouvelle conversation', 'New conversation');
       open.append(
         el('span', 'fsw-cl-thread-name', title),
         el('span', 'fsw-cl-thread-preview', C.lastPreview(thread.messages) || t('Aucun message', 'No messages')),
       );
-      const del = button(
-        'fsw-cl-thread-del',
-        '',
+      const pin = iconButton(
+        'fsw-cl-thread-del fsw-cl-thread-btn',
+        'pin',
+        thread.pinned ? t('Désépingler', 'Unpin') : t('Épingler', 'Pin'),
         (e) => {
-          e.stopPropagation();
+          if (e?.stopPropagation) e.stopPropagation();
+          togglePin(owner.id, thread.id);
+        },
+      );
+      pin.dataset.act = 'pin';
+      pin.dataset.thread = thread.id;
+      const archive = iconButton(
+        'fsw-cl-thread-del fsw-cl-thread-btn',
+        'archive',
+        thread.archived ? t('Désarchiver', 'Unarchive') : t('Archiver', 'Archive'),
+        (e) => {
+          if (e?.stopPropagation) e.stopPropagation();
+          toggleArchive(owner.id, thread.id);
+        },
+      );
+      archive.dataset.act = 'archive';
+      archive.dataset.thread = thread.id;
+      const del = iconButton(
+        'fsw-cl-thread-del',
+        'trash',
+        t('Supprimer la conversation', 'Delete conversation'),
+        (e) => {
+          if (e?.stopPropagation) e.stopPropagation();
           state.threadsMenu = '';
-          state.confirm = { kind: 'thread', botId: bot.id, threadId: thread.id };
+          state.confirm = { kind: 'thread', ownerId: owner.id, threadId: thread.id };
           renderMain();
           renderModal();
         },
-        { title: t('Supprimer la conversation', 'Delete conversation') },
       );
       del.dataset.thread = thread.id;
-      del.append(icon('trash'));
-      item.append(open, del);
-      menu.append(item);
+      item.append(open, pin, archive, del);
+      return item;
+    };
+    if (!shown.length) menu.append(el('div', 'fsw-cl-menu-empty', t('Aucune conversation.', 'No conversation.')));
+    for (const thread of shown) menu.append(makeItem(thread));
+    if (archived.length || state.showArchived) {
+      const more = button(
+        'fsw-cl-thread-more',
+        state.showArchived
+          ? t('Masquer les archives', 'Hide archived')
+          : t(`Afficher les archives (${archived.length})`, `Show archived (${archived.length})`),
+        () => {
+          state.showArchived = !state.showArchived;
+          renderMain();
+        },
+      );
+      menu.append(more);
+      if (state.showArchived) for (const thread of archived) menu.append(makeItem(thread));
     }
     return menu;
   }
@@ -1061,6 +1386,20 @@
     const edit = iconButton('fsw-cl-act', 'edit', t('Modifier le coloc', 'Edit Coloc'), () => openEditModal(bot));
     edit.dataset.act = 'edit';
 
+    const exportMd = iconButton(
+      'fsw-cl-act',
+      'download',
+      t('Exporter la conversation en Markdown', 'Export conversation as Markdown'),
+      () => exportConversation(bot),
+    );
+    exportMd.dataset.act = 'export';
+
+    const exportProfileBtn = iconButton('fsw-cl-act', 'share', t('Exporter le profil', 'Export profile'), () => exportProfile(bot));
+    exportProfileBtn.dataset.act = 'export-profile';
+
+    const memories = iconButton('fsw-cl-act', 'brain', t('Mémoires des colocs', 'Colocs memories'), () => openMemoriesModal());
+    memories.dataset.act = 'memories';
+
     const remove = iconButton('fsw-cl-act', 'trash', t('Supprimer le coloc', 'Delete Coloc'), () => {
       state.confirm = { kind: 'delete', botId: bot.id };
       renderModal();
@@ -1069,7 +1408,7 @@
     remove.hidden = C.isChief(bot);
     if (C.isChief(bot)) remove.style.display = 'none';
 
-    actions.append(threads, fresh, edit, remove);
+    actions.append(threads, fresh, edit, exportMd, exportProfileBtn, memories, remove);
     head.append(actions);
 
     if (state.modelMenu === bot.id) head.append(buildModelMenu(bot));
@@ -1085,9 +1424,9 @@
 
   function syncComposer() {
     if (!inputEl || !sendBtn) return;
-    const bot = selectedBot();
-    const running = Boolean(bot && state.running.has(activeThreadId(bot.id)));
-    sendBtn.disabled = !inputEl.value.trim() || running;
+    const target = selectedTarget();
+    const running = Boolean(target && state.running.has(activeThreadId(target.id)));
+    sendBtn.disabled = !(inputEl.value.trim() || composerFiles.length) || running;
     if (stopInline) {
       stopInline.hidden = !running;
       stopInline.style.display = running ? '' : 'none';
@@ -1096,14 +1435,20 @@
 
   function submitComposer() {
     const bot = selectedBot();
-    if (!bot || !inputEl) return;
-    if (state.running.has(activeThreadId(bot.id))) return;
+    const group = bot ? null : selectedGroup();
+    const target = bot || group;
+    if (!target || !inputEl) return;
+    if (state.running.has(activeThreadId(target.id))) return;
     const text = inputEl.value;
-    if (!text.trim()) return;
+    if (!text.trim() && !composerFiles.length) return;
+    const files = [...composerFiles];
+    composerFiles = [];
+    renderAttachBar();
     inputEl.value = '';
     autoResize();
     syncComposer();
-    sendMessage(bot, text);
+    if (group) sendGroupMessage(group, text, files);
+    else sendMessage(bot, text, files);
   }
 
   function othersOf(bot) {
@@ -1195,6 +1540,9 @@
       showDelegate = false;
     }
 
+    const attachBox = el('div', 'fsw-cl-attach-bar');
+    attachBar = attachBox;
+    renderAttachBar();
     const box = el('div', 'fsw-cl-compose-box');
     const area = el('textarea', 'fsw-cl-input');
     area.rows = 1;
@@ -1232,10 +1580,122 @@
     if (!isRunning) stop.style.display = 'none';
     sendBtn = send;
     stopInline = stop;
-    box.append(area, delBtn, send, stop);
+    box.append(area, buildAttachButton(), delBtn, send, stop);
     foot.append(
+      attachBox,
       box,
       el('small', 'fsw-cl-hint', t('Entrée pour envoyer · Maj+Entrée pour une nouvelle ligne', 'Enter to send · Shift+Enter for a new line')),
+    );
+    return foot;
+  }
+
+  // --- Pièces jointes du composeur -----------------------------------------------------------------
+
+  function buildAttachButton() {
+    const wrap = el('span', 'fsw-cl-attach-wrap');
+    const picker = el('input', 'fsw-cl-file-input');
+    picker.type = 'file';
+    picker.multiple = true;
+    picker.hidden = true;
+    picker.style.display = 'none';
+    const btn = button('fsw-cl-attach-btn', '', () => picker.click(), { title: t('Joindre des fichiers', 'Attach files') });
+    btn.append(icon('paperclip'));
+    picker.addEventListener('change', () => {
+      const files = [...(picker.files || [])];
+      picker.value = '';
+      addComposerFiles(files);
+    });
+    wrap.append(btn, picker);
+    return wrap;
+  }
+
+  function renderAttachBar() {
+    if (!attachBar) return;
+    attachBar.replaceChildren();
+    attachBar.hidden = !composerFiles.length;
+    attachBar.style.display = composerFiles.length ? 'flex' : 'none';
+    for (const item of composerFiles) {
+      const chip = el('span', 'fsw-cl-attach-chip');
+      chip.append(icon(item.kind === 'image' ? 'file' : 'paperclip'), el('span', 'fsw-cl-attach-name', item.name));
+      const x = button(
+        'fsw-cl-attach-x',
+        '',
+        () => {
+          composerFiles = composerFiles.filter((f) => f !== item);
+          renderAttachBar();
+          syncComposer();
+        },
+        { title: t('Retirer', 'Remove') },
+      );
+      x.append(icon('close'));
+      chip.append(x);
+      attachBar.append(chip);
+    }
+  }
+
+  function addComposerFiles(files) {
+    for (const file of Array.isArray(files) ? files : []) {
+      if (!file) continue;
+      if (composerFiles.length >= C.MAX_ATTACHMENTS) {
+        toast(t(`Maximum ${C.MAX_ATTACHMENTS} fichiers par message.`, `Up to ${C.MAX_ATTACHMENTS} files per message.`));
+        break;
+      }
+      if (Number(file.size) > C.MAX_FILE_SIZE) {
+        toast(t(`« ${file.name} » dépasse 25 Mo.`, `"${file.name}" is larger than 25 MB.`));
+        continue;
+      }
+      composerFiles.push({
+        file,
+        name: file.name || 'fichier',
+        kind: String(file.type || '').startsWith('image/') ? 'image' : 'file',
+      });
+    }
+    renderAttachBar();
+    syncComposer();
+  }
+
+  function buildGroupComposer(group, draftValue) {
+    const foot = el('footer', 'fsw-cl-compose');
+    const attachBox = el('div', 'fsw-cl-attach-bar');
+    attachBar = attachBox;
+    renderAttachBar();
+    const box = el('div', 'fsw-cl-compose-box');
+    const area = el('textarea', 'fsw-cl-input');
+    area.rows = 1;
+    area.value = draftValue || '';
+    area.placeholder = t(`Écris à ${C.groupTitle(group)}…`, `Write to ${C.groupTitle(group)}…`);
+    inputEl = area;
+    area.addEventListener('input', () => {
+      autoResize();
+      syncComposer();
+    });
+    area.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+        e.preventDefault();
+        submitComposer();
+      }
+    });
+    const send = button('fsw-cl-send', '', () => submitComposer(), { title: t('Envoyer', 'Send') });
+    send.append(icon('send'));
+    const stop = button('fsw-cl-stop-inline', '', () => stopBot(group.id), { title: t('Arrêter', 'Stop') });
+    stop.append(icon('stop'));
+    const isRunning = state.running.has(activeThreadId(group.id));
+    stop.hidden = !isRunning;
+    if (!isRunning) stop.style.display = 'none';
+    sendBtn = send;
+    stopInline = stop;
+    box.append(area, buildAttachButton(), send, stop);
+    foot.append(
+      attachBox,
+      box,
+      el(
+        'small',
+        'fsw-cl-hint',
+        t(
+          'Entrée pour envoyer · Maj+Entrée pour une nouvelle ligne · chaque membre répond avec son modèle',
+          'Enter to send · Shift+Enter for a new line · each member answers with its own model',
+        ),
+      ),
     );
     return foot;
   }
@@ -1243,30 +1703,48 @@
   function renderMain(forceScroll = false) {
     if (!mainEl) return;
     const bot = selectedBot();
+    const group = bot ? null : selectedGroup();
+    const target = bot || group;
     const oldThread = threadEl;
     const stick = !oldThread || oldThread.scrollHeight - oldThread.scrollTop - oldThread.clientHeight < 90;
     const prevValue = inputEl && mainEl.contains(inputEl) ? inputEl.value : '';
     const hadFocus = Boolean(inputEl && document.activeElement === inputEl);
-    const composerKey = bot ? `${bot.id}:${activeThreadId(bot.id)}` : '';
+    const composerKey = target ? `${target.id}:${activeThreadId(target.id)}` : '';
     const sameBot = composerBotId === composerKey;
-    const draftValue = sameBot ? prevValue : '';
+    let draftValue = sameBot ? prevValue : '';
+    if (state.editDraft && state.editDraft.key === composerKey) {
+      draftValue = state.editDraft.text;
+      state.editDraft = null;
+    }
     composerBotId = composerKey;
+    if (composerFilesKey !== composerKey) {
+      composerFilesKey = composerKey;
+      composerFiles = [];
+    }
     threadEl = null;
     inputEl = null;
     sendBtn = null;
     stopInline = null;
     streamBubble = null;
+    attachBar = null;
     mainEl.replaceChildren();
-    if (!bot) {
+    if (!target) {
       mainEl.append(buildEmpty());
       return;
     }
-    mainEl.append(buildHead(bot));
-    const built = buildThread(bot);
-    threadEl = built.thread;
-    streamBubble = built.bubble;
-    mainEl.append(threadEl);
-    mainEl.append(buildComposer(bot, draftValue));
+    if (group) {
+      mainEl.append(buildGroupHead(group));
+      threadEl = buildGroupThread(group);
+      mainEl.append(threadEl);
+      mainEl.append(buildGroupComposer(group, draftValue));
+    } else {
+      mainEl.append(buildHead(bot));
+      const built = buildThread(bot);
+      threadEl = built.thread;
+      streamBubble = built.bubble;
+      mainEl.append(threadEl);
+      mainEl.append(buildComposer(bot, draftValue));
+    }
     autoResize();
     if (forceScroll || stick) threadEl.scrollTop = threadEl.scrollHeight;
     if (state.focusComposer) {
@@ -1346,6 +1824,714 @@
     for (const node of mainEl.querySelectorAll('.fsw-cl-model-menu, .fsw-cl-threads-menu')) node.remove();
     for (const btn of mainEl.querySelectorAll('.fsw-cl-model-btn')) btn.setAttribute('aria-expanded', 'false');
     for (const btn of mainEl.querySelectorAll('.fsw-cl-act[data-act="threads"]')) btn.setAttribute('aria-expanded', 'false');
+  }
+
+  // --- Fichiers, export/import, notifications et mémoires ---------------------------------------
+
+  const oneLine = (value) => String(value ?? '').replace(/\s+/g, ' ').trim();
+
+  function fileSlug(name) {
+    return (
+      String(name || 'coloc')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-zA-Z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .toLowerCase()
+        .slice(0, 40) || 'coloc'
+    );
+  }
+
+  function downloadText(filename, text, mime) {
+    const blob = new Blob([text], { type: mime || 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = el('a');
+    link.href = url;
+    link.download = filename;
+    link.style.display = 'none';
+    document.body.append(link);
+    link.click();
+    setTimeout(() => {
+      try {
+        link.remove();
+        URL.revokeObjectURL(url);
+      } catch {
+        // Déjà retiré.
+      }
+    }, 1500);
+  }
+
+  async function uploadFile(file) {
+    const session = await window.__TAURI_INTERNALS__?.invoke?.('desktop_session');
+    if (!session?.accessToken) throw new Error(t('Session expirée : reconnecte-toi.', 'Session expired: sign in again.'));
+    const name = file?.name || 'fichier';
+    const form = new FormData();
+    form.append('file', file, name);
+    const life = new URLSearchParams({
+      'expires_after[anchor]': 'created_at',
+      'expires_after[seconds]': '86400',
+    });
+    const res = await fetchApi(`${API}/filesv2?${life}`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${session.accessToken}`, accept: 'application/json' },
+      body: form,
+    });
+    if (!res.ok) {
+      let detail = '';
+      try {
+        detail = (await res.text()).replace(/\s+/g, ' ').slice(0, 140);
+      } catch {
+        // Corps illisible.
+      }
+      throw new Error(
+        t(
+          `Envoi de « ${name} » impossible (${res.status}${detail ? ` : ${detail}` : ''}).`,
+          `Could not upload "${name}" (${res.status}${detail ? `: ${detail}` : ''}).`,
+        ),
+      );
+    }
+    let data = null;
+    try {
+      data = await res.json();
+    } catch {
+      data = null;
+    }
+    if (!data || !data.id) throw new Error(t(`Envoi de « ${name} » impossible.`, `Could not upload "${name}".`));
+    return String(data.id);
+  }
+
+  function exportConversation(owner) {
+    const thread = activeThread(owner.id);
+    const messages = (thread?.messages || []).filter(
+      (m) => m && (m.role === 'user' || m.role === 'assistant' || m.role === 'group' || m.role === 'delegate'),
+    );
+    if (!messages.length) {
+      toast(t('Aucun message à exporter.', 'No message to export.'));
+      return;
+    }
+    const md = C.threadToMarkdown(owner, thread.messages, FR);
+    const stamp = new Date().toISOString().slice(0, 10);
+    downloadText(`coloc-${fileSlug(C.groupTitle(owner))}-${stamp}.md`, md, 'text/markdown;charset=utf-8');
+    toast(t('Conversation exportée en Markdown', 'Conversation exported as Markdown'));
+  }
+
+  function exportProfile(bot) {
+    const data = C.profileExport(bot);
+    downloadText(`coloc-${fileSlug(bot.name)}.json`, `${JSON.stringify(data, null, 2)}\n`, 'application/json;charset=utf-8');
+    toast(t(`Profil de ${bot.name} exporté`, `${bot.name}'s profile exported`));
+  }
+
+  function importErrorText(error) {
+    if (error === 'json') return t('Fichier illisible : ce n’est pas du JSON valide.', 'Unreadable file: this is not valid JSON.');
+    if (error === 'version') return t('Version de profil non prise en charge.', 'Unsupported profile version.');
+    if (error === 'profile') return t('Profil incomplet : le prénom manque.', 'Incomplete profile: the name is missing.');
+    return t("Ce fichier n'est pas un profil de Coloc FS Plus.", 'This file is not an FS Plus Coloc profile.');
+  }
+
+  async function importProfileFile(file) {
+    if (!file) return;
+    let raw = '';
+    try {
+      raw = await file.text();
+    } catch {
+      toast(importErrorText('json'));
+      return;
+    }
+    const result = C.parseProfileFile(raw);
+    if (!result.ok) {
+      toast(importErrorText(result.error));
+      return;
+    }
+    if (state.bots.length >= C.MAX_BOTS) {
+      toast(t(`Limite de ${C.MAX_BOTS} colocs atteinte.`, `Limit of ${C.MAX_BOTS} Colocs reached.`));
+      return;
+    }
+    const profile = C.createProfile({ ...result.profile, chief: false, grants: [] }, state.bots);
+    state.bots.push(profile);
+    const th = makeThread();
+    state.threads[profile.id] = [th];
+    state.active[profile.id] = th.id;
+    state.selected = profile.id;
+    state.unread.delete(profile.id);
+    state.delegate = null;
+    saveList();
+    saveThreads();
+    saveActive();
+    saveSelected();
+    closeModal();
+    state.focusComposer = true;
+    renderAll();
+    toast(t(`Profil importé : ${profile.name}`, `Profile imported: ${profile.name}`));
+  }
+
+  function notifyBackground(emoji, name, body, ok) {
+    try {
+      const text =
+        String(body || '').replace(/\s+/g, ' ').trim().slice(0, 140) ||
+        (ok ? t('Réponse prête', 'Reply ready') : t('Une erreur est survenue', 'An error occurred'));
+      const pending = window.__TAURI_INTERNALS__?.invoke?.('desktop_notify', {
+        title: `${emoji || '🤖'} ${name || 'Colocs'}`,
+        body: text,
+      });
+      if (pending && typeof pending.catch === 'function') pending.catch(() => {});
+    } catch {
+      // Notification facultative : un échec ne change rien.
+    }
+  }
+
+  function dispatchReplyEvent(ok) {
+    try {
+      window.dispatchEvent(new CustomEvent('fsw-colocs:reply', { detail: { ok: Boolean(ok) } }));
+    } catch {
+      // Événement facultatif (Compagnon).
+    }
+  }
+
+  function openMemoriesModal() {
+    state.confirm = null;
+    state.threadsMenu = '';
+    state.modelMenu = '';
+    state.modal = { mode: 'memories' };
+    renderModal();
+  }
+
+  function buildMemories(dialog) {
+    FR = !readLang().startsWith('en');
+    dialog.classList.add('fsw-cl-dialog-mem');
+    const head = el('div', 'fsw-cl-dialog-head');
+    head.append(el('b', '', t('Mémoires des colocs', 'Colocs memories')));
+    head.append(iconButton('fsw-cl-x', 'close', t('Fermer', 'Close'), () => closeModal()));
+    dialog.append(head);
+    dialog.append(
+      el(
+        'p',
+        'fsw-cl-mem-hint',
+        t(
+          'Chaque coloc garde sa propre mémoire, rappelée à chaque conversation. Modifie-la ou vide-la ici.',
+          'Each Coloc keeps its own memory, recalled in every conversation. Edit or clear it here.',
+        ),
+      ),
+    );
+    const list = el('div', 'fsw-cl-mem-list');
+    for (const bot of state.bots) {
+      const item = el('div', 'fsw-cl-mem-item');
+      const h = el('div', 'fsw-cl-mem-head');
+      h.append(avatar(bot, 'fsw-cl-avatar-sm'), el('b', '', bot.name), el('small', '', bot.role));
+      const area = el('textarea', 'fsw-cl-mem-input');
+      area.value = bot.memory || '';
+      area.maxLength = C.MAX_MEMORY;
+      area.placeholder = t('Aucune mémoire pour le moment.', 'No memory yet.');
+      const save = button('fsw-cl-btn fsw-cl-btn-primary fsw-cl-mem-save', t('Enregistrer', 'Save'), () => {
+        bot.memory = area.value.slice(0, C.MAX_MEMORY);
+        saveList();
+        toast(t(`Mémoire de ${bot.name} enregistrée`, `${bot.name}'s memory saved`));
+      });
+      const clear = button('fsw-cl-btn fsw-cl-mem-clear', t('Vider', 'Clear'), () => {
+        area.value = '';
+        bot.memory = '';
+        saveList();
+        toast(t(`Mémoire de ${bot.name} vidée`, `${bot.name}'s memory cleared`));
+      });
+      const actions = el('div', 'fsw-cl-mem-actions');
+      actions.append(save, clear);
+      item.append(h, area, actions);
+      list.append(item);
+    }
+    dialog.append(list);
+    const foot = el('div', 'fsw-cl-dialog-foot');
+    foot.append(button('fsw-cl-btn', t('Fermer', 'Close'), () => closeModal()));
+    dialog.append(foot);
+  }
+
+  // --- Épingler, archiver, modifier et régénérer --------------------------------------------------
+
+  function togglePin(ownerId, threadId) {
+    const thread = threadById(ownerId, threadId);
+    if (!thread) return;
+    thread.pinned = !thread.pinned;
+    saveThreads();
+    renderAll();
+  }
+
+  function toggleArchive(ownerId, threadId) {
+    const thread = threadById(ownerId, threadId);
+    if (!thread) return;
+    thread.archived = !thread.archived;
+    if (thread.archived && activeThreadId(ownerId) === threadId) {
+      const next = threadsOf(ownerId).find((item) => !item.archived && item.id !== threadId) || null;
+      if (next) state.active[ownerId] = next.id;
+      else {
+        const fresh = makeThread();
+        threadsOf(ownerId).unshift(fresh);
+        state.active[ownerId] = fresh.id;
+      }
+      saveActive();
+    }
+    saveThreads();
+    renderAll();
+  }
+
+  function editMessage(owner, messageId) {
+    const thread = activeThread(owner.id);
+    if (state.running.has(thread.id)) {
+      toast(t('Attends la fin de la réponse en cours.', 'Wait for the current reply.'));
+      return;
+    }
+    if (threadHasRunningDelegate(thread)) {
+      toast(t('Attends la fin de la délégation en cours.', 'Wait for the current delegation.'));
+      return;
+    }
+    const index = thread.messages.findIndex((m) => m && m.id === messageId);
+    if (index < 0 || thread.messages[index].role !== 'user') return;
+    const message = thread.messages[index];
+    thread.messages.splice(index);
+    thread.title = C.threadTitle(thread.messages) || '';
+    thread.at = Date.now();
+    state.errors.delete(thread.id);
+    state.editDraft = { key: `${owner.id}:${thread.id}`, text: String(message.text ?? '') };
+    state.focusComposer = true;
+    saveThreads();
+    renderAll(true);
+  }
+
+  function regenerate(bot) {
+    const thread = activeThread(bot.id);
+    if (state.running.has(thread.id)) return;
+    const messages = thread.messages;
+    const last = messages[messages.length - 1];
+    if (!last || last.role !== 'assistant') return;
+    let ui = -1;
+    for (let i = messages.length - 2; i >= 0; i--) {
+      if (messages[i] && messages[i].role === 'user') {
+        ui = i;
+        break;
+      }
+    }
+    if (ui < 0) {
+      toast(t('Aucun message à régénérer.', 'No message to regenerate.'));
+      return;
+    }
+    const userMsg = messages[ui];
+    const fileIds = (Array.isArray(userMsg.files) ? userMsg.files : []).map((f) => f.id).filter(Boolean);
+    messages.splice(ui + 1);
+    thread.title = C.threadTitle(thread.messages) || thread.title || '';
+    thread.at = Date.now();
+    state.errors.delete(thread.id);
+    state.streaming.delete(thread.id);
+    saveThreads();
+    const history = C.historyText(messages.slice(0, ui));
+    const run = { controller: new AbortController(), stopRequested: false };
+    state.running.set(thread.id, run);
+    state.delegate = null;
+    state.modelMenu = '';
+    state.threadsMenu = '';
+    renderAll(true);
+    void runTurn(bot, run, thread, String(userMsg.text || ''), history, { fileIds });
+  }
+
+  // --- Groupes : sélection, modale, suppression et envoi -----------------------------------------
+
+  function selectGroup(id) {
+    if (!state.groups.some((g) => g.id === id)) return;
+    state.modelMenu = '';
+    state.threadsMenu = '';
+    state.editDraft = null;
+    if (state.selected !== id) {
+      state.selected = id;
+      state.focusComposer = true;
+    }
+    state.unread.delete(id);
+    saveSelected();
+    renderAll();
+  }
+
+  function openGroupModal(group = null) {
+    state.confirm = null;
+    state.threadsMenu = '';
+    state.modelMenu = '';
+    state.modal = {
+      mode: 'group',
+      groupId: group ? group.id : '',
+      draft: {
+        name: group ? C.groupTitle(group) : '',
+        emoji: group ? group.emoji || '🫂' : '🫂',
+        members: group ? [...group.members] : [],
+      },
+    };
+    renderModal();
+  }
+
+  function buildGroupForm(dialog, modal) {
+    FR = !readLang().startsWith('en');
+    const draft = modal.draft;
+    const head = el('div', 'fsw-cl-dialog-head');
+    head.append(el('b', '', modal.groupId ? t('Modifier le groupe', 'Edit group') : t('Nouveau groupe', 'New group')));
+    head.append(iconButton('fsw-cl-x', 'close', t('Fermer', 'Close'), () => closeModal()));
+    dialog.append(head);
+    const nameInput = el('input', 'fsw-cl-f-name');
+    nameInput.type = 'text';
+    nameInput.maxLength = C.MAX_NAME;
+    nameInput.value = draft.name || '';
+    nameInput.placeholder = t('Nom du groupe (ex. Équipe projet)', 'Group name (e.g. Project team)');
+    nameInput.addEventListener('input', () => {
+      draft.name = nameInput.value;
+    });
+    dialog.append(field(t('Nom', 'Name'), nameInput));
+    const emojiPick = el('div', 'fsw-cl-pick');
+    for (const emoji of C.EMOJIS) {
+      const pick = button('fsw-cl-emoji', emoji, () => {
+        draft.emoji = emoji;
+        renderModal();
+      });
+      pick.dataset.emoji = emoji;
+      pick.dataset.on = String(draft.emoji === emoji);
+      emojiPick.append(pick);
+    }
+    dialog.append(field(t('Emoji', 'Emoji'), emojiPick));
+    const list = el('div', 'fsw-cl-group-members');
+    for (const bot of state.bots) {
+      const chosen = draft.members.includes(bot.id);
+      const row = button('fsw-cl-group-member', '', () => {
+        if (draft.members.includes(bot.id)) draft.members = draft.members.filter((id) => id !== bot.id);
+        else if (draft.members.length < C.MAX_GROUP_MEMBERS) draft.members.push(bot.id);
+        renderModal();
+      });
+      row.dataset.on = String(chosen);
+      row.dataset.id = bot.id;
+      row.setAttribute('aria-pressed', String(chosen));
+      row.append(
+        avatar(bot, 'fsw-cl-avatar-sm'),
+        el('span', 'fsw-cl-group-member-name', bot.name),
+        el('span', 'fsw-cl-group-member-role', bot.role),
+      );
+      if (chosen) row.append(icon('check'));
+      list.append(row);
+    }
+    dialog.append(
+      field(
+        t('Membres', 'Members'),
+        list,
+        t(
+          `Choisis au moins 2 colocs (${C.MAX_GROUP_MEMBERS} au plus). Chaque membre répond avec son propre modèle et sa mémoire.`,
+          `Pick at least 2 Colocs (${C.MAX_GROUP_MEMBERS} max). Each member answers with its own model and memory.`,
+        ),
+      ),
+    );
+    const foot = el('div', 'fsw-cl-dialog-foot');
+    foot.append(
+      button('fsw-cl-btn', t('Annuler', 'Cancel'), () => closeModal()),
+      button(
+        'fsw-cl-btn fsw-cl-btn-primary',
+        modal.groupId ? t('Enregistrer', 'Save') : t('Créer le groupe', 'Create group'),
+        () => saveGroupForm(),
+      ),
+    );
+    dialog.append(foot);
+  }
+
+  function saveGroupForm() {
+    const modal = state.modal;
+    if (!modal || modal.mode !== 'group') return;
+    const draft = modal.draft;
+    const members = draft.members.filter((id) => state.bots.some((b) => b.id === id));
+    if (members.length < 2) {
+      toast(t('Choisis au moins 2 colocs pour le groupe.', 'Pick at least 2 Colocs for the group.'));
+      return;
+    }
+    const name = oneLine(draft.name).slice(0, C.MAX_NAME) || t('Groupe', 'Group');
+    const emoji = C.EMOJIS.includes(draft.emoji) ? draft.emoji : '🫂';
+    if (modal.groupId) {
+      const group = state.groups.find((g) => g.id === modal.groupId);
+      if (group) {
+        Object.assign(group, C.normalizeGroup({ ...group, name, emoji, members }));
+        saveGroups();
+        closeModal();
+        renderAll();
+        toast(t('Groupe enregistré', 'Group saved'));
+      }
+      return;
+    }
+    if (state.groups.length >= C.MAX_GROUPS) {
+      toast(t(`Limite de ${C.MAX_GROUPS} groupes atteinte.`, `Limit of ${C.MAX_GROUPS} groups reached.`));
+      return;
+    }
+    const group = C.normalizeGroup({
+      id: `g${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`,
+      name,
+      emoji,
+      members,
+      createdAt: Date.now(),
+    });
+    if (!group || !group.id) return;
+    state.groups.push(group);
+    const th = makeThread();
+    state.threads[group.id] = [th];
+    state.active[group.id] = th.id;
+    state.selected = group.id;
+    state.unread.delete(group.id);
+    state.delegate = null;
+    saveGroups();
+    saveThreads();
+    saveActive();
+    saveSelected();
+    closeModal();
+    state.focusComposer = true;
+    renderAll();
+    toast(t(`Groupe créé : ${C.groupTitle(group)}`, `Group created: ${C.groupTitle(group)}`));
+  }
+
+  function deleteGroup(groupId) {
+    const index = state.groups.findIndex((g) => g.id === groupId);
+    if (index < 0) return;
+    for (const th of [...threadsOf(groupId)]) {
+      stopDelegationsInThread(th);
+      stopThreadRuntime(th.id);
+      state.cleared.set(th.id, (state.cleared.get(th.id) || 0) + 1);
+      state.running.delete(th.id);
+      state.asks.delete(th.id);
+      state.streaming.delete(th.id);
+      state.errors.delete(th.id);
+    }
+    state.groups.splice(index, 1);
+    delete state.threads[groupId];
+    delete state.active[groupId];
+    state.unread.delete(groupId);
+    if (state.selected === groupId) {
+      const next = state.groups[index] || state.groups[index - 1] || state.bots[0] || null;
+      state.selected = next ? next.id : '';
+    }
+    saveGroups();
+    saveThreads();
+    saveActive();
+    saveSelected();
+    state.focusComposer = true;
+    closeModal();
+    renderAll();
+    toast(t('Groupe supprimé', 'Group deleted'));
+  }
+
+  function updateGroupMemory(member, raw) {
+    const result = C.extractMemory(String(raw ?? ''));
+    if (result.notes.length) {
+      const before = member.memory || '';
+      const next = C.appendMemory(before, result.notes);
+      if (next && next !== before) {
+        member.memory = next;
+        saveList();
+      }
+    }
+    return result.text;
+  }
+
+  function scheduleGroupRender(groupId, threadId) {
+    if (!state.open || state.selected !== groupId || activeThreadId(groupId) !== threadId) return;
+    if (delegateTimers.has(threadId)) return;
+    delegateTimers.set(
+      threadId,
+      setTimeout(() => {
+        delegateTimers.delete(threadId);
+        if (!state.open || state.selected !== groupId || activeThreadId(groupId) !== threadId) return;
+        if (!threadById(groupId, threadId)) return;
+        renderMain(false);
+      }, 100),
+    );
+  }
+
+  function sendGroupMessage(group, rawText, files = []) {
+    const text = String(rawText ?? '').trim();
+    const picks = Array.isArray(files) ? files : [];
+    if (!text && !picks.length) return;
+    const thread = activeThread(group.id);
+    if (state.running.has(thread.id)) return;
+    const members = C.groupMembers(group, state.bots);
+    if (!members.length) {
+      toast(t("Ce groupe n'a plus de membre.", 'This group has no member left.'));
+      return;
+    }
+    const historyMap = {};
+    for (const member of members) {
+      const synth = [];
+      for (const m of thread.messages) {
+        if (!m || typeof m !== 'object') continue;
+        if (m.role === 'user') synth.push({ role: 'user', text: m.text });
+        else if (m.role === 'group' && m.state === 'done') {
+          if (m.botId === member.id) synth.push({ role: 'assistant', text: m.text });
+          else synth.push({ role: 'delegate', toName: m.name, question: '', answer: m.text });
+        }
+      }
+      historyMap[member.id] = C.historyText(synth);
+    }
+    const message = { id: newId(), role: 'user', text, at: Date.now() };
+    if (picks.length) {
+      message.files = picks.map((f) => ({ name: f.name, id: '', kind: f.kind }));
+      pendingFiles.set(message.id, picks);
+    }
+    thread.messages.push(message);
+    if (!thread.title) thread.title = C.threadTitle(thread.messages);
+    thread.at = Date.now();
+    state.unread.delete(group.id);
+    state.errors.delete(thread.id);
+    const entries = [];
+    for (const member of members) {
+      const entry = {
+        id: newId(),
+        role: 'group',
+        botId: member.id,
+        name: member.name,
+        emoji: member.emoji || '🤖',
+        tone: member.tone || 'teal',
+        text: '',
+        state: 'running',
+        at: Date.now(),
+      };
+      entries.push(entry);
+      thread.messages.push(entry);
+    }
+    saveThreads();
+    const run = { group: true, controller: new AbortController(), controllers: [], stopRequested: false };
+    state.running.set(thread.id, run);
+    state.streaming.delete(thread.id);
+    state.modelMenu = '';
+    state.threadsMenu = '';
+    state.delegate = null;
+    renderAll(true);
+    void runGroupTurn(group, members, thread, entries, historyMap, text, { pendingId: message.id });
+  }
+
+  async function runGroupTurn(group, members, thread, entries, historyMap, userText, opts = {}) {
+    const groupId = group.id;
+    const threadId = thread.id;
+    const run = state.running.get(threadId);
+    const alive = () =>
+      Boolean(run) &&
+      !run.stopRequested &&
+      state.running.get(threadId) === run &&
+      state.groups.some((g) => g.id === groupId) &&
+      Boolean(threadById(groupId, threadId));
+    let anyOk = false;
+    let lastError = '';
+    try {
+      let fileIds = Array.isArray(opts.fileIds) ? opts.fileIds.filter(Boolean) : [];
+      if (opts.pendingId && pendingFiles.has(opts.pendingId)) {
+        const picks = pendingFiles.get(opts.pendingId) || [];
+        const uploaded = [];
+        for (const pick of picks) {
+          if (!alive()) break;
+          const id = await uploadFile(pick.file);
+          uploaded.push({ name: pick.name, id, kind: pick.kind });
+        }
+        if (!alive()) return;
+        const msg = thread.messages.find((m) => m && m.id === opts.pendingId);
+        if (msg) {
+          msg.files = uploaded;
+          saveThreads();
+        }
+        fileIds = uploaded.map((f) => f.id).filter(Boolean);
+      }
+      if (!projectDone) {
+        ensureProject();
+        await Promise.race([projectPromise.catch(() => {}), new Promise((resolve) => setTimeout(resolve, 1000))]);
+      }
+      const attachNames = [];
+      for (let i = thread.messages.length - 1; i >= 0; i--) {
+        const m = thread.messages[i];
+        if (m && m.role === 'user') {
+          for (const f of Array.isArray(m.files) ? m.files : []) if (f && f.name) attachNames.push(f.name);
+          break;
+        }
+      }
+      const note = attachNames.length ? `\n\n${t('Pièces jointes', 'Attachments')} : ${attachNames.join(', ')}` : '';
+      const headers = await authHeaders(true);
+      await Promise.allSettled(
+        members.map(async (member) => {
+          const entry = entries.find((e) => e.botId === member.id);
+          if (!entry || !run) return;
+          const ctrl = new AbortController();
+          run.controllers.push(ctrl);
+          const chatId = crypto.randomUUID();
+          try {
+            if (!alive()) throw new Error('stopped');
+            const res = await fetchApi(`${API}/chats/stream`, {
+              method: 'POST',
+              headers,
+              signal: ctrl.signal,
+              body: JSON.stringify({
+                agentId: effectiveModel(member),
+                chatId,
+                enableCanvas: false,
+                enableWebSearch: false,
+                initialContent: C.buildPrompt(
+                  member,
+                  historyMap[member.id] || '',
+                  `${userText}${note}`,
+                  projectPath,
+                  {
+                    colocs: members.filter((m) => m.id !== member.id).map((m) => ({ name: m.name, role: m.role })),
+                    tools: [],
+                  },
+                ),
+                isIncognito: false,
+                isPrivate: true,
+                ...(fileIds.length ? { files: fileIds } : {}),
+              }),
+            });
+            const { content } = await readStream(res, (text) => {
+              if (!alive()) return;
+              entry.text = text;
+              scheduleGroupRender(groupId, threadId);
+            });
+            if (!alive()) throw new Error('stopped');
+            entry.text = updateGroupMemory(member, content).trim() || t('(aucune réponse)', '(no answer)');
+            entry.state = 'done';
+            anyOk = true;
+            thread.at = Date.now();
+            saveThreads();
+            scheduleGroupRender(groupId, threadId);
+          } catch (e) {
+            const message = String(e?.message ?? e);
+            if (ctrl.signal.aborted || run.stopRequested) {
+              entry.state = 'failed';
+              if (!entry.text) entry.text = t('Arrêté.', 'Stopped.');
+            } else {
+              entry.state = 'failed';
+              lastError = message;
+              entry.text = entry.text ? `${entry.text}\n\n${message}` : message;
+            }
+            saveThreads();
+            scheduleGroupRender(groupId, threadId);
+          } finally {
+            void cleanupChat(chatId);
+          }
+        }),
+      );
+    } catch (e) {
+      lastError = String(e?.message ?? e);
+      if (!run?.stopRequested) state.errors.set(threadId, lastError);
+      for (const entry of entries) if (entry.state === 'running') entry.state = 'failed';
+    } finally {
+      if (run) run.controllers.length = 0;
+      if (state.running.get(threadId) === run) state.running.delete(threadId);
+      const stillThere = state.groups.some((g) => g.id === groupId) && Boolean(threadById(groupId, threadId));
+      if (stillThere) {
+        saveThreads();
+        if (!run?.stopRequested) {
+          const shown =
+            state.open && !document.hidden && state.selected === groupId && activeThreadId(groupId) === threadId;
+          if (!shown) {
+            state.unread.add(groupId);
+            const replyText = entries
+              .map((e) => oneLine(e.text))
+              .filter(Boolean)
+              .join(' ')
+              .slice(0, 300);
+            notifyBackground(group.emoji || '🫂', C.groupTitle(group), replyText || lastError, anyOk);
+          }
+        }
+      }
+      pendingFiles.delete(opts.pendingId);
+      if (!run?.stopRequested) dispatchReplyEvent(anyOk);
+      if (state.open) renderAll();
+    }
   }
 
   // --- Modale (création, édition, confirmations) ------------------------------------------------
@@ -1512,6 +2698,21 @@
         row.append(chip);
       }
       dialog.append(row);
+      const importRow = el('div', 'fsw-cl-import-row');
+      const importPicker = el('input', 'fsw-cl-import-input');
+      importPicker.type = 'file';
+      importPicker.accept = '.json,application/json';
+      importPicker.hidden = true;
+      importPicker.style.display = 'none';
+      importPicker.addEventListener('change', () => {
+        const file = importPicker.files && importPicker.files[0];
+        importPicker.value = '';
+        void importProfileFile(file);
+      });
+      const importBtn = button('fsw-cl-btn fsw-cl-import-btn', t('Importer un profil (.json)', 'Import a profile (.json)'), () => importPicker.click());
+      importBtn.dataset.act = 'import-profile';
+      importRow.append(importBtn, importPicker);
+      dialog.append(importRow);
     }
 
     const nameInput = el('input', 'fsw-cl-f-name');
@@ -1680,46 +2881,65 @@
 
   function buildConfirm(dialog, confirm) {
     FR = !readLang().startsWith('en');
+    const head = el('div', 'fsw-cl-dialog-head');
+    head.append(iconButton('fsw-cl-x', 'close', t('Fermer', 'Close'), () => closeModal()));
+    const foot = el('div', 'fsw-cl-dialog-foot');
+    const finish = (title, text, action) => {
+      head.prepend(el('b', '', title));
+      dialog.append(head, el('div', 'fsw-cl-confirm', text));
+      foot.append(
+        button('fsw-cl-btn', t('Annuler', 'Cancel'), () => closeModal()),
+        button('fsw-cl-btn fsw-cl-btn-primary', t('Confirmer', 'Confirm'), action),
+      );
+      dialog.append(foot);
+    };
+    if (confirm.kind === 'group') {
+      const group = state.groups.find((g) => g.id === confirm.groupId);
+      if (!group) {
+        state.confirm = null;
+        return;
+      }
+      finish(
+        t('Supprimer le groupe ?', 'Delete the group?'),
+        t(
+          `Supprimer « ${C.groupTitle(group)} » ? Ses conversations et son historique seront effacés de ce PC. Les colocs restent.`,
+          `Delete "${C.groupTitle(group)}"? Its conversations and history will be removed from this PC. The Colocs remain.`,
+        ),
+        () => deleteGroup(group.id),
+      );
+      return;
+    }
+    if (confirm.kind === 'thread') {
+      const ownerId = String(confirm.ownerId || confirm.botId || '');
+      const thread = threadById(ownerId, confirm.threadId);
+      if (!thread) {
+        state.confirm = null;
+        return;
+      }
+      const threadName = C.threadTitle(thread.messages) || thread.title || t('Nouvelle conversation', 'New conversation');
+      finish(
+        t('Supprimer la conversation ?', 'Delete conversation?'),
+        t(
+          `Supprimer « ${threadName} » ? Les messages de cette conversation seront effacés de ce PC.`,
+          `Delete "${threadName}"? The messages in this conversation will be removed from this PC.`,
+        ),
+        () => deleteThread(ownerId, thread.id),
+      );
+      return;
+    }
     const bot = state.bots.find((b) => b.id === confirm.botId);
     if (!bot) {
       state.confirm = null;
       return;
     }
-    const isDelete = confirm.kind === 'delete';
-    const thread = !isDelete ? threadById(bot.id, confirm.threadId) : null;
-    if (!isDelete && !thread) {
-      state.confirm = null;
-      return;
-    }
-    const threadName = thread ? C.threadTitle(thread.messages) || thread.title || t('Nouvelle conversation', 'New conversation') : '';
-    const head = el('div', 'fsw-cl-dialog-head');
-    head.append(el('b', '', isDelete ? t('Supprimer le coloc ?', 'Delete the Coloc?') : t('Supprimer la conversation ?', 'Delete conversation?')));
-    head.append(iconButton('fsw-cl-x', 'close', t('Fermer', 'Close'), () => closeModal()));
-    dialog.append(head);
-    dialog.append(
-      el(
-        'div',
-        'fsw-cl-confirm',
-        isDelete
-          ? t(
-              `Supprimer ${bot.name} ? Son profil, sa mémoire et ses conversations seront effacés de ce PC.`,
-              `Delete ${bot.name}? Its profile, memory and conversations will be removed from this PC.`,
-            )
-          : t(
-              `Supprimer « ${threadName} » ? Les messages de cette conversation seront effacés de ce PC.`,
-              `Delete "${threadName}"? The messages in this conversation will be removed from this PC.`,
-            ),
+    finish(
+      t('Supprimer le coloc ?', 'Delete the Coloc?'),
+      t(
+        `Supprimer ${bot.name} ? Son profil, sa mémoire et ses conversations seront effacés de ce PC.`,
+        `Delete ${bot.name}? Its profile, memory and conversations will be removed from this PC.`,
       ),
+      () => deleteBot(bot.id),
     );
-    const foot = el('div', 'fsw-cl-dialog-foot');
-    foot.append(
-      button('fsw-cl-btn', t('Annuler', 'Cancel'), () => closeModal()),
-      button('fsw-cl-btn fsw-cl-btn-primary', t('Confirmer', 'Confirm'), () => {
-        if (isDelete) deleteBot(bot.id);
-        else deleteThread(bot.id, thread.id);
-      }),
-    );
-    dialog.append(foot);
   }
 
   function renderModal() {
@@ -1743,7 +2963,9 @@
         modalEl.replaceChildren();
         return;
       }
-    } else buildForm(dialog, modal);
+    } else if (modal.mode === 'group') buildGroupForm(dialog, modal);
+    else if (modal.mode === 'memories') buildMemories(dialog);
+    else buildForm(dialog, modal);
     modalEl.append(dialog);
   }
 
@@ -1753,6 +2975,7 @@
     if (!state.bots.some((b) => b.id === id)) return;
     state.modelMenu = '';
     state.threadsMenu = '';
+    state.editDraft = null;
     if (state.selected !== id) {
       state.selected = id;
       state.focusComposer = true;
@@ -1826,10 +3049,13 @@
     const run = state.running.get(threadId);
     if (run) {
       run.stopRequested = true;
-      try {
-        run.controller.abort();
-      } catch {
-        // Déjà arrêté.
+      const controllers = Array.isArray(run.controllers) ? run.controllers : [run.controller];
+      for (const ctrl of controllers) {
+        try {
+          ctrl?.abort();
+        } catch {
+          // Déjà arrêté.
+        }
       }
     }
   }
@@ -1961,6 +3187,13 @@
     delete state.active[botId];
     if (state.delegate && state.delegate.botId === botId) state.delegate = null;
     state.unread.delete(botId);
+    let groupsChanged = false;
+    for (const group of state.groups) {
+      if (!group.members.includes(botId)) continue;
+      group.members = group.members.filter((id) => id !== botId);
+      groupsChanged = true;
+    }
+    if (groupsChanged) saveGroups();
     if (state.selected === botId) {
       const next = state.bots[index] || state.bots[index - 1] || state.bots[0] || null;
       state.selected = next ? next.id : '';
@@ -2050,13 +3283,19 @@
 
   // --- Tour de conversation ---------------------------------------------------------------------
 
-  function sendMessage(bot, rawText) {
+  function sendMessage(bot, rawText, files = []) {
     const text = String(rawText ?? '').trim();
-    if (!text) return;
+    const picks = Array.isArray(files) ? files : [];
+    if (!text && !picks.length) return;
     const thread = activeThread(bot.id);
     if (state.running.has(thread.id)) return;
     const history = C.historyText(thread.messages);
-    thread.messages.push({ id: newId(), role: 'user', text, at: Date.now() });
+    const message = { id: newId(), role: 'user', text, at: Date.now() };
+    if (picks.length) {
+      message.files = picks.map((f) => ({ name: f.name, id: '', kind: f.kind }));
+      pendingFiles.set(message.id, picks);
+    }
+    thread.messages.push(message);
     if (!thread.title) thread.title = C.threadTitle(thread.messages);
     thread.at = Date.now();
     state.unread.delete(bot.id);
@@ -2073,12 +3312,13 @@
     state.modelMenu = '';
     state.threadsMenu = '';
     renderAll(true);
-    void runTurn(bot, run, thread, text, history);
+    void runTurn(bot, run, thread, text, history, { pendingId: message.id });
   }
 
-  async function runTurn(bot, run, thread, userText, history) {
+  async function runTurn(bot, run, thread, userText, history, opts = {}) {
     const botId = bot.id;
     const threadId = thread.id;
+    let fileIds = Array.isArray(opts.fileIds) ? opts.fileIds.filter((id) => typeof id === 'string' && id) : [];
     const epoch = state.cleared.get(threadId) || 0;
     const alive = () =>
       !run.stopRequested &&
@@ -2119,11 +3359,38 @@
       saveThreads();
     };
     try {
+      if (opts.pendingId && pendingFiles.has(opts.pendingId)) {
+        const picks = pendingFiles.get(opts.pendingId) || [];
+        const uploaded = [];
+        for (const pick of picks) {
+          if (!alive()) break;
+          const id = await uploadFile(pick.file);
+          uploaded.push({ name: pick.name, id, kind: pick.kind });
+        }
+        if (!alive()) return;
+        const sent = thread.messages.find((m) => m && m.id === opts.pendingId);
+        if (sent) {
+          sent.files = uploaded;
+          saveThreads();
+        }
+        fileIds = uploaded.map((f) => f.id).filter(Boolean);
+      }
       if (!projectDone) {
         ensureProject();
         await Promise.race([projectPromise.catch(() => {}), new Promise((resolve) => setTimeout(resolve, 1000))]);
       }
       const headers = await authHeaders(true);
+      const attachNames = [];
+      for (let i = thread.messages.length - 1; i >= 0; i--) {
+        const m = thread.messages[i];
+        if (m && m.role === 'user') {
+          for (const f of Array.isArray(m.files) ? m.files : []) if (f && f.name) attachNames.push(f.name);
+          break;
+        }
+      }
+      const promptText = `${userText}${
+        attachNames.length ? `\n\n${t('Pièces jointes', 'Attachments')} : ${attachNames.join(', ')}` : ''
+      }`;
       let request = {
         url: `${API}/chats/stream`,
         body: {
@@ -2132,7 +3399,8 @@
           enableCanvas: false,
           enableWebSearch: false,
           ...(tools.length ? { clientTools: tools } : {}),
-          initialContent: C.buildPrompt(bot, history, userText, projectPath, { colocs, tools }),
+          ...(fileIds.length ? { files: fileIds } : {}),
+          initialContent: C.buildPrompt(bot, history, promptText, projectPath, { colocs, tools }),
           isIncognito: false,
           isPrivate: true,
         },
@@ -2203,6 +3471,7 @@
             enableWebSearch: false,
             agentId: model,
             ...(tools.length ? { clientTools: tools } : {}),
+            ...(fileIds.length ? { files: fileIds } : {}),
             toolResults: results,
           },
         };
@@ -2232,11 +3501,20 @@
         (state.cleared.get(threadId) || 0) === epoch &&
         state.bots.some((b) => b.id === botId) &&
         Boolean(threadById(botId, threadId));
+      const ok = completed && !run.stopRequested && !state.errors.get(threadId);
+      const lastAssistant = [...thread.messages].reverse().find((m) => m && m.role === 'assistant');
+      const replyText = ok ? lastAssistant?.text || '' : state.errors.get(threadId) || lastAssistant?.text || '';
       if (stillThere) {
         saveThreads();
-        const shown = state.open && state.selected === botId && activeThreadId(botId) === threadId;
-        if (!shown) state.unread.add(botId);
+        const shown =
+          state.open && !document.hidden && state.selected === botId && activeThreadId(botId) === threadId;
+        if (!shown) {
+          state.unread.add(botId);
+          if (!run.stopRequested) notifyBackground(bot.emoji || '🤖', bot.name, replyText, ok);
+        }
       }
+      pendingFiles.delete(opts.pendingId);
+      if (!run.stopRequested) dispatchReplyEvent(ok);
       void cleanupChat(chatId);
       if (state.open) renderAll();
     }
@@ -2348,14 +3626,16 @@
     const sub = el('small', '', t('Agents IA', 'AI agents'));
     sub.title = 'Colocs · agents IA';
     brand.append(el('b', '', 'Colocs'), sub);
+    const groupBtn = iconButton('fsw-cl-new-grp', 'users', t('Nouveau groupe', 'New group'), () => openGroupModal());
+    groupBtn.dataset.act = 'new-group';
     const newBtn = button('fsw-cl-new', '', () => openCreateModal(), { title: t('Nouveau coloc', 'New Coloc') });
     newBtn.append(icon('plus'), el('span', '', t('Nouveau', 'New')));
-    head.append(logo, brand, newBtn);
+    head.append(logo, brand, groupBtn, newBtn);
     const search = el('div', 'fsw-cl-search');
     search.append(icon('search', 'fsw-cl-search-ico'));
     searchInput = el('input', 'fsw-cl-search-input');
     searchInput.type = 'text';
-    searchInput.placeholder = t('Rechercher un coloc', 'Search a Coloc');
+    searchInput.placeholder = t('Rechercher un coloc, un message…', 'Search a Coloc, a message…');
     searchInput.value = state.filter;
     searchInput.addEventListener('input', () => {
       state.filter = searchInput.value;

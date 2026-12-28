@@ -2,6 +2,7 @@
 
 use super::Outcome;
 use std::ffi::c_void;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 use windows::core::{s, w, Result, BOOL, HSTRING, PWSTR};
 use windows::Win32::Foundation::*;
@@ -145,13 +146,39 @@ pub fn screens() -> Vec<RECT> {
     list
 }
 
-/// Choisit l'écran à montrer : celui demandé, sinon celui de la fenêtre active.
+/// Écran choisi par `screenshot N`, gardé pour les actions suivantes (0 = écran actif).
+static SCREEN: AtomicUsize = AtomicUsize::new(0);
+
+/// Numéro (à partir de 1) de l'écran choisi, ou 0 si aucun.
+pub fn selected() -> usize {
+    SCREEN.load(Ordering::Relaxed)
+}
+
+/// Choisit l'écran à montrer : celui demandé, sinon celui déjà choisi, sinon celui de la fenêtre active.
 pub fn aim(screen: Option<usize>) -> Outcome<View> {
     let list = screens();
-    let area = match screen {
-        Some(n) => *list
-            .get(n.wrapping_sub(1))
-            .ok_or_else(|| format!("There are {} screens, numbered from 1.", list.len()))?,
+    let chosen = match screen {
+        Some(n) => {
+            if n == 0 || n > list.len() {
+                return Err(format!("There are {} screens, numbered from 1.", list.len()));
+            }
+            SCREEN.store(n, Ordering::Relaxed);
+            Some(n)
+        }
+        None => {
+            let kept = SCREEN.load(Ordering::Relaxed);
+            if kept > 0 && kept <= list.len() {
+                Some(kept)
+            } else {
+                if kept > 0 {
+                    SCREEN.store(0, Ordering::Relaxed);
+                }
+                None
+            }
+        }
+    };
+    let area = match chosen {
+        Some(n) => list[n - 1],
         None => unsafe {
             let near = MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTOPRIMARY);
             let mut info = MONITORINFO {

@@ -3,8 +3,8 @@
 </p>
 
 <p align="center">
-  <b><a href="../../releases/download/v0.3.0-alpha.53/FS-Plus-Setup.exe">⬇️ Télécharger l'alpha pour Windows</a></b>
-  &nbsp;·&nbsp; <b><a href="../../releases/download/v0.3.0-alpha.53/FS-Plus-macOS.dmg">🍎 Télécharger l'alpha pour macOS</a></b>
+  <b><a href="../../releases/download/v1.0.0-rc.1/FS-Plus-Setup.exe">⬇️ Télécharger la release candidate pour Windows</a></b>
+  &nbsp;·&nbsp; <b><a href="../../releases/download/v1.0.0-rc.1/FS-Plus-macOS.dmg">🍎 Télécharger la release candidate pour macOS</a></b>
   &nbsp;·&nbsp; <a href="../../releases">Nouveautés</a>
   &nbsp;·&nbsp; <a href="../../issues/new/choose">Signaler un problème</a>
 </p>
@@ -14,21 +14,31 @@
 retire quand tu veux.
 
 > [!WARNING]
-> **Version alpha.** Des bugs sont possibles et tout peut encore changer. Projet indépendant, testé
-> avec FranceStudent IA 0.3.2 sur Windows 11 ; la version macOS est une alpha.
+> **Version 1.0 release candidate (pré-version).** Des bugs sont possibles et tout peut encore
+> changer. Projet indépendant, testé avec FranceStudent IA 0.3.2 sur Windows 11 ; la version macOS
+> reste une alpha.
+
+### Version 1.0 release candidate
+
+Cette version est une **release candidate** (`1.0.0-rc.1`) : c'est toujours une **pré-version**, en
+phase de test. Les fonctions peuvent encore changer avant la version finale `1.0.0`. Les retours et
+les corrections sont bienvenus avant cette finale.
 
 ## Ce qu'il ajoute
 
 | | |
 |---|---|
 | 🫧 **Liquid Glass** | L'interface devient du verre et déforme en direct ce qui se trouve derrière. Six styles (Regular, Frosted, Dome, Clair, Océan, Discret), 11 réglages et une apparence automatique (suivre Windows ou la nuit). Sur Windows, le verre en direct reprend aussi un fond d'écran animé (Wallpaper Engine, Lively...) à la place du fond fixe ; sans fond animé, rien ne change. Sur Mac, le verre en direct réfracte aussi ce qui se trouve derrière la fenêtre ; sans l'autorisation d'enregistrement de l'écran, il utilise une photo du fond d'écran. Les onglets **Colocs** et **Planifier** suivent aussi le verre : leurs panneaux et leurs fenêtres deviennent du verre dépoli teinté (bleu pour Colocs, ambré pour Planifier). |
-| 🖱️ **Contrôle du PC** | Demande à l'IA d'agir sur ton PC : elle voit l'écran, bouge la souris et tape au clavier. Elle peut cliquer par nom, zoomer sur une zone, coller du texte par le presse-papiers, survoler, attendre un élément ou que l'écran soit stable, lire le texte d'une fenêtre, lister les fenêtres ou n'en voir qu'une seule. Un bandeau avec **Arrêter** suit le travail, et une option demande ton accord avant chaque clic. Pendant qu'elle travaille, ses étapes sont réunies dans une seule carte « N actions sur ton ordinateur » dans la conversation. Désactivé par défaut. Sur Mac, autorise FS Plus dans **Réglages Système > Confidentialité et sécurité** (Accessibilité et Enregistrement de l'écran). |
-| 🧩 **MCP locaux** | L'IA utilise les serveurs MCP installés sur ton PC (Blender, Roblox Studio...) avec ses outils habituels, sans serveur public ni tunnel. FS Plus a son propre fichier de serveurs, `mcp.json` dans son dossier : il est créé au premier lancement avec Blender et Roblox Studio s'ils sont détectés sur le PC. Dans **Paramètres > MCP**, le bloc **Serveurs locaux** les présente en cartes compactes (nom lisible et type **Commande** ou **URL**) et permet d'en ajouter ou d'en retirer un à la main (commande ou URL locale). La section **Apps** est une grille compacte de cartes avec une barre **Rechercher une app…**, des filtres (**Toutes**, **Connectées**, **Travail**, **Développement**, **Création**, **Finance & web**) et les apps connectées en premier. La ligne **GitHub** de la section Apps a un bouton **Connecter** propre à FS Plus : il installe le serveur MCP GitHub officiel et branche ton compte GitHub dans tes conversations par une autorisation dans le navigateur, sans jeton à créer. Les lignes **Canva, Notion, Figma, Sentry, Stripe, Atlassian, GitLab, Cloudflare...** (32 apps, liste ci-dessous) de la section Apps ont aussi leur bouton **Connecter** : une autorisation dans le navigateur et l'IA utilise l'app avec `fsmcp`, sans jeton à créer. |
+| 🖱️ **Contrôle du PC** | Demande à l'IA d'agir sur ton PC : elle voit l'écran, bouge la souris et tape au clavier. Elle peut cliquer par nom, zoomer sur une zone, coller du texte par le presse-papiers, survoler, attendre un élément ou que l'écran soit stable, lire le texte d'une fenêtre, lister les fenêtres ou n'en voir qu'une seule, choisir l'écran et consulter le journal de ses actions. Un bandeau avec **Arrêter** suit le travail, et une option demande ton accord avant chaque clic. Pendant qu'elle travaille, ses étapes sont réunies dans une seule carte « N actions sur ton ordinateur » dans la conversation. Désactivé par défaut. Sur Mac, autorise FS Plus dans **Réglages Système > Confidentialité et sécurité** (Accessibilité et Enregistrement de l'écran). |
+| 🧩 **MCP locaux** | L'IA utilise les serveurs MCP installés sur ton PC (Blender, Roblox Studio...) avec ses outils habituels, sans serveur public ni tunnel. FS Plus a son propre fichier de serveurs, `mcp.json` dans son dossier : il est créé au premier lancement avec Blender et Roblox Studio s'ils sont détectés sur le PC. Dans **Paramètres > MCP**, le bloc **Serveurs locaux** les présente en cartes compactes (nom lisible et type **Commande** ou **URL**) et permet d'en ajouter ou d'en retirer un à la main (commande ou URL locale). La section **Apps** est une grille compacte de cartes avec une barre **Rechercher une app…**, des filtres (**Toutes**, **Connectées**, **Travail**, **Développement**, **Création**, **Finance & web**) et les apps connectées en premier. La ligne **GitHub** de la section Apps a un bouton **Connecter** propre à FS Plus : il installe le serveur MCP GitHub officiel et branche ton compte GitHub dans tes conversations par une autorisation dans le navigateur, sans jeton à créer. Les lignes **Canva, Notion, Figma, Sentry, Stripe, Atlassian, GitLab, Cloudflare...** (32 apps, liste ci-dessous) de la section Apps ont aussi leur bouton **Connecter** : une autorisation dans le navigateur et l'IA utilise l'app avec `fsmcp`, sans jeton à créer. Chaque serveur local a un bouton **Tester** et un journal des 30 derniers appels. |
 | 🎓 **Marketplace de skills** | Dans **Skills**, un bloc **Marketplace** (badge FS PLUS) propose 12 skills prêts à l'emploi : fiche de révision, quiz d'entraînement, tuteur maths, plan de devoirs, dissertation, explication simple, correction de devoir, vocabulaire de langue, Grand oral, résumé de livre, recherche fiable, prise de notes. Le bouton **Ajouter** enregistre vraiment le skill dans ton compte FranceStudent : il arrive dans **Mes skills**, devient actif dans le chat et s'appelle avec `$Nom-du-skill`. Filtres par catégorie, bouton **Masquer** et mention **Ajouté** pour les skills déjà dans ton compte. Des pastilles donnent aussi accès aux marketplaces Anthropic (**Anthropic Skills**, **Anthropic Travail**, **Anthropic Plugins**) et **+ Ajouter** accepte un marketplace personnalisé par son dépôt GitHub : **Ajouter** installe le skill avec ses fichiers annexes. |
 | 🐾 **Compagnon** | Un compagnon de bureau (Windows) : une petite fenêtre transparente, toujours au-dessus des autres fenêtres, affiche le personnage de ton choix parmi les 60 pets de FranceStudent IA (Ours, Lapin, Chat, Dinosaure, Renard, Pingouin, Chevalier, Robot facteur...). Il suit l'activité réelle de l'IA : au repos il cligne des yeux et regarde vers la souris, quand l'IA réfléchit puis travaille il s'anime avec une bulle « Réfléchit… » puis « Au travail… », à la fin d'une réponse il rebondit avec « Prêt », en cas d'erreur il secoue la tête avec « Bloqué ». Clique dessus pour une petite réaction, glisse-le où tu veux (sa place est retenue), clic droit pour le menu (choisir un personnage, masquer, projet d'origine). Le bouton patte dans la barre du haut règle tout : personnage, taille, bulles. Adapté du projet open source [Compagnon France Student IA (non officiel)](https://github.com/leo51500/Compagnon-France-Student-IA-Non-Officiel) de **leo51500**. |
-| 🧪 **Mode Work (ultra expérimental)** | Un espace de travail intégré à l'application : agents (Plan, Build, Équipe, Codeur, Reviewer, Testeur), fil d'activité en direct avec chrono et sous-agents, fichiers modifiés, fichiers du projet, actions de l'IA avec annulation, terminal et sessions. La barre supérieure et le panneau de droite prennent leur place sans rien recouvrir. Détails ci-dessous. |
-| 🫂 **Colocs** | L'onglet Colocs : un portage réel et adapté d'[OpenMausBot](https://github.com/milind-soni/OpenMausBot) (Apache 2.0). **Colocs**, Chief of Staff intégré, et 18 bots prêts à l'emploi repris d'OpenMausBot (Assistant, Inbox, Scout, Dev, Quill, Vera, Sigma, Atlas, Sage...). Choisis le modèle FranceStudent IA de chaque Coloc (14 modèles, ou modèle de l'application), garde plusieurs conversations par Coloc, édite sa mémoire, réponds **Autoriser / Refuser / Toujours autoriser** ou donne-lui l'accès complet, et **délègue** une question à un autre Coloc. Détails ci-dessous. |
-| 🗓️ **Planifier** | Un onglet séparé des conversations des Colocs pour planifier des tâches que **Colocs** fait tout seul : veille d'info hebdomadaire, points du matin, bilan du vendredi, quiz de révision... 10 modèles prêts à l'emploi rangés par catégories, ou tes propres consignes, avec **choix du modèle d'IA pour chaque tâche** (modèle de l'application ou l'un des 14 modèles FranceStudent IA), une fréquence (une fois, chaque jour, chaque semaine, chaque mois) et une heure. Chaque exécution garde sa réponse dans l'historique de la tâche. L'application doit être ouverte à l'heure prévue (une tâche manquée démarre au prochain lancement). Tout reste sur ton PC. Détails ci-dessous. |
+| 🧪 **Mode Work (ultra expérimental)** | Un espace de travail intégré à l'application : agents (Plan, Build, Équipe, Codeur, Reviewer, Testeur), fil d'activité en direct avec chrono et sous-agents, fichiers modifiés avec Git (**Commit**, **Push**, **Créer une PR**), fichiers du projet, actions de l'IA avec annulation (**Tout annuler**), terminal et sessions. La barre supérieure et le panneau de droite prennent leur place sans rien recouvrir. Détails ci-dessous. |
+| 🫂 **Colocs** | L'onglet Colocs : un portage réel et adapté d'[OpenMausBot](https://github.com/milind-soni/OpenMausBot) (Apache 2.0). **Colocs**, Chief of Staff intégré, et 21 modèles prêts à l'emploi : les 18 bots OpenMausBot (Assistant, Inbox, Scout, Dev, Quill, Vera, Sigma, Atlas, Sage...) et 3 modèles FS Plus (Révisions, Emploi, Budget). Choisis le modèle FranceStudent IA de chaque Coloc (14 modèles, ou modèle de l'application), garde plusieurs conversations par Coloc, crée des **groupes** où plusieurs Colocs répondent ensemble, joins des **pièces jointes**, édite sa mémoire, réponds **Autoriser / Refuser / Toujours autoriser** ou donne-lui l'accès complet, **délègue** une question, épingle ou archive une conversation et exporte-la en Markdown. Détails ci-dessous. |
+| 🗓️ **Planifier** | Un onglet séparé des conversations des Colocs pour planifier des tâches que **Colocs** fait tout seul : veille d'info hebdomadaire, points du matin, bilan du vendredi, quiz de révision... 13 modèles prêts à l'emploi rangés par catégories, ou tes propres consignes, avec **choix du modèle d'IA pour chaque tâche** (modèle de l'application ou l'un des 14 modèles FranceStudent IA), une fréquence (une fois, chaque jour, chaque semaine sur un ou plusieurs jours choisis, chaque mois) et une heure. Chaque exécution garde sa réponse dans l'historique de la tâche. Une tâche se duplique, s'arrête en cours d'exécution, se met en pause avec toutes les autres en un clic et s'exporte en Markdown. L'application doit être ouverte à l'heure prévue (une tâche manquée démarre au prochain lancement). Tout reste sur ton PC. Détails ci-dessous. |
+| ⌨️ **Palette et aide** | La loupe de la barre du haut (ou `Ctrl+K`) ouvre une palette de commandes : Chat, Work, Colocs, Planifier, export en Markdown, effet hiver, mode économie, Compagnon, sauvegarde, restauration et aide. `F1` ou le bouton **?** ouvre le centre d'aide : verre, contrôle du PC, MCP, Work, Colocs, Planifier, Compagnon, sauvegarde et raccourcis. |
+| 💾 **Sauvegarde et restauration** | Un fichier JSON `fs-plus` garde tes données FS Plus (Colocs et groupes, tâches Planifier, Compagnon, photo de profil, réglages de l'interface). La restauration demande confirmation, remet les données puis recharge la page. Tout reste sur ton PC. |
+| 🌿 **Mode économie** | Dans la palette (`Ctrl+K` > Mode économie), coupe la neige et réduit les animations, transitions et flous pour un PC moins puissant. Il ne change pas la cadence de capture native de Liquid Glass. |
 | ❄️ **Effet hiver** | Sur une nouvelle conversation, la neige tombe doucement dans le fond du chat : des flocons ronds et doux, de tailles différentes, qui passent derrière le texte d'accueil, la barre latérale, l'en-tête et le champ de saisie, qui restent nets et lisibles. Une congère arrondie avec quatre bonshommes de neige se pose sur le bord du champ de saisie. C'est un petit bac à neige : cliquer un bonhomme le fait s'effondrer en morceaux et laisse un monticule ; on attrape la boule libre à la souris, on la lève, on la lâche (elle retombe et s'écrase) ou on la fait rouler sur la congère, où elle creuse un sillon, ramollit les monticules et grossit en renversant les bonhommes qu'elle percute. Cliquer la congère fait apparaître une nouvelle petite boule. Quand les quatre bonshommes sont tombés, la scène se reconstruit toute seule après un instant. La congère est posée au ras du champ de saisie. Le calque laisse passer la souris partout ailleurs : l'accueil classique (logo, message, champ) et le reste de l'interface ne changent pas. Le flocon dans la barre du haut active ou coupe l'effet (gardé en mémoire). Les bonshommes restent immobiles au repos (ils s'animent au clic et au survol) et la neige tourne à 24 images par seconde, avec moins de flocons, pour ménager le processeur et la carte graphique. |
 | 🖼️ **Photo de profil** | Change la photo affichée en bas à gauche : clique sur l'avatar, puis sur « Modifier la photo de profil » dans le menu du compte et choisis une image (recadrée en carré). Elle remplace l'avatar généré partout dans l'application et reste sur ton PC. « Retirer la photo de profil », dans le même menu, remet l'avatar d'origine. Le menu du compte reste entièrement visible : il se remonte si besoin. |
 | ⬇️ **Export en Markdown** | Enregistre la conversation affichée dans un fichier `.md` : clique sur la flèche de téléchargement dans la barre du haut (elle apparaît dès qu'une conversation est ouverte). Le fichier `conversation-AAAA-MM-JJ_HHmm.md` arrive dans Téléchargements avec les titres, les listes, les cases à cocher, les citations, les tableaux, les blocs de code et les formules, et garde qui parle (`Vous`, `Assistant`). Tout est fabriqué dans l'application : rien n'est envoyé sur le réseau. |
@@ -41,7 +51,7 @@ retire quand tu veux.
 ## Installer
 
 1. Installe d'abord **FranceStudent IA**. Si tu as encore **FranceStudent GPT**, son ancien nom, mets-la à jour.
-2. Télécharge [**FS-Plus-Setup.exe**](../../releases/download/v0.3.0-alpha.53/FS-Plus-Setup.exe) et lance-le.
+2. Télécharge [**FS-Plus-Setup.exe**](../../releases/download/v1.0.0-rc.1/FS-Plus-Setup.exe) et lance-le.
 3. Ferme l'application, puis rouvre-la.
 
 Les réglages sont dans **Paramètres > Apparence**.
@@ -51,7 +61,7 @@ Les réglages sont dans **Paramètres > Apparence**.
 ### Sur macOS (alpha)
 
 1. Installe d'abord **FranceStudent IA**, puis ferme-la.
-2. Télécharge [**FS-Plus-macOS.dmg**](../../releases/download/v0.3.0-alpha.53/FS-Plus-macOS.dmg), ouvre-le et glisse **FS Plus** dans Applications.
+2. Télécharge [**FS-Plus-macOS.dmg**](../../releases/download/v1.0.0-rc.1/FS-Plus-macOS.dmg), ouvre-le et glisse **FS Plus** dans Applications.
 3. Au premier lancement, fais un clic droit sur **FS Plus** puis **Ouvrir** (l'application n'est pas notariée). Si macOS refuse : **Réglages Système > Confidentialité et sécurité > Ouvrir quand même**.
 4. Ouvre ensuite **FS Plus** : il lance une copie de FranceStudent IA avec l'addon, sans modifier l'application installée.
 
@@ -85,7 +95,7 @@ Dans **Paramètres > Contrôle du PC**, l'option « Demander avant chaque clic e
   tes fichiers France Student, avec un effacement prévu après un jour.
 - Chaque commande compte comme un message dans ta limite du jour, et une réponse en contient 25 au plus.
 - FS Plus refuse d'écrire ou de cliquer dans les terminaux, la fenêtre Exécuter et l'éditeur du registre. Il refuse aussi de taper ou coller dans un champ de mot de passe : demande-le à l'utilisateur.
-- Commandes utiles : `zoom x y w h` (voir une zone en plus grand), `paste "texte"` (coller un texte long ou accentué), `move x y` (survoler), `wait stable` (attendre que l'écran ne change plus), `windows` (lister les fenêtres ouvertes). `fsplus help` donne la liste complète.
+- Commandes utiles : `zoom x y w h` (voir une zone en plus grand), `paste "texte"` (coller un texte long ou accentué), `move x y` (survoler), `wait stable` (attendre que l'écran ne change plus), `windows` (lister les fenêtres ouvertes), `screens` (lister les écrans numérotés : taille, position, principal, sélectionné) et `journal [n]` (les 20 dernières actions de l'IA, 50 au plus, avec le nom de l'action et `done` ou `refused`, sans le texte tapé ni le titre des fenêtres). `screenshot N` choisit un écran et le garde pour les actions suivantes (coordonnées et clics). `fsplus help` donne la liste complète.
 - **Les commandes de l'IA tournent en arrière-plan** : quand FS Plus est actif, les commandes lancées par `run_command` s'exécutent sans fenêtre de terminal, donc sans bascule de fenêtre (plus d'alt+tab). Les commandes `fsplus …` du contrôle du PC et `fsmcp …` des MCP locaux fonctionnent comme avant. Une commande qui attend une saisie clavier ou qui reste ouverte (par exemple un serveur) n'est pas adaptée : elle tourne jusqu'au délai (120 s par défaut, 600 s au plus) puis elle est arrêtée.
 
 ## Le mode Work (ultra expérimental)
@@ -113,11 +123,16 @@ sa propre conversation et les droits de son rôle, **Codeur** modifie les fichie
   La barre du haut affiche le même chrono avec le nombre de sous-agents en cours, et l'onglet porte
   une pastille quand l'IA travaille.
 - **Changes** : les fichiers modifiés du projet (avec Git : ajouts et retraits, diff coloré ; sinon
-  les modifications faites par l'IA).
+  les modifications faites par l'IA). Avec Git, un champ de message et les boutons **Commit**
+  (`git add -A` puis `git commit -m`), **Push** (`git push`) et **Créer une PR** (lit `origin` et la
+  branche, puis ouvre la page de comparaison GitHub) ; la sortie des commandes s'affiche et un
+  toast confirme le résultat.
 - **Files** : l'arborescence du projet, un filtre, l'aperçu d'un fichier avec ses numéros de ligne,
   le bouton **Afficher dans l'explorateur** et **Copier le chemin**.
 - **Actions** : chaque outil utilisé par l'IA, avec son résultat et le bouton **Annuler** pour remettre
   le fichier dans son état d'avant. L'annulation est refusée si le fichier a changé depuis.
+  **Tout annuler** remet d'un coup tous les fichiers encore annulables dans leur état d'avant et
+  affiche le bilan des réussites et des échecs.
 - **Agents** (mode Équipe) : les sous-agents lancés par l'orchestrateur, leur état, leur tâche, leur
   activité en cours, un bouton **Arrêter** par sous-agent et leur rapport. Leur nom prend la couleur
   du sous-agent reprise de l'onglet **Activity**. Leur conversation temporaire est supprimée dès
@@ -135,10 +150,11 @@ sa propre conversation et les droits de son rôle, **Codeur** modifie les fichie
 **Stop** refuse les actions suivantes de l'IA jusqu'à ton prochain message. Tape `/` dans la zone de
 saisie pour voir les commandes, `@` pour citer un fichier, `Alt+W` pour passer de Chat à Work.
 
-Limites de l'alpha : sur Mac, l'onglet **Browse** n'existe pas encore ; le **Terminal** et les
+Limites de la release candidate : sur Mac, l'onglet **Browse** n'existe pas encore ; le **Terminal** et les
 commandes de l'IA lancées avec `run_command` ne sont pas des terminaux interactifs (pas de programme
 qui attend une saisie ; une commande qui reste ouverte est arrêtée au bout du délai, 120 s par
-defaut et 600 s au plus) ; le mode
+defaut et 600 s au plus) ; une modification de fichier par l'IA s'applique sans aperçu du diff
+avant d'accepter (elle s'annule ensuite dans **Actions**) ; le mode
 Work ne s'applique qu'aux nouveaux messages et qu'aux conversations où les outils de l'ordinateur
 sont activés. Les sous-agents du mode Équipe : 6 au plus à la fois, 24 étapes au plus chacun, rapport
 limité à 5000 caractères ; **Stop** ou un nouveau message les arrête.
@@ -155,14 +171,17 @@ fenêtres deviennent du verre dépoli teinté bleu translucide.
 
 - **Colocs, Chief of Staff** : un Coloc intégré (couronne, en tête de liste, non supprimable)
   créé automatiquement au premier lancement. Il connaît l'équipe et t'oriente vers le bon Coloc.
-- **18 bots prêts à l'emploi** : repris d'OpenMausBot (`ready-bots.ts`) et adaptés en français,
-  rangés en 6 catégories (Quotidien, Travail, Rédaction, Design, Vente, Perso) : Assistant, Inbox,
-  Scout (recherche), Dev (code), Watch (veille), Buzz (réseaux sociaux), Ops, Quill (rédaction),
-  Nib (édition), Vera (vérification), Sigma (analyse), Minutes (compte rendu), Atlas (voyage),
-  Sage (études), Echo (humanisation), Lens (critique design), Coach (appels), Fern (plantes).
-  Dans **Nouveau**, filtre ces modèles par catégorie, choisis-en un puis règle ce que tu veux
-  (prénom, rôle, emoji, couleur, instructions, mémoire, modèle, accès, outils) ; un dé tire un
-  prénom. **Créer l'équipe complète** ajoute Scout, Quill, Vera, Dev et Ops en un clic.
+- **21 modèles prêts à l'emploi** : les 18 bots repris d'OpenMausBot (`ready-bots.ts`) et adaptés
+  en français, rangés en 6 catégories (Quotidien, Travail, Rédaction, Design, Vente, Perso) :
+  Assistant, Inbox, Scout (recherche), Dev (code), Watch (veille), Buzz (réseaux sociaux), Ops,
+  Quill (rédaction), Nib (édition), Vera (vérification), Sigma (analyse), Minutes (compte rendu),
+  Atlas (voyage), Sage (études), Echo (humanisation), Lens (critique design), Coach (appels),
+  Fern (plantes). S'y ajoutent 3 modèles propres à FS Plus : **Révisions** (révisions et quiz
+  d'entraînement), **Emploi** (candidatures et recherche d'emploi) et **Budget** (dépenses et
+  économies). Dans **Nouveau**, filtre ces modèles par catégorie, choisis-en un puis règle ce que
+  tu veux (prénom, rôle, emoji, couleur, instructions, mémoire, modèle, accès, outils) ; un dé
+  tire un prénom. **Importer un profil (.json)** crée un Coloc depuis un profil exporté. **Créer
+  l'équipe complète** ajoute Scout, Quill, Vera, Dev et Ops en un clic.
 - **Choix du modèle** : chaque Coloc a son propre modèle FranceStudent IA. Le bouton du modèle dans
   l'en-tête ouvre un menu groupé (OpenAI, Anthropic, Autres) avec les 14 modèles de l'application
   (dont GPT 6 Luna, GPT 6.3 Astra, Claude Sonnet 5.6, Claude Opus 5.6, Ministral 3 14B) et
@@ -172,8 +191,34 @@ fenêtres deviennent du verre dépoli teinté bleu translucide.
   texte seul.
 - **Conversations multiples** : chaque Coloc garde plusieurs conversations séparées. **Nouvelle
   conversation** en ouvre une sans effacer les précédentes ; **Conversations** dans l'en-tête
-  permet de basculer ou de supprimer une conversation (titre tiré du premier message). Tout est
-  gardé sur ce PC.
+  permet de basculer, épingler (**Épingler** : la conversation passe en tête), archiver
+  (**Archiver** : elle se range derrière **Afficher les archives**), ou supprimer une conversation
+  (titre tiré du premier message). Tout est gardé sur ce PC.
+- **Groupes** : **Nouveau groupe** dans la barre latérale crée un groupe (nom, emoji, 2 à 12
+  Colocs), rangé dans la section **Groupes**. Un message envoyé au groupe part en même temps à
+  chaque membre ; chaque réponse arrive dans sa propre carte au nom et à l'emoji du membre, avec
+  **Stop** pour tout arrêter et les erreurs signalées membre par membre. Les membres répondent en
+  texte seul, avec leur propre modèle, mémoire et instructions, sans outils. Un groupe garde
+  plusieurs conversations, se modifie et se supprime.
+- **Pièces jointes** : le trombone de la zone de saisie ajoute des fichiers (10 au plus, 25 Mo
+  chacun) à un message de Coloc ou de groupe. Les fichiers sont envoyés avec ta session à
+  FranceStudent IA et joints à la conversation ; leurs noms s'affichent dans le message et le
+  Coloc peut les lire (images, PDF...).
+- **Exporter et importer** : le bouton de téléchargement de l'en-tête enregistre la conversation
+  (Coloc ou groupe) en Markdown (`.md`). **Exporter le profil** produit un fichier JSON
+  `fsplus-coloc` v1 ; **Importer un profil (.json)** dans **Nouveau** crée un nouveau Coloc à
+  partir de ce fichier, sans ses autorisations mémorisées.
+- **Modifier et régénérer** : sur un message envoyé, **Modifier** remet son texte dans la zone de
+  saisie et renvoie le message en supprimant la suite (Coloc ou groupe). Sur la dernière réponse
+  d'un Coloc, **Régénérer** l'efface et relance la question.
+- **Recherche** : la barre de recherche de la barre latérale cherche dans les noms, rôles,
+  mémoires, titres et messages de toutes les conversations et de tous les groupes ; clique sur un
+  résultat pour ouvrir la bonne conversation.
+- **Mémoires** : le bouton cerveau de l'en-tête ouvre la liste des mémoires de tous les Colocs
+  pour les modifier ou les vider (**Enregistrer** / **Vider** par Coloc).
+- **Réponse en arrière-plan** : si un Coloc ou un groupe répond alors que sa conversation n'est
+  pas affichée, une notification système prévient (nom du Coloc et début de la réponse) et le
+  point bleu reste sur le Coloc.
 - **Mémoire** : chaque Coloc a une mémoire modifiable dans **Modifier**, rappelée à chaque message.
   Il peut aussi y ajouter un fait durable (préférence, contexte, règle) en finissant sa réponse par
   une ligne `[memoire] ...`, retirée de l'affichage avant d'être enregistrée.
@@ -195,9 +240,11 @@ fenêtres deviennent du verre dépoli teinté bleu translucide.
 Limites : les réponses, les outils et les délégations utilisent les modèles FranceStudent IA et
 comptent donc dans ta limite de messages ; chaque conversation fait 12 tours d'outils au plus par
 message ; les modifications faites par un Coloc ne sont pas annulables depuis l'onglet **Actions**
-du mode Work. Par rapport à OpenMausBot, il n'y a ni rooms/groupes, ni vocal, ni appels, ni
-navigateur intégré, ni connecteurs externes (Gmail, Notion, réseaux sociaux) : voir
-`vendor/openmausbot/PORT.md`. Rien n'est envoyé ailleurs que sur FranceStudent IA.
+du mode Work. Par rapport à OpenMausBot, les groupes de FS Plus sont un ajout propre (plusieurs Colocs dans un
+même fil, en texte seul, sans vocal) ; il n'y a ni vocal, ni appels, ni navigateur intégré, ni
+connecteurs externes (Gmail, Notion, réseaux sociaux) : voir `vendor/openmausbot/PORT.md`. Les
+pièces jointes, les réponses et les tâches passent par FranceStudent IA, avec ta session ; rien
+n'est envoyé ailleurs.
 
 ## Planifier : des tâches planifiées pour Colocs
 
@@ -209,12 +256,13 @@ la semaine et les résumer). Cet onglet reste **séparé des conversations des b
 choisis pas de bot, et rien n'est ajouté dans les conversations de Colocs. En Liquid Glass, le
 panneau Planifier et ses fenêtres deviennent du verre dépoli teinté ambré translucide.
 
-- **10 modèles prêts à planifier**, rangés en 5 catégories :
+- **13 modèles prêts à planifier**, rangés en 5 catégories :
   - **Veille & info** : Veille d'info IA (chaque lundi à 08:00), Veille sur un sujet (chaque
     mercredi à 09:00, avec ton sujet à compléter).
   - **Quotidien** : Points du matin (tous les jours à 07:30), Plan du lendemain (tous les jours à
-    21:30).
-  - **Études** : Quiz de révision (tous les jours à 18:00).
+    21:30), Rappels d'échéances (tous les jours à 08:00).
+  - **Études** : Quiz de révision (tous les jours à 18:00), Révisions espacées (lundi et jeudi à
+    18:00), Suivi de mes notes (vendredi à 17:30).
   - **Travail & projets** : Bilan du vendredi (vendredi à 17:30), Suivi de projet (lundi à
     09:00), Idées de contenu (dimanche à 18:00).
   - **Perso & bien-être** : Message de motivation (tous les jours à 08:00), Point budget de la
@@ -225,24 +273,58 @@ panneau Planifier et ses fenêtres deviennent du verre dépoli teinté ambré tr
   choisi est affiché dans le détail de la tâche et utilisé à chaque exécution.
 - **Créer une tâche** : clique sur un modèle ou sur **Nouvelle**, puis règle le nom, le modèle
   d'IA, la consigne (« Ce que Colocs doit faire »), la fréquence (une seule fois avec une date,
-  tous les jours, chaque semaine un jour choisi, ou chaque mois un jour du mois) et l'heure. Tu
-  peux aussi tout écrire toi-même.
-- **Suivre et agir** : chaque tâche se met en pause, se réactive, se modifie ou se supprime
-  (avec une confirmation), et **Exécuter maintenant** lance une exécution tout de suite sans
-  attendre l'heure prévue. La colonne de gauche liste les tâches, avec le nombre d'actives et
-  celles en pause.
+  tous les jours, chaque semaine sur un ou plusieurs jours choisis avec les chips Lun.→Dim., ou
+  chaque mois un jour du mois) et l'heure. Tu peux aussi tout écrire toi-même.
+- **Suivre et agir** : chaque tâche se met en pause, se réactive, se modifie, se duplique
+  (**Dupliquer**) ou se supprime (avec une confirmation), et **Exécuter maintenant** lance une
+  exécution tout de suite sans attendre l'heure prévue. **Arrêter** coupe une exécution en cours.
+  **Tout mettre en pause** et **Tout réactiver** agissent sur toutes les tâches en un clic. La
+  colonne de gauche liste les tâches, avec le nombre d'actives et celles en pause.
 - **Résultats** : chaque exécution garde la réponse complète de Colocs (mise en forme simple :
   titres, gras, listes, liens) ou son message d'erreur dans l'historique de la tâche. Les 8
-  dernières exécutions sont gardées, avec **Afficher tout** pour les longues réponses.
+  dernières exécutions sont gardées, avec **Afficher tout** pour les longues réponses. Le bouton
+  de téléchargement exporte la tâche et tout son historique en Markdown (`.md`).
 - **Quand ça tourne** : l'application FranceStudent IA doit être ouverte à l'heure prévue. Le
   planificateur vérifie toutes les 15 secondes. Si l'application est fermée au moment prévu, la
-  tâche manquée démarre au prochain lancement, puis reprend son rythme normal. Une notification
-  système est tentée à la fin d'une tâche automatique. L'heure est celle du PC.
+  tâche manquée démarre au prochain lancement, puis reprend son rythme normal. À la fin d'une
+  tâche, un toast cliquable dans l'application (si Planifier est ouvert) ouvre le résultat ; une
+  notification système est aussi tentée, mais elle n'est pas cliquable. Il n'y a pas de
+  lancement par le planificateur de Windows ou de macOS quand l'application est fermée : elle
+  doit rester ouverte. L'heure est celle du PC.
 - **Sur ton PC** : les tâches et leurs résultats sont gardés dans le stockage local de
   l'application (`fsp-plan:tasks`). Chaque exécution passe par FranceStudent IA avec ta session
   et le modèle choisi pour la tâche, puis la conversation serveur créée pour la tâche est
   supprimée. Rien n'est envoyé ailleurs.
 - **Langue** : l'interface suit celle de l'application (français ou anglais).
+
+## Palette, aide, sauvegarde et mode économie
+
+- **Palette de commandes** : `Ctrl+K` (ou `Cmd+K` sur Mac) ou le bouton loupe de la barre du haut
+  ouvre une palette de commandes. Tape le début d'une action puis `Entrée` : Chat, Work, Colocs,
+  Planifier, export de la conversation en Markdown, effet hiver, mode économie, Compagnon,
+  sauvegarde, restauration ou aide. Les flèches haut et bas choisissent l'action, `Échap` ferme.
+- **Centre d'aide** : `F1` ou le bouton **?** de la barre du haut ouvre l'aide FS Plus en 8 sections
+  (bien démarrer, Colocs, Planifier, Contrôle du PC, MCP et apps, Mode Work, Compagnon, sauvegarde et
+  restauration) et la liste des raccourcis clavier.
+- **Sauvegarde et restauration** : la sauvegarde crée un fichier JSON `fs-plus` (version 1, nommé
+  `fs-plus-sauvegarde-AAAA-MM-JJ-HHmm.json`) avec tes données FS Plus du stockage local : Colocs et
+  groupes (`fsp-colocs:*`), tâches Planifier (`fsp-plan:*`), Compagnon, photo de profil et réglages
+  de l'interface (`fsp-work:*`, sans le cache des marketplaces), journal MCP (`fsp-mcp:*`) et
+  réglages des extras (`fsp-extras:*`). La restauration lit ce fichier, demande confirmation,
+  remplace ces clés (les autres données de l'application ne sont pas touchées) puis recharge la
+  page. Rien n'est envoyé sur le réseau.
+- **Mode économie** : s'active ou se coupe dans la palette (`Ctrl+K` > Mode économie). Il coupe la
+  neige et réduit les animations, transitions et flous des panneaux FS Plus ; le choix est gardé
+  sur le PC (`fsp-work:eco`) et se voit par l'attribut `html[data-fsp-eco]`. Il ne change pas la
+  cadence de capture native de Liquid Glass.
+
+Limites connues de cette release candidate : le **Compagnon** reste indisponible sur macOS ; la
+version macOS n'est pas notariée (clic droit puis **Ouvrir** au premier lancement) ; il n'y a pas de
+lancement d'une tâche **Planifier** par le planificateur du système quand l'application est
+fermée ; le **Terminal** Work et les commandes de l'IA ne sont pas interactifs ; l'onglet
+**Browse** n'existe pas sur Mac ; une modification de fichier par l'IA n'affiche pas de diff à
+valider avant de s'appliquer ; les apps MCP « Prochainement » (Microsoft 365) ne sont pas encore
+connectables et on ne peut pas autoriser ou bloquer un outil précis d'un serveur MCP.
 
 ## Questions fréquentes
 
@@ -280,6 +362,11 @@ l'IA voit les serveurs disponibles et appelle leurs outils quand ta
 demande en a besoin (pour un outil qui prend un seul texte, comme du code Python pour Blender, elle
 affiche le code directement après `fsmcp call`, sans JSON). Rien n'est exposé sur Internet, sauf le
 MCP GitHub (voir ci-dessous).
+
+Chaque carte de serveur local a un bouton **Tester** : il lance `fsmcp tools <serveur>` et affiche
+le résultat (serveur prêt ou erreur). Sous les serveurs, le **Journal des appels** montre les 30
+derniers appels `fsmcp` (heure, OK ou Échec, commande, début de la sortie) ; **Vider** l'efface. Le
+journal reste sur le PC (`fsp-mcp:journal`), sans argument complet ni réponse entière.
 
 **GitHub :** dans **Paramètres > MCP**, la ligne **GitHub** de la section Apps a un bouton
 **Connecter** propre à FS Plus (le bouton désactivé de l'application est remplacé). Clique dessus :
@@ -368,7 +455,8 @@ Il suit l'activité réelle de l'IA dans l'application : au repos il cligne des 
 la souris ; quand l'IA réfléchit puis travaille, il s'anime avec une bulle « Réfléchit… » puis
 « Au travail… » ; à la fin d'une réponse il rebondit avec « Prêt » ; en cas d'erreur il secoue la
 tête avec « Bloqué : une erreur est survenue. ». Une pièce jointe envoie un cœur, une action un
-clin d'œil. Un clic gauche lui fait une petite réaction (cœur, étincelles, ravi ; 4 clics rapides
+clin d'œil. Il réagit aussi à la fin d'une tâche **Planifier** et aux réponses des **Colocs**
+(« Prêt » si ça a réussi, « Bloqué » sinon). Un clic gauche lui fait une petite réaction (cœur, étincelles, ravi ; 4 clics rapides
 l'étourdissent). Glisse-le pour le placer où tu veux, sa place est retenue. Un clic droit ouvre son
 menu : **Choisir un personnage…**, **Masquer le compagnon**, **Projet d'origine (leo51500)**.
 
@@ -450,9 +538,9 @@ Une idée ou un bug ? [Ouvre un ticket](../../issues/new/choose). Pour le code, 
   Mistral AI ou les développeurs de France Student IA.
 - **Colocs et OpenMausBot** : portage réel et adapté d'[OpenMausBot](https://github.com/milind-soni/OpenMausBot)
   (Apache License 2.0, Copyright 2026 Supamaus Software Private Limited et contributeurs) : Colocs
-  Chief of Staff, les 18 bots prêts à l'emploi (`src/lib/ready-bots.ts`) traduits et adaptés, et
-  les idées du menu de modèles par bot, des conversations multiples, de la mémoire et des
-  approbations. Les fichiers sources repris sont conservés dans `vendor/openmausbot/upstream/`
+  Chief of Staff, les 18 bots prêts à l'emploi (`src/lib/ready-bots.ts`) traduits et adaptés, trois
+  modèles propres à FS Plus (Révisions, Emploi, Budget), et les idées du menu de modèles par bot,
+  des conversations multiples, de la mémoire et des approbations. Les fichiers sources repris sont conservés dans `vendor/openmausbot/upstream/`
   avec la licence et la notice d'origine (`vendor/openmausbot/LICENSE`, `NOTICE`) ; le runtime est
   réécrit nativement dans FS Plus et branché sur FranceStudent IA, sans serveur ni logiciel
   OpenMausBot lancé. Projet indépendant, sans affiliation avec Supamaus Software Private Limited.

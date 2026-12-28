@@ -64,7 +64,11 @@ officielle « Serveurs personnalisés » de l'onglet **Paramètres > MCP**. Il p
 `mcp.json` en cartes compactes, avec un nom lisible (`Roblox Studio`, `Blender`, `GitHub`...) et
 une petite étiquette de type **Commande** ou **URL**, et permet d'en ajouter (bouton + : nom,
 commande et arguments un par ligne, ou URL locale `127.0.0.1`, `localhost` ou `::1`) ou d'en retirer
-(corbeille avec confirmation).
+(corbeille avec confirmation). Chaque carte a aussi un bouton **Tester** (`window.fsMcp.testServer(nom)`
+appelle `fsmcp tools <serveur>`) et le bloc **Journal des appels** (`data-fsw-mcp-journal`, sous la
+liste) montre les 30 derniers appels `fsmcp` gardés dans `fsp-mcp:journal` par `loader/src/mcp.js`
+(heure, OK ou Échec, commande courte, début de sortie, jamais l'argument complet ni la réponse
+entière), avec le bouton **Vider** ; l'événement `fsw-mcp:journal` le met à jour en direct.
 
 La ligne **GitHub** de la section Apps du panneau MCP est reprise par FS Plus : le badge
 « Prochainement » et le bouton officiel désactivé sont masqués (`data-fsw-gh-hide`) et remplacés
@@ -346,8 +350,14 @@ message de la conversation donne le mémo des commandes ; `pc.js` abandonne une 
 
 Les commandes `fsplus` sont les mêmes sur Windows et sur Mac (`HELP` dans
 `loader/src/control/commands.rs` et `mac/src/control/commands.rs`) : `screenshot`, `zoom x y w h`,
-`elements`, `read`, `windows`, `open`, `url`, `focus`, `move`, `click`, `drag`, `scroll`, `type`,
-`paste "texte" [in "champ"]`, `keys`, `wait`, `wait stable` et `waitfor`. Le découpage `actions()`
+`elements`, `read`, `windows`, `screens`, `journal [n]`, `open`, `url`, `focus`, `move`, `click`,
+`drag`, `scroll`, `type`, `paste "texte" [in "champ"]`, `keys`, `wait`, `wait stable` et
+`waitfor`. `screenshot N` choisit l'écran N et le garde pour les actions suivantes : `desk::aim(None)`
+réutilise l'écran sélectionné (repli sur l'écran actif s'il disparaît). `screens` liste les écrans
+numérotés (taille, position, principal, sélectionné) sans capture. `journal [n]` affiche les 20
+dernières actions de l'IA (50 au plus) depuis un tampon circulaire (`JOURNAL`) alimenté à chaque
+action : seulement le nom de l'action et `done` ou `refused: raison courte`, jamais le texte tapé
+ni le titre des fenêtres. Le découpage `actions()`
 respecte les guillemets (et l'apostrophe de `l'eau`) ; `click 300,200` et `click 300 200` se valent.
 `elements` et `read` n'écrasent plus la vue mémorisée (`existing_or_aim`) et incluent les textes
 visibles (UIA `Text`/noms de contrôles, textes AX) pour `read` et `waitfor`. `zoom` recadre la zone
@@ -584,6 +594,17 @@ Les modifications de l'IA sont enregistrées avant/après (`work-core/src/snap.r
 annulées seulement si le fichier n'a pas changé depuis. Tests : `cargo test --manifest-path work-core/Cargo.toml`, `cargo test --manifest-path loader/Cargo.toml`,
 `node --test tools/work.test.mjs`.
 
+Dans l'onglet **Changes** du mode Work (`loader/src/work/app.js`), quand le projet est un dépôt Git,
+un champ de message et trois boutons sont ajoutés au-dessus du diff : **Commit** (nettoie le message
+avec `gitCommitMessage` de `logic.js`, puis lance `git add -A` et `git commit -m`), **Push**
+(`git push`) et **Créer une PR** (`githubRepoFromRemote` lit l'adresse `origin` et la branche courante,
+`compareUrl` construit la page de comparaison GitHub, ouverte dans le navigateur). Les commandes
+passent par le mécanisme de commande existant du mode Work, avec un délai de sécurité de 90 s ; la
+sortie s'affiche et un toast confirme le résultat. Dans l'onglet **Actions**, le bouton **Tout
+annuler** (`undoAll()`) parcourt toutes les actions encore annulables et remet chaque fichier dans
+son état d'avant (bilan des réussites et des échecs ; une action dont le fichier a changé depuis est
+refusée). Tests : `tools/work.test.mjs` (`gitCommitMessage`, `githubRepoFromRemote`, `compareUrl`).
+
 Journal technique : `%LOCALAPPDATA%\FS Plus\fs-plus.log`.
 
 Pour ouvrir l'application une fois sans l'addon, définir la variable d'environnement `FS_PLUS_OFF=1`.
@@ -600,10 +621,11 @@ côté du mode Work.
   modèles FranceStudent IA (`{id, apiId, label, provider}`), avec `resolveModel(profileModel,
   appModel)`, `modelLabel`, `modelGroups`, `supportsTools` et `toolsFor(profile, model)` (seuls
   OpenAI et Anthropic reçoivent des outils, comme dans l'app officielle ; Ministral 3 14B répond en
-  texte seul). `PRESETS` contient les 18 bots repris de `ready-bots.ts` et adaptés en français
-  (`id`, `category`, `label`, `emoji`, `tone`, `role`, `hint`, `instructions`, `tryAsking`,
-  `tools`), `CATEGORIES` leurs 6 catégories, `TEAM_PRESETS` l'équipe proposée et `createChief()` le
-  profil Colocs Chief of Staff (`chief: true`, non supprimable, emoji 🫂). `normalizeProfile` borne aussi
+  texte seul). `PRESETS` contient 21 modèles : les 18 bots repris de `ready-bots.ts` et adaptés en
+  français (`id`, `category`, `label`, `emoji`, `tone`, `role`, `hint`, `instructions`, `tryAsking`,
+  `tools`), puis 3 modèles propres à FS Plus (`revisions`, `emploi`, `budget`) ; `CATEGORIES` leurs
+  6 catégories, `TEAM_PRESETS` l'équipe proposée et `createChief()` le profil Colocs Chief of Staff
+  (`chief: true`, non supprimable, emoji 🫂). `normalizeProfile` borne aussi
   `model` (0 = modèle de l'application), `memory` (4000 caractères), `access` (`ask` ou `full`),
   `grants`, `chief` et `presetId`. Il migre aussi automatiquement un ancien profil chief nommé
   `MausBot` vers `Colocs` (nom et emoji 🫂, et préfixe des instructions). Approbations : `grantKey`, `isGranted`, `addGrant`,
@@ -613,7 +635,18 @@ côté du mode Work.
   notes)` les ajoute (dédupliquées, 4000 caractères au plus). Conversations : `threadTitle(messages)`
   titre une conversation d'après le premier message. `trimMessages` borne chaque message (80 par
   conversation, 12 000 caractères) et garde les messages `role: 'delegate'` (`to`, `toName`,
-  `toEmoji`, `question`, `answer`, `state`). `buildPrompt(profile, history, userText, project,
+  `toEmoji`, `question`, `answer`, `state`) ainsi que `files` sur un message utilisateur (`{name,
+  id, kind}` ; `MAX_ATTACHMENTS` = 10, `MAX_FILE_SIZE` = 25 Mo). Groupes : `MAX_GROUPS` 50,
+  `MAX_GROUP_MEMBERS` 12, `normalizeGroup`/`normalizeGroups` (`{id, name, emoji, members[2..12],
+  createdAt}`), `groupTitle`, `groupMembers`. Conversations : `sortThreads` place les conversations
+  épinglées (`pinned`) en tête ; chaque conversation garde `pinned` et `archived`. Recherche :
+  `searchColocs({bots, groups, threads, query})` cherche sans accents dans les noms, rôles,
+  mémoires, titres et messages (groupes compris) et renvoie au plus 40 résultats cliquables
+  (`{kind, ownerId, threadId, name, emoji, title, snippet}`). Profils : `profileExport(profile)` et
+  `parseProfileFile(raw)` lisent et écrivent le JSON `fsplus-coloc` version 1 (sans id, ni chief, ni
+  grants ; un profil importé est recréé avec un id neuf). Export : `threadToMarkdown(owner,
+  messages, french)` produit le Markdown d'une conversation de Coloc ou de groupe (pièces jointes et
+  délégations comprises). `buildPrompt(profile, history, userText, project,
   context)` injecte le rôle (chief ou Coloc), les instructions, la mémoire, la liste des autres
   Colocs (`context.colocs`), les outils et l'accès (`ask`/`full`), le dossier du projet et, pour
   une délégation (`context.delegated`), la consigne de réponse directe. `historyText`, `toolLabel`,
@@ -621,7 +654,7 @@ côté du mode Work.
   complètent l'API.
 - `loader/src/work/colocs.js` : interface et runtime (`window.fsWorkColocs` : `open()`, `close()`,
   `toggle()`, `isOpen()`). Branding Colocs (en-tête de liste, crédit « Adapté d'OpenMausBot ·
-  Apache 2.0 »), couronne sur le Coloc chief, galerie des 18 modèles filtrable par catégorie dans
+  Apache 2.0 »), couronne sur le Coloc chief, galerie des 21 modèles filtrable par catégorie dans
   la modale **Nouveau**, sélecteur de modèle groupé dans l'en-tête et dans la modale, champ
   mémoire, réglage d'accès et réinitialisation des autorisations. Le runtime est indexé par
   identifiant de conversation (`state.running`, `state.asks`, `state.streaming`, `state.errors`,
@@ -632,11 +665,28 @@ côté du mode Work.
   Délégation : le bouton **Déléguer** du compositeur envoie la question à un autre Coloc (son
   modèle, sa mémoire, ses instructions, sans outils), la réponse coule dans un message `role:
   'delegate'` de la conversation d'origine (« Colocs → Scout ») et peut être arrêtée.
+  Groupes : bouton **Nouveau groupe** (`fsw-cl-new-grp`), modale (nom, emoji, 2 à 12 membres),
+  `state.groups` sauvegardé dans `fsp-colocs:groups`, section **Groupes** de la barre latérale,
+  envoi à tous les membres en parallèle (`Promise.allSettled`, un `AbortController` par membre,
+  `run.controllers`), streaming carte par carte (`role: 'group'` avec `botId`, `name`, `emoji`,
+  `text`, `state`), **Stop** global et erreurs par membre ; les membres répondent en texte seul
+  (sans `clientTools`), avec `buildPrompt` et leur propre modèle et mémoire. Autres fonctions :
+  trombone et pièces jointes (`MAX_ATTACHMENTS` 10, `MAX_FILE_SIZE` 25 Mo) téléversées vers
+  `/filesv2` puis ajoutées dans `body.files` de `/chats/stream` et `/chats/{id}` ; export de la
+  conversation en Markdown ; export/import de profil JSON ; **Modifier** un message utilisateur
+  (remet le texte et renvoie après suppression de la suite) et **Régénérer** la dernière réponse
+  d'un Coloc ; recherche globale dans la barre latérale (`searchColocs`) ; **Épingler** et
+  **Archiver** dans le menu des conversations ; gestionnaire des mémoires (bouton cerveau,
+  modale avec **Enregistrer** / **Vider** par Coloc). À la fin d'une réponse (bot ou groupe),
+  `sendNotify` appelle `desktop_notify` si la conversation n'est pas affichée (échec ignoré) et
+  l'événement `fsw-colocs:reply` (`{ok}`) est émis sur `window` pour le Compagnon.
 - `loader/src/work/colocs.css` : styles `.fsw-cl-*` et `#fsw-colocs` (menus modèle et conversations,
-  modale, mémoire, délégation, carte d'accord). En Liquid Glass (`html[data-lg-on]`), le panneau
+  groupes, messages, pièces jointes, mémoires, palette de recherche, modale, mémoire, délégation,
+  carte d'accord). En Liquid Glass (`html[data-lg-on]`), le panneau
   reçoit `data-lg="panel"` et un `backdrop-filter` de flou posés par `glass/src/lib.rs`, avec une
   teinte bleutée translucide définie dans ce fichier.
-- `tools/colocs.test.mjs` : tests de la logique pure (`node --test tools/colocs.test.mjs`).
+- `tools/colocs.test.mjs` : tests de la logique pure (`node --test tools/colocs.test.mjs`), 36 tests
+  (profils, presets, groupes, pièces jointes, épingles/archives, recherche, profils JSON, Markdown).
 
 Intégration à la barre du haut (`loader/src/work/app.js`) : troisième bouton `#fsw-mode-colocs` de
 `.fsw-switch`, libellé **Colocs** (les identifiants `#fsw-mode-colocs`, `html[data-fsp-colocs]` et
@@ -648,9 +698,10 @@ onglets, statut, Stop, panneau) et laisse `applyHome()` en repos ; `window.fsWor
 ouvert. Les fichiers sont ajoutés aux listes de `loader/build.rs` et `mac/build.rs` (CSS concaténé
 après `work.css`).
 
-Données : `localStorage`, clés `fsp-colocs:list` (profils), `fsp-colocs:threads` (conversations
-par Coloc : `{id, title, at, messages}`), `fsp-colocs:active` (conversation ouverte par Coloc),
-`fsp-colocs:selected` (Coloc ouvert) et `fsp-colocs:chief` (Colocs déjà créé). L'ancienne clé
+Données : `localStorage`, clés `fsp-colocs:list` (profils), `fsp-colocs:groups` (groupes),
+`fsp-colocs:threads` (conversations par Coloc ou par groupe : `{id, title, at, messages, pinned,
+archived}`), `fsp-colocs:active` (conversation ouverte par Coloc ou groupe), `fsp-colocs:selected`
+(Coloc ou groupe ouvert) et `fsp-colocs:chief` (Colocs déjà créé). L'ancienne clé
 `fsp-colocs:chats` (une conversation par Coloc) est migrée automatiquement vers `threads` au
 chargement. Au premier lancement, Colocs Chief of Staff est ajouté en tête de liste. Chaque envoi
 ouvre une conversation temporaire côté FranceStudent IA (`POST /chats/stream` avec `initialContent`
@@ -681,17 +732,19 @@ stockage) : bornes `MAX_TASKS` 50, `MAX_NAME` 80, `MAX_PROMPT` 4000, `MAX_RUNS` 
 `MAX_RUN_TEXT` 12000 ; `FREQUENCIES` `['once', 'daily', 'weekly', 'monthly']` ; `WEEKDAYS`
 (7 entrées `{value, label, short, en, enShort}` avec `value` = numéro `getDay`, 0 = dimanche,
 1 = lundi) ; `CATEGORIES` (6 entrées dont `all` : `all`, `veille`, `quotidien`, `etudes`,
-`travail`, `perso`) ; `TEMPLATES` (10 modèles `{id, label, emoji, category, hint, frequency,
-time, weekday?, day?, offsetDays?, prompt}` : `veille-ia`, `veille-sujet`, `points-matin`,
+`travail`, `perso`) ; `TEMPLATES` (13 modèles `{id, label, emoji, category, hint, frequency,
+time, weekday?, weekdays?, day?, offsetDays?, prompt}` : `veille-ia`, `veille-sujet`, `points-matin`,
 `plan-demain`, `motivation`, `bilan-semaine`, `suivi-projet`, `idees-contenu`, `quiz-revision`,
-`point-budget`). Helpers : `dayKey`, `isDayKey`, `parseDay`, `addDays`, `diffDays`, `timeValid`,
+`point-budget`, puis `revisions-espacees` (hebdomadaire `weekdays: [1, 4]`, lundi et jeudi à 18:00),
+`suivi-notes` (vendredi à 17:30) et `rappels-echeances` (quotidien à 08:00)). Helpers : `dayKey`, `isDayKey`, `parseDay`, `addDays`, `diffDays`, `timeValid`,
 `parseTime`, `newId`, `clipText`, `cleanName`, `cleanPrompt`, `normalizeModel(value)` (entier 0
 ou négatif : `0` = modèle de l'application, sinon id FranceStudent IA comme `-1002`, `-2002`,
 `-4003` ; toute autre valeur → `0`), `templateById`, `templatesIn`,
 `templateDraft(templateId, now)` (renvoie notamment `model: 0`). Planification : `computeNextRun(task, from)` renvoie la
 prochaine date locale strictement après `from` (une fois : date + heure, `null` si passée ;
-quotidien : aujourd'hui ou demain à l'heure dite ; hebdomadaire : prochain jour `weekday` à
-l'heure dite, la semaine suivante si l'heure est passée ; mensuel : jour `day` borné au dernier
+quotidien : aujourd'hui ou demain à l'heure dite ; hebdomadaire : prochain jour de la liste
+`weekdays` (triée, avec repli sur `weekday` pour les anciennes tâches) à l'heure dite, la semaine
+suivante si l'heure est passée ; mensuel : jour `day` borné au dernier
 jour du mois, ex. 31 → 28/29 février, sur 24 mois). `dueTasks(tasks, nowMs)` liste les tâches
 actives dont `nextAt` est dû, triées par `nextAt`. `advanceAfterRun(task, now)` désactive une
 tâche `once` (`enabled: false`, `nextAt: 0`) et donne aux récurrentes leur prochain créneau.
@@ -701,23 +754,34 @@ propre vaut exactement `{id, at, ok, text, error}`. `makeTask(input, now)`,
 le modèle), `normalizeTask`/`normalizeTasks` (nettoie les tâches stockées, ignore d'anciens
 champs de bot, normalise `model` via `normalizeModel` — une ancienne tâche sans `model` prend
 `0`, ids uniques, 50 tâches au plus) et `syncTasks(tasks, now)` (recalcule `nextAt` des
-récurrentes actives à 0). Libellés FR/EN : `scheduleLabel`, `shortSchedule`, `nextRunLabel`,
-`runTimeLabel`, `weekdayLabel`, `taskStats` (`{total, active, paused}`), `nextTask`.
+récurrentes actives à 0). Gestion : `duplicateTask(task, now, makeId)` crée une copie neuve
+(id neuf, `enabled: true`, `nextAt` recalculé, sans historique de runs), `setAllEnabled(tasks,
+enabled, now)` active ou met en pause toutes les tâches (sans toucher aux tâches en cours côté
+interface) et `taskToMarkdown(task, FR)` exporte une tâche et son historique en Markdown.
+Libellés FR/EN : `scheduleLabel`, `shortSchedule`, `nextRunLabel`, `runTimeLabel`, `weekdayLabel`,
+`weekdaysLabel`, `taskStats` (`{total, active, paused}`), `nextTask`.
 
 Données : `localStorage`, clé unique `fsp-plan:tasks` (liste de tâches `{id, name, emoji,
-prompt, model, frequency, time, weekday, day, date, enabled, createdAt, nextAt, lastRunAt,
-templateId, runs}`, sans aucun champ de bot ; `model` entier : `0` = modèle de l'application
+prompt, model, frequency, time, weekday, weekdays, day, date, enabled, createdAt, nextAt,
+lastRunAt, templateId, runs}`, sans aucun champ de bot ; `model` entier : `0` = modèle de l'application
 (par défaut, suit `fs.agentId`), ou id FranceStudent IA négatif comme `-1002`, `-2002`,
 `-4003` ; `date` `AAAA-MM-JJ` pour `once` seulement,
-`weekday` 0..6, `day` 1..31, `nextAt` en millisecondes ou 0 si inactive). Au chargement,
+`weekday` 0..6 (repli de compatibilité), `weekdays` liste triée de jours 0..6 pour une tâche
+hebdomadaire, `day` 1..31, `nextAt` en millisecondes ou 0 si inactive). Au chargement,
 `plan.js` supprime les anciennes clés `fsp-plan:plans` et `fsp-plan:selected` de l'ancienne
 version « tâches du quotidien ». Pour ajouter un modèle, l'ajouter à `TEMPLATES` avec une
 catégorie de `CATEGORIES` autre que `all`, une fréquence, une heure, un prompt et, selon la
-fréquence, `weekday`, `day` ou `offsetDays` ; `tools/plan.test.mjs` vérifie la cohérence de la
-liste.
+fréquence, `weekday`/`weekdays`, `day` ou `offsetDays` ; `tools/plan.test.mjs` vérifie la cohérence
+de la liste.
 
 `loader/src/work/plan.js` gère l'état et l'interface (`window.fsWorkPlan = {open, close, toggle,
-isOpen}`), avec un `Set` `running` des tâches en cours. Le planificateur tourne en permanence
+isOpen}`), avec un `Set` `running` des tâches en cours et une `Map` `controllers` (`AbortController`
+par tâche) : **Arrêter** annule le `fetch` en cours, le run est enregistré comme échoué (« Arrêtée »)
+et le prochain créneau reste celui prévu. La tâche peut être dupliquée (**Dupliquer**), et la barre
+latérale propose **Tout mettre en pause** / **Tout réactiver** (`setAllEnabled`). Un toast cliquable
+(`role="button"`) ouvre le détail de la tâche terminée ; la notification système native reste
+utilisée pour les lancements automatiques mais n'est pas cliquable (l'API `desktop_notify` ne
+transmet pas le clic). Le planificateur tourne en permanence
 tant que la page est ouverte : `loadState()` au démarrage du script, `tick()` toutes les 15 s
 (`TICK_MS`), premier contrôle 4 s après le lancement, `tick()` au retour de visibilité
 (`visibilitychange`) et à l'ouverture de l'onglet. `tick()` synchronise les tâches
@@ -769,15 +833,17 @@ Colocs »). La zone principale affiche soit l'accueil (héros, note sur
 l'application ouverte et le rattrapage, filtres de catégories, galerie des modèles), soit le
 détail d'une tâche (consignes, prochaine et dernière exécution, modèle affiché par
 `modelDisplay(task)` : « Modèle de l'application » ou le nom du modèle choisi, boutons
-**Exécuter maintenant**, **Mettre en pause / Réactiver**, **Modifier**, **Supprimer**,
-historique des runs avec **Afficher tout**). Les réponses de Colocs sont rendues en Markdown
+**Exécuter maintenant**, **Arrêter** (pendant une exécution), **Mettre en pause / Réactiver**,
+**Modifier**, **Dupliquer**, **Supprimer**, export Markdown de la tâche et de son historique
+(bouton téléchargement, `C.taskToMarkdown`), historique des runs avec **Afficher tout**). Les réponses de Colocs sont rendues en Markdown
 simple et sûr par les fonctions locales `appendInline` et `renderRichInto` (titres `h3`/`h4`,
 gras, code, liens `https`, listes, paragraphes, blocs de code), uniquement avec `createElement`,
 `textContent` et nœuds texte : jamais d'`innerHTML`. La modale (`kind: 'task'` pour
 créer/modifier : nom, **Modèle d'IA** (`select.fsw-pl-f-model` : option `0` « Modèle de
 l'application » suivie des `optgroup` par fournisseur construits avec `fsColocsCore.modelGroups()`
 et une liste de secours locale des 14 modèles si le core manque), consigne, fréquence avec champ
-conditionnel date / jour de semaine / jour du mois, heure ; `kind: 'confirm'` pour la
+conditionnel date / chips de jours Lun.→Dim. (plusieurs jours pour une tâche hebdomadaire, champ
+`weekdays`) / jour du mois, heure ; `kind: 'confirm'` pour la
 suppression) est un enfant de `#fsw-plan` (`.fsw-pl-modal`), les toasts `.fsw-pl-toast` sont
 posés dans `.fsw-pl-toasts`. Le formulaire envoie `model` (entier, `0` par défaut) à
 `C.makeTask` / `C.updateTask`. Tout est en français ou en anglais selon la langue de la page.
@@ -790,8 +856,54 @@ les contrôles propres à Work (projet, agent, onglets, statut, Stop, panneau) e
 Planifier (`leavePlan()`) avant d'ouvrir leur vue, et `Alt+W` le ferme aussi. Les fichiers
 `plan-core.js` et `plan.js` sont ajoutés aux listes de `loader/build.rs` et `mac/build.rs`
 (après `colocs.js`, avant `comp.js` et `app.js`) et `plan.css` est concaténé après `work.css` et
-`colocs.css`. Tests : `tools/plan.test.mjs` (`node --test tools/plan.test.mjs`), 19 tests, sans
-DOM ni réseau.
+`colocs.css` (et `extras.css` après `plan.css`). Tests : `tools/plan.test.mjs` (`node --test
+tools/plan.test.mjs`), 22 tests, sans DOM ni réseau (jours multiples, `duplicateTask`,
+`setAllEnabled`, `taskToMarkdown`, 13 modèles). Limites : pas de lancement par le planificateur du
+système (Windows `schtasks` ou macOS `launchd`) quand l'application est fermée — elle doit rester
+ouverte et une tâche manquée part au prochain lancement ; la notification système n'est pas
+cliquable.
+
+### Extras (palette, aide, sauvegarde et mode économie)
+
+Nouveaux fichiers, autonomes et chargés après `app.js` : `loader/src/work/extras-core.js` (logique
+pure, `window.fsWorkExtrasCore`), `loader/src/work/extras.js` (interface et événements,
+`window.fsWorkExtras`) et `loader/src/work/extras.css` (styles `.fsw-ex-*` et règles du mode
+économie). Ils sont ajoutés aux listes de `loader/build.rs` et `mac/build.rs` (`extras-core.js` puis
+`extras.js` après `app.js` ; `extras.css` concaténé après `plan.css`). Tests :
+`tools/extras.test.mjs` (`node --test tools/extras.test.mjs`), 11 tests.
+
+- **Extras purs (`extras-core.js`)** : `BACKUP_APP` (`fs-plus`), `BACKUP_VERSION` 1,
+  `BACKUP_PREFIXES` (`fsp-colocs:`, `fsp-plan:`, `fsp-work:`, `fsp-mcp:`, `fsp-extras:`),
+  `BACKUP_EXCLUDE` (`fsp-work:mk:`, le cache des marketplaces), `isBackupKey`, `collectBackup`,
+  `makeBackup(storage, now)` (objet `{app, version, at, keys}`), `parseBackup(text)` (validation
+  `{ok, backup}` ou `{ok: false, error}`), `backupSummary(parsed)` (`{colocs, plan, work, total}`),
+  `restoreBackup(storage, parsed)` (remplace les clés sauvegardées, garde les autres),
+  `backupFilename(now)` (`fs-plus-sauvegarde-AAAA-MM-JJ-HHmm.json`), `fold`, `filterActions(actions,
+  query)`, `moveIndex(current, length, delta)`, `ecoOn(raw)`, `toggleEcoValue(raw)` et
+  `companionMood(event, detail)`.
+- **Palette de commandes** : `Ctrl+K` (ou `Cmd+K`), bouton loupe `#fsw-ex-palette-btn` inséré dans
+  `#fsw-topbar` avant `#fsw-winter-toggle` ; flèches haut/bas, `Entrée`, `Échap` ; actions
+  disponibles : Chat, Work, Colocs, Planifier, export de la conversation en Markdown, effet hiver,
+  mode économie, Compagnon, sauvegarde, restauration et aide. La navigation utilise
+  `window.fsWorkNav = {chat, work}` si `app.js` l'expose, sinon les API `fsWorkColocs` /
+  `fsWorkPlan` ou les boutons de la barre.
+- **Centre d'aide** : `F1` ou bouton `#fsw-ex-help-btn` (barre du haut) ; fenêtre `#fsw-ex-help` avec
+  8 sections (bien démarrer, Colocs, Planifier, Contrôle du PC, MCP et apps, Mode Work, Compagnon,
+  sauvegarde et restauration) et les raccourcis clavier.
+- **Sauvegarde / restauration** : la sauvegarde télécharge le JSON ; la restauration lit le fichier,
+  demande confirmation dans `#fsw-ex-confirm-overlay`, applique `restoreBackup` puis recharge la
+  page. Rien n'est envoyé sur le réseau.
+- **Mode économie** : bascule `html[data-fsp-eco]` mémorisée dans `fsp-work:eco` (`fsp-work:eco`
+  vaut `'true'` ou `'false'`), appliquée au démarrage et à chaque changement ; événement
+  `fsw-extras:eco` (`{on}`) ; coupe la neige (`.fsw-winter`) et réduit animations, transitions et
+  flous (`backdrop-filter`) par CSS. Limite : il agit côté page et ne change pas la cadence de
+  capture native de Liquid Glass.
+- **Compagnon** : `extras.js` écoute `fsw-plan:run` et `fsw-colocs:reply`, calcule l'humeur avec
+  `companionMood` (`done` ou `error`) et émet `pets-v2:activity` (`{detail: 'done' | 'error'}`),
+  ce qui fait réagir le Compagnon Windows. Limites : le Compagnon reste indisponible sur macOS,
+  la version macOS n'est pas notariée, le planificateur système n'est pas utilisé quand
+  l'application est fermée, le terminal Work n'est pas interactif, Browse n'existe pas sur Mac et
+  une modification de l'IA ne montre pas de diff à accepter avant de s'appliquer.
 
 ## Compiler
 
@@ -851,14 +963,19 @@ Sur macOS :
 
 ## Publier une version
 
-1. Augmenter la version dans `loader/Cargo.toml`, `setup/Cargo.toml` et `mac/Cargo.toml`. Pour une
-   alpha : `0.3.0-alpha.2`, puis `0.3.0-alpha.3`. La version finale est `0.3.0`.
+1. Augmenter la version dans `loader/Cargo.toml`, `setup/Cargo.toml` et `mac/Cargo.toml` (ainsi que
+   `loader/Cargo.lock` et `setup/Cargo.lock`). La version actuelle est une **release candidate** :
+   `1.0.0-rc.1`, avec le tag `v1.0.0-rc.1`. L'ordre est `1.0.0-rc.1`, puis `1.0.0-rc.2`, puis la
+   version finale `1.0.0` (`number()` dans `loader/src/update.rs` et `mac/src/update.rs` classe les
+   pré-versions avant la finale : `0.3.0-alpha.53` < `1.0.0-rc.1` < `1.0.0-rc.2` < `1.0.0`).
 2. Placer `fsplus.dylib` (et la version macOS) dans `dist\`, puis lancer `.\release.ps1` : il signe
    la version Windows (`updates/fs-plus.txt`), la version macOS (`updates/fs-plus-mac.txt`) si
    `dist\fsplus.dylib` est présent, et met à jour le bouton de téléchargement du README.
-3. Créer la version GitHub, avec le tag `v` suivi du numéro et la case *pre-release* pour une
-   alpha. Y joindre `FS-Plus-Setup.exe`, `msimg32.dll`, `fsplus.dylib` et `FS-Plus-macOS.dmg`.
-   Écrire le numéro du tag avec deux chiffres (`v0.3.0-alpha.05`, `v0.3.0-alpha.21`) : GitHub
+3. Créer la version GitHub, avec le tag `v` suivi du numéro et la case *pre-release* cochée pour
+   une pré-version (alpha ou release candidate, par exemple `v1.0.0-rc.1` puis `v1.0.0-rc.2`).
+   Pour la finale, `v1.0.0` sans pré-version. Y joindre `FS-Plus-Setup.exe`, `msimg32.dll`,
+   `fsplus.dylib` et `FS-Plus-macOS.dmg`.
+   Écrire le numéro du tag alpha avec deux chiffres (`v0.3.0-alpha.05`, `v0.3.0-alpha.21`) : GitHub
    trie les releases du même jour par nom de tag (ordre alphabétique), donc `alpha.9` passerait
    devant `alpha.20`. Les tags `v0.3.0-alpha.05` à `.09` ont été renommés pour cette raison.
 4. En dernier, envoyer `updates/` et `README.md` sur `main` : l'addon propose alors la version à

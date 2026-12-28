@@ -147,6 +147,7 @@
   let serial = 0;
   const waiting = new Map();
   const runs = new Map();
+  const gitRuns = new Map();
 
   const hasBridge = () =>
     Boolean(window.chrome && window.chrome.webview && typeof window.chrome.webview.postMessage === 'function');
@@ -261,6 +262,21 @@
     window.fsWorkPlan.open();
     refresh();
   }
+  // Navigation depuis la palette de commandes (module extras.js) : Chat et Work.
+  window.fsWorkNav = {
+    chat: () => {
+      leaveColocs();
+      leavePlan();
+      setMode('off');
+      refresh();
+    },
+    work: () => {
+      leaveColocs();
+      leavePlan();
+      activateWork();
+      refresh();
+    },
+  };
   const isHome = () => {
     const p = location.pathname || '/';
     return p === '/' || p === '/new';
@@ -765,6 +781,148 @@
     }
   }
 
+  // --- Git : commit, push et pull request depuis l'onglet Changes --------------------------------
+
+  function gitCapture(command, timeoutMs = 90000) {
+    return new Promise((resolve) => {
+      if (!hasBridge()) {
+        resolve({ ok: false, code: null, output: '', error: t('Pont FS Plus indisponible.', 'FS Plus bridge unavailable.') });
+        return;
+      }
+      const id = ++serial;
+      const timer = setTimeout(() => {
+        if (!gitRuns.delete(id)) return;
+        resolve({ ok: false, code: null, output: '', error: t('Délai dépassé.', 'Timed out.') });
+      }, timeoutMs);
+      gitRuns.set(id, { output: '', resolve, timer });
+      native('run', { command }, 'work', id, 60000).catch((e) => {
+        const job = gitRuns.get(id);
+        if (!job) return;
+        gitRuns.delete(id);
+        clearTimeout(job.timer);
+        resolve({ ok: false, code: null, output: job.output, error: e.message });
+      });
+    });
+  }
+
+  function openExternalUrl(url) {
+    if (!/^https:\/\//i.test(url) || !hasBridge()) return;
+    const command = IS_MAC ? `open "${url}"` : `start "" "${url}"`;
+    native('run', { command }, 'work', null, 60000).catch(() => {});
+  }
+
+  function gitBusy(bar, busy) {
+    bar.dataset.busy = busy ? '1' : '0';
+    for (const btn of bar.querySelectorAll('button')) btn.disabled = busy ? true : btn.dataset.off === '1';
+  }
+
+  function gitShow(bar, text, warn) {
+    const out = bar.querySelector('.fsw-git-out');
+    if (!out) return;
+    const clean = L.clip(String(text ?? '').replace(/\r\n?/g, '\n').trim(), 1400);
+    out.textContent = clean;
+    out.hidden = !clean;
+    out.classList.toggle('fsw-problem', Boolean(warn));
+  }
+
+  function buildGitBar(hasChanges) {
+    const bar = U.el('div', 'fsw-git-bar');
+    bar.dataset.busy = '0';
+    const input = U.el('input', 'fsw-git-input');
+    input.type = 'text';
+    input.placeholder = t('Message du commit', 'Commit message');
+    input.setAttribute('aria-label', t('Message du commit', 'Commit message'));
+    input.maxLength = 200;
+    input.spellcheck = false;
+    const commit = U.button(t('Commit', 'Commit'), 'fsw-btn fsw-git-btn', () => gitCommit(bar, input));
+    commit.dataset.off = hasChanges ? '0' : '1';
+    commit.disabled = !hasChanges;
+    if (!hasChanges) input.disabled = true;
+    const push = U.button('Push', 'fsw-btn fsw-git-btn', () => gitPush(bar));
+    const pr = U.button(t('Créer une PR', 'Create PR'), 'fsw-btn fsw-git-btn', () => gitPullRequest(bar));
+    const out = U.el('pre', 'fsw-git-out');
+    out.hidden = true;
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.isComposing && !commit.disabled) {
+        e.preventDefault();
+        gitCommit(bar, input);
+      }
+    });
+    bar.append(input, commit, push, pr, out);
+    return bar;
+  }
+
+  async function gitCommit(bar, input) {
+    if (bar.dataset.busy === '1') return;
+    gitBusy(bar, true);
+    gitShow(bar, t('Commit en cours…', 'Committing…'));
+    const message = L.gitCommitMessage(input.value, t('Mise à jour depuis FS Plus', 'Update from FS Plus'));
+    const res = await gitCapture(`git add -A && git commit -m "${message}"`);
+    gitBusy(bar, false);
+    if (res.ok) {
+      input.value = '';
+      toast(t('Commit créé', 'Commit created'), 'ok');
+      gitShow(bar, res.output || t('Commit créé.', 'Commit created.'));
+      showChanges();
+    } else {
+      toast(t('Le commit a échoué.', 'Commit failed.'), 'error');
+      gitShow(bar, res.error || res.output || t('Le commit a échoué.', 'Commit failed.'), true);
+    }
+  }
+
+  async function gitPush(bar) {
+    if (bar.dataset.busy === '1') return;
+    gitBusy(bar, true);
+    gitShow(bar, t('Envoi vers le dépôt distant…', 'Pushing to remote…'));
+    const res = await gitCapture('git push');
+    gitBusy(bar, false);
+    if (res.ok) {
+      toast(t('Envoyé sur le dépôt distant', 'Pushed to remote'), 'ok');
+      gitShow(bar, res.output || t('Envoyé.', 'Pushed.'));
+    } else {
+      toast(t("L'envoi a échoué.", 'Push failed.'), 'error');
+      gitShow(bar, res.error || res.output || t("L'envoi a échoué.", 'Push failed.'), true);
+    }
+  }
+
+  async function gitPullRequest(bar) {
+    if (bar.dataset.busy === '1') return;
+    gitBusy(bar, true);
+    gitShow(bar, t('Préparation de la pull request…', 'Preparing pull request…'));
+    const [remote, head] = await Promise.all([
+      gitCapture('git remote get-url origin'),
+      gitCapture('git rev-parse --abbrev-ref HEAD'),
+    ]);
+    const repo = remote.ok ? L.githubRepoFromRemote(remote.output) : '';
+    const branch = head.ok ? head.output.trim().split('\n').pop().trim() : '';
+    gitBusy(bar, false);
+    if (!repo) {
+      const error = t(
+        "Aucun dépôt GitHub « origin » trouvé dans ce projet.",
+        'No GitHub "origin" remote found in this project.'
+      );
+      toast(error, 'error');
+      gitShow(bar, error, true);
+      return;
+    }
+    if (!branch || branch === 'HEAD') {
+      const error = t('Impossible de trouver la branche actuelle.', 'Could not find the current branch.');
+      toast(error, 'error');
+      gitShow(bar, error, true);
+      return;
+    }
+    const url = L.compareUrl(remote.output, branch);
+    if (!url) {
+      const error = t('Impossible de préparer la pull request.', 'Could not prepare the pull request.');
+      toast(error, 'error');
+      gitShow(bar, error, true);
+      return;
+    }
+    openExternalUrl(url);
+    gitShow(bar, url);
+    toast(t('Pull request ouverte dans le navigateur', 'Pull request opened in the browser'), 'ok');
+  }
+
   async function showChanges() {
     const view = ui?.views.changes;
     if (!view) return;
@@ -829,6 +987,7 @@
     const frag = document.createDocumentFragment();
     frag.append(head);
     if (warning) frag.append(U.note(warning));
+    else frag.append(buildGitBar(items.length > 0));
     if (!items.length) {
       frag.append(
         warning
@@ -1093,6 +1252,10 @@
     }
     const head = U.el('div', 'fsw-view-head');
     head.append(U.el('b', '', t(`Actions (${recent.length})`, `Actions (${recent.length})`)));
+    const undoAllBtn = U.button(t('Tout annuler', 'Undo all'), 'fsw-btn fsw-undo-all', () => undoAll());
+    undoAllBtn.disabled = !all.some(undoable);
+    undoAllBtn.title = t("Remet tous les fichiers modifiés par l'IA dans leur état d'avant", "Restore every file edited by the AI to its previous state");
+    head.append(undoAllBtn);
     const clear = U.iconButton('trash', t('Tout effacer', 'Clear all'), () => {
       state.steps = state.steps.filter((s) => s.state === 'running');
       stepLines.clear();
@@ -1169,6 +1332,43 @@
     }
     if (!state.dockOpen) setDock(true, 'actions');
     undoStep(step);
+  }
+
+  // Remet d'un coup tous les fichiers encore annulables dans leur état d'avant l'action de l'IA.
+  async function undoAll() {
+    const steps = [...state.steps].reverse().filter(undoable);
+    if (!steps.length) {
+      toast(t('Rien à annuler.', 'Nothing to undo.'));
+      return;
+    }
+    let done = 0;
+    let failed = 0;
+    for (const step of steps) {
+      try {
+        await native('undo', { snap: step.snap });
+        step.state = 'undone';
+        step.snap = null;
+        step.problem = '';
+        done++;
+      } catch (e) {
+        step.problem = e.message;
+        failed++;
+      }
+    }
+    saveSteps();
+    renderActions();
+    refresh();
+    if (state.dockOpen && state.dockTab === 'changes') showChanges();
+    if (state.dockOpen && state.dockTab === 'files') showFiles();
+    if (state.dockOpen && state.dockTab === 'activity') renderActivity();
+    if (failed) {
+      toast(
+        t(`${done} modification(s) annulée(s), ${failed} impossible(s).`, `${done} edit(s) undone, ${failed} failed.`),
+        'error'
+      );
+    } else {
+      toast(t(`${done} modification(s) annulée(s).`, `${done} edit(s) undone.`), 'ok');
+    }
   }
 
   // --- Terminal (lanceur de commandes) ---------------------------------------------------------
@@ -1361,6 +1561,23 @@
 
   function onRunEvent(msg) {
     const id = msg.run;
+    const git = gitRuns.get(id);
+    if (git) {
+      if (msg.done === true) {
+        gitRuns.delete(id);
+        clearTimeout(git.timer);
+        git.resolve({
+          ok: !msg.killed && msg.code === 0,
+          code: msg.code,
+          killed: Boolean(msg.killed),
+          output: git.output,
+          error: '',
+        });
+      } else if (typeof msg.data === 'string') {
+        git.output = L.clip(git.output + L.cleanAnsi(msg.data), 200000);
+      }
+      return;
+    }
     if (msg.done === true) finishRun(id, msg);
     else if (typeof msg.data === 'string') appendRun(id, msg.data);
   }
@@ -4921,12 +5138,98 @@
       }, 4000);
       mcpCfgRender();
     });
-    card.append(info, remove);
+    const test = U.el('button', 'fsw-mcp-test', t('Tester', 'Test'));
+    test.type = 'button';
+    test.title = t(`Tester ${server.name}`, `Test ${server.name}`);
+    test.addEventListener('click', () => {
+      if (test.dataset.busy === '1') return;
+      if (!window.fsMcp?.testServer) {
+        toast(t('Pont FS Plus indisponible.', 'FS Plus bridge unavailable.'), 'error');
+        return;
+      }
+      test.dataset.busy = '1';
+      test.disabled = true;
+      window.fsMcp
+        .testServer(server.name)
+        .then((res) => {
+          const label = mcpCfgLabel(server.name);
+          if (res?.ok) toast(t(`${label} répond.`, `${label} answers.`), 'ok');
+          else {
+            toast(
+              t(`${label} ne répond pas : ${L.clip(res?.output || '', 120)}`, `${label} did not answer: ${L.clip(res?.output || '', 120)}`),
+              'error'
+            );
+          }
+        })
+        .catch((e) => toast(e?.message || t('Erreur FS Plus.', 'FS Plus error.'), 'error'))
+        .finally(() => {
+          delete test.dataset.busy;
+          test.disabled = false;
+        });
+    });
+    card.append(info, test, remove);
     return card;
+  }
+
+  // Journal local des derniers appels fsmcp (rempli par mcp.js), affiché sous les serveurs.
+  function mcpCfgRenderJournal() {
+    if (!mcpCfg.node) return;
+    const box = mcpCfg.node.querySelector('[data-fsw-mcp-journal]');
+    if (!box) return;
+    box.textContent = '';
+    const entries = window.fsMcp?.journal ? window.fsMcp.journal() : [];
+    const head = U.el('div', 'fsw-mcp-journal-head');
+    head.append(U.el('span', 'fsw-mcp-journal-title', t('Journal des appels', 'Call log')));
+    if (entries.length) {
+      const clear = U.el('button', 'fsw-mcp-mini', t('Vider', 'Clear'));
+      clear.type = 'button';
+      clear.addEventListener('click', () => window.fsMcp?.clearJournal?.());
+      head.append(clear);
+    }
+    box.append(head);
+    if (!entries.length) {
+      box.append(
+        U.el(
+          'p',
+          'fsw-mcp-journal-empty',
+          t(
+            "Aucun appel MCP pour l'instant. Les derniers appels de l'IA apparaîtront ici.",
+            'No MCP call yet. The latest AI calls will appear here.'
+          )
+        )
+      );
+      return;
+    }
+    const list = U.el('div', 'fsw-mcp-journal-list');
+    for (const entry of entries.slice(0, 8)) {
+      if (!entry || typeof entry !== 'object') continue;
+      const row = U.el('div', 'fsw-mcp-journal-row');
+      row.dataset.ok = String(Boolean(entry.ok));
+      let time = '';
+      try {
+        time = new Date(Number(entry.at) || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      } catch {
+        time = '';
+      }
+      row.append(
+        U.el('span', 'fsw-mcp-journal-time', time),
+        U.el('span', 'fsw-mcp-journal-state', entry.ok ? 'OK' : t('Échec', 'Failed')),
+        U.el('code', 'fsw-mcp-journal-cmd', String(entry.command || '').slice(0, 90)),
+      );
+      row.querySelector('.fsw-mcp-journal-cmd').title = String(entry.command || '');
+      if (entry.output) {
+        const out = U.el('span', 'fsw-mcp-journal-out', String(entry.output).slice(0, 120));
+        out.title = String(entry.output);
+        row.append(out);
+      }
+      list.append(row);
+    }
+    box.append(list);
   }
 
   function mcpCfgRender() {
     if (!mcpCfg.node) return;
+    mcpCfgRenderJournal();
     const list = mcpCfg.node.querySelector('[data-fsw-mcp-list]');
     if (!list) return;
     list.textContent = '';
@@ -4998,7 +5301,10 @@
     head.append(left, add);
     const list = U.el('div', 'fsw-mcp-list');
     list.setAttribute('data-fsw-mcp-list', '');
-    section.append(head, list);
+    const journal = U.el('div', 'fsw-mcp-journal');
+    journal.setAttribute('data-fsw-mcp-journal', '');
+    section.append(head, list, journal);
+    mcpCfgRenderJournal();
     return section;
   }
 
@@ -5279,6 +5585,13 @@
 
   function mcpCfgWatch() {
     if (mcpCfg.observer || !document.documentElement) return;
+    window.addEventListener('fsw-mcp:journal', () => {
+      try {
+        mcpCfgRenderJournal();
+      } catch (e) {
+        report(e);
+      }
+    });
     mcpCfg.observer = new MutationObserver(mcpCfgSchedule);
     mcpCfg.observer.observe(document.documentElement, { childList: true, subtree: true });
     mcpCfgSchedule();

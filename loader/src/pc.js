@@ -6,10 +6,11 @@
   const NOTE =
     '\n\n(FS Plus est installé sur mon PC et j\'ai activé son contrôle du PC. Ton outil run_command ' +
     'lance les commandes sur ce PC : avec la commande `fsplus`, tu vois mon écran et tu utilises ' +
-    'ma souris et mon clavier. Commandes : `screenshot`, `zoom x y w h`, `elements`, `read`, ' +
+    'ma souris et mon clavier. Commandes : `screenshot`, `screens`, `zoom x y w h`, `elements`, `read`, ' +
     '`windows`, `open`, `url`, `focus`, `move x y`, `click x y` ou `click "Nom"`, `drag`, `scroll`, ' +
-    '`type` / `paste "texte" [in "Champ"]`, `keys`, `wait`, `wait stable`, `waitfor "texte"`. ' +
-    'Chaque commande renvoie une capture ; ses coordonnées sont celles de la dernière capture. ' +
+    '`type` / `paste "texte" [in "Champ"]`, `keys`, `wait`, `wait stable`, `waitfor "texte"`, ' +
+    '`journal`. Chaque commande renvoie une capture ; ses coordonnées sont celles de la dernière capture. ' +
+    '`screenshot N` choisit l\'écran (voir `screens`) et le garde pour les actions suivantes. ' +
     'Regarde chaque capture avant de continuer, utilise `elements` ou `zoom` pour viser juste, ' +
     '`paste` pour les textes longs et `wait stable` après un chargement. Ne tape jamais de mot de ' +
     'passe. `fsplus help` donne la liste complète.)';

@@ -32,7 +32,13 @@ n'est pas utilisé.
   questions de `ready-bots.ts`, traduits et adaptés en français. Catégories : Quotidien, Travail,
   Rédaction, Design, Vente, Perso. La modale **Nouveau** permet de partir de l'un d'eux, de
   filtrer par catégorie et de tout modifier ; **Créer l'équipe complète** ajoute Scout, Quill,
-  Vera, Dev et Ops en plus de Colocs.
+  Vera, Dev et Ops en plus de Colocs. S'y ajoutent 3 modèles propres à FS Plus (`revisions`,
+  `emploi`, `budget`), soit 21 modèles au total ; ils ne viennent pas d'OpenMausBot.
+- **Ajouts propres à FS Plus** : conversations de groupe (2 à 12 Colocs répondent ensemble dans un
+  même fil, en texte seul), pièces jointes, export Markdown des conversations, import/export d'un
+  profil de Coloc en JSON, modification d'un message et régénération d'une réponse, recherche
+  globale, épinglage et archivage des conversations, gestionnaire des mémoires et notification
+  système des réponses arrivées en arrière-plan.
 - **Choix du modèle par bot** : chaque Coloc a son propre modèle FranceStudent IA, pris parmi les
   14 modèles de l'application (OpenAI, Anthropic, Autres) ou « Modèle de l'application ». Le menu
   est dans l'en-tête du Coloc et dans la modale créer/éditer ; le changement s'applique au message
@@ -66,9 +72,11 @@ n'est pas utilisé.
 - **Délégation par action visible** : faute d'outil `ask_coloc`, la délégation passe par le bouton
   **Déléguer** de la barre de saisie (choix du Coloc, streaming de la réponse, arrêt possible) au
   lieu d'un appel d'outil déclenché par le modèle.
-- **Pas de rooms ni de groupes**, pas de vocal, pas d'appels téléphoniques, pas de navigateur
-  intégré, pas de connecteurs externes (Gmail, Notion, réseaux sociaux...), pas de tâches
-  planifiées ni de bot par téléphone : ces fonctions de l'amont ne sont pas portées.
+- **Pas de rooms au sens de l'amont** (les groupes de FS Plus sont un ajout propre, en texte
+  seul), pas de vocal, pas d'appels téléphoniques, pas de navigateur intégré, pas de connecteurs
+  externes (Gmail, Notion, réseaux sociaux...), pas de bot par téléphone, et les tâches planifiées
+  de l'amont ne sont pas portées dans les Colocs (FS Plus a son propre onglet **Planifier**,
+  séparé) : ces fonctions de l'amont ne sont pas portées.
 - Dans FS Plus, le bot par défaut repris d'OpenMausBot s'appelle **Colocs** ; l'attribution à
   OpenMausBot (Apache 2.0) reste claire dans l'interface et la documentation. Les textes sont
   adaptés en français et l'interface est propre à FS Plus. Projet indépendant, sans affiliation

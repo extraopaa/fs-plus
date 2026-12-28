@@ -8,6 +8,7 @@ use super::Outcome;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::ptr;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
 
 /// Plus grand côté des captures : lisible, sans ralentir la conversation.
@@ -230,17 +231,42 @@ pub fn screens() -> Vec<(u32, CGRect)> {
     }
 }
 
-/// Choisit l'écran à montrer : celui demandé, sinon celui de la souris, sinon le principal.
+/// Écran choisi par `screenshot N`, gardé pour les actions suivantes (0 = écran de la souris).
+static SCREEN: AtomicUsize = AtomicUsize::new(0);
+
+/// Numéro (à partir de 1) de l'écran choisi, ou 0 si aucun.
+pub fn selected() -> usize {
+    SCREEN.load(Ordering::Relaxed)
+}
+
+/// Choisit l'écran à montrer : celui demandé, sinon celui déjà choisi, sinon celui de la souris, sinon le principal.
 pub fn aim(screen: Option<usize>) -> Outcome<View> {
     let list = screens();
     if list.is_empty() {
         return Err("No screen available.".into());
     }
-    let area = match screen {
-        Some(n) => list
-            .get(n.wrapping_sub(1))
-            .map(|(_, r)| *r)
-            .ok_or_else(|| format!("There are {} screens, numbered from 1.", list.len()))?,
+    let chosen = match screen {
+        Some(n) => {
+            if n == 0 || n > list.len() {
+                return Err(format!("There are {} screens, numbered from 1.", list.len()));
+            }
+            SCREEN.store(n, Ordering::Relaxed);
+            Some(n)
+        }
+        None => {
+            let kept = SCREEN.load(Ordering::Relaxed);
+            if kept > 0 && kept <= list.len() {
+                Some(kept)
+            } else {
+                if kept > 0 {
+                    SCREEN.store(0, Ordering::Relaxed);
+                }
+                None
+            }
+        }
+    };
+    let area = match chosen {
+        Some(n) => list[n - 1].1,
         None => {
             let mouse = super::input::location().unwrap_or_default();
             list.iter()

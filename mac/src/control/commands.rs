@@ -6,16 +6,48 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 const MAX_ACTIONS: usize = 30;
+const JOURNAL_MAX: usize = 50;
+
+/// Journal des actions : 50 dernières, sans le texte tapé ni les titres de fenêtres.
+static JOURNAL: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+fn journal_push(buffer: &mut Vec<String>, entry: String) {
+    buffer.push(entry);
+    if buffer.len() > JOURNAL_MAX {
+        let extra = buffer.len() - JOURNAL_MAX;
+        buffer.drain(0..extra);
+    }
+}
+
+fn journal_tail(buffer: &[String], count: usize) -> Vec<String> {
+    let n = count.clamp(1, JOURNAL_MAX);
+    let start = buffer.len().saturating_sub(n);
+    buffer[start..].to_vec()
+}
+
+fn journal_format(step: usize, name: &str, ok: bool, detail: &str) -> String {
+    let clean: String = detail.replace(['\n', '\r'], " ").chars().take(80).collect();
+    let status = if ok {
+        "done".to_string()
+    } else if clean.is_empty() {
+        "refused".to_string()
+    } else {
+        format!("refused: {clean}")
+    };
+    format!("{step}. {name} — {status}")
+}
 
 const HELP: &str = r#"fsplus controls the user's own Mac, which they are watching. Run it with run_command.
 
 One action per line, all in the same command. You then receive a screenshot as an image.
-- fsplus screenshot [screen] : see the screen (1 = main; default: the one in use)
+- fsplus screenshot [screen] : see the screen (1 = main; default: the one in use); the chosen screen stays in use for the next actions
+- fsplus screens : list the screens (number, size, position, selected one) (no image)
 - fsplus screenshot window "TextEdit" : see only that window
 - fsplus zoom 100 100 400 250 : see that part bigger (coordinates of the latest screenshot); next coordinates are those of the zoomed image
 - fsplus elements : list buttons, fields and links with their exact position
 - fsplus read : read the visible text of the window (no image)
 - fsplus windows : list open windows (title, app, active) (no image)
+- fsplus journal [n] : last actions done by the AI (20 by default, 50 at most) (no image)
 - fsplus open TextEdit : open an app
 - fsplus url https://example.com : open a web page in the browser
 - fsplus focus Untitled - TextEdit : bring a window to the front (part of its title)
@@ -188,6 +220,15 @@ pub fn run(command: &str) -> Answer {
             .collect();
         let end = if result.is_ok() { "fait" } else { "refusé" };
         crate::log::line(&format!("contrôle du PC : {known} {end}"));
+        if known != "journal" && known != "help" {
+            let detail = match &result {
+                Ok(_) => String::new(),
+                Err(e) => e.clone(),
+            };
+            if let Ok(mut log) = JOURNAL.lock() {
+                journal_push(&mut log, journal_format(i + 1, &known, result.is_ok(), &detail));
+            }
+        }
         match result {
             Ok(done) => {
                 notes.extend(done.note);
@@ -404,6 +445,54 @@ fn act(name: &str, rest: &str) -> Outcome<Done> {
         }
         "read" => {
             let text = elements::text()?;
+            return Ok(Done {
+                note: Some(text),
+                show: None,
+            });
+        }
+        "screens" => {
+            let list = desk::screens();
+            let selected = desk::selected();
+            let mut text = format!(
+                "{} screen(s), numbered from 1 (default: the screen under the pointer):\n",
+                list.len()
+            );
+            for (i, (_, r)) in list.iter().enumerate() {
+                let n = i + 1;
+                let mut marks = String::new();
+                if r.origin.x == 0.0 && r.origin.y == 0.0 {
+                    marks.push_str(" (main)");
+                }
+                if selected == n {
+                    marks.push_str(" (selected)");
+                }
+                text.push_str(&format!(
+                    "- screen {}: {:.0}x{:.0} at ({:.0}, {:.0}){}\n",
+                    n,
+                    r.size.width,
+                    r.size.height,
+                    r.origin.x,
+                    r.origin.y,
+                    marks
+                ));
+            }
+            text.push_str("Use: fsplus screenshot N (the chosen screen stays selected for the next actions).");
+            return Ok(Done {
+                note: Some(text),
+                show: None,
+            });
+        }
+        "journal" => {
+            let count = words.next().and_then(|w| w.parse::<usize>().ok()).unwrap_or(20);
+            let entries = JOURNAL
+                .lock()
+                .map(|log| journal_tail(&log, count))
+                .unwrap_or_default();
+            let text = if entries.is_empty() {
+                "No action recorded yet.".to_string()
+            } else {
+                format!("Last actions (oldest first):\n{}", entries.join("\n"))
+            };
             return Ok(Done {
                 note: Some(text),
                 show: None,
@@ -863,5 +952,28 @@ mod tests {
         assert!(forbidden_app("Terminal"));
         assert!(forbidden_app("iTerm.app"));
         assert!(!forbidden_app("TextEdit"));
+    }
+
+    #[test]
+    fn journal_keeps_last_entries() {
+        let mut buffer = Vec::new();
+        for i in 0..60 {
+            journal_push(&mut buffer, format!("{i}"));
+        }
+        assert_eq!(buffer.len(), JOURNAL_MAX);
+        assert_eq!(buffer[0], "10");
+        assert_eq!(journal_tail(&buffer, 3), vec!["57", "58", "59"]);
+        assert_eq!(journal_tail(&buffer, 0).len(), 1);
+        assert_eq!(journal_tail(&buffer, 500).len(), JOURNAL_MAX);
+    }
+
+    #[test]
+    fn journal_entry_is_short_and_clear() {
+        assert_eq!(journal_format(1, "click", true, ""), "1. click — done");
+        assert_eq!(
+            journal_format(2, "type", false, "password field\nrefused"),
+            "2. type — refused: password field refused"
+        );
+        assert_eq!(journal_format(3, "keys", false, ""), "3. keys — refused");
     }
 }

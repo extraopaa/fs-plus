@@ -375,3 +375,18 @@ test('activité : agent synthétique pour un agentId inconnu', () => {
   assert.equal(entries[1].agent.endedAt, 260);
   eq(entries[2].steps.map((s) => s.id), ['m']);
 });
+
+test('git : message de commit propre, dépôt GitHub et lien de comparaison', () => {
+  assert.equal(L.gitCommitMessage('  Ajoute   le mode  '), 'Ajoute le mode');
+  assert.equal(L.gitCommitMessage('a "b" & c | d > e < f ^ g % h `i`', 'Repli'), 'a b c d e f g h i');
+  assert.equal(L.gitCommitMessage('   ', 'Repli'), 'Repli');
+  assert.equal(L.gitCommitMessage('', ''), 'Update from FS Plus');
+  assert.equal(L.gitCommitMessage('x'.repeat(300)).length, 200);
+  assert.equal(L.githubRepoFromRemote('https://github.com/extraopaa/fs-plus.git'), 'extraopaa/fs-plus');
+  assert.equal(L.githubRepoFromRemote('git@github.com:extraopaa/fs-plus.git'), 'extraopaa/fs-plus');
+  assert.equal(L.githubRepoFromRemote('https://gitlab.com/a/b.git'), '');
+  assert.equal(L.githubRepoFromRemote(''), '');
+  assert.equal(L.compareUrl('https://github.com/a/b.git', 'feature/x'), 'https://github.com/a/b/compare/feature%2Fx?expand=1');
+  assert.equal(L.compareUrl('https://github.com/a/b.git', 'HEAD'), '');
+  assert.equal(L.compareUrl('https://gitlab.com/a/b', 'main'), '');
+});

@@ -11,6 +11,10 @@
   const MAX_INSTRUCTIONS = 2000;
   const MAX_MEMORY = 4000;
   const MAX_GRANTS = 40;
+  const MAX_GROUP_MEMBERS = 12;
+  const MAX_GROUPS = 50;
+  const MAX_ATTACHMENTS = 10;
+  const MAX_FILE_SIZE = 25 * 1024 * 1024;
   const CHIEF_ID = 'chief';
 
   const TONES = ['teal', 'violet', 'amber', 'sky', 'orange', 'pink'];
@@ -18,6 +22,7 @@
     '🤖', '🦊', '🐼', '🐱', '🦉', '🐙', '🌟', '🚀', '🧠', '💡', '🎨', '📚',
     '✍️', '💻', '🔧', '🔍', '🧪', '🎓', '🗺️', '📊', '🎵', '🍀', '☕', '🛰️',
     '🫂', '🐭', '📥', '👀', '📣', '🗂️', '📝', '✅', '📋', '✈️', '💬', '📞', '🌿',
+    '💼', '💰',
   ];
   const NAMES = [
     'Léa', 'Hugo', 'Nina', 'Milo', 'Zoé', 'Léo', 'Emma', 'Noah', 'Jade', 'Louis',
@@ -380,6 +385,54 @@
         { fr: 'Ajoute mon monstera : salon, lumière vive indirecte', en: 'Add my monstera: living room, bright indirect light' },
         { fr: "J'ai arrosé la fougère et le pothos aujourd'hui", en: 'I watered the fern and the pothos today' },
         { fr: "Pourquoi les feuilles de mon sansevieria jaunissent-elles ?", en: "Why are my snake plant's leaves going yellow?" },
+      ],
+      tools: { edit: false, run: false },
+    },
+    {
+      id: 'revisions',
+      category: 'everyday',
+      label: 'Révisions',
+      emoji: '📚',
+      tone: 'sky',
+      role: 'Révisions & mémorisation',
+      hint: 'Transforme tes cours en fiches, quiz et plannings de révision avec rappels espacés.',
+      instructions: `Tu aides l'utilisateur à réviser efficacement. À partir du cours ou du document qu'il partage, commence par repérer ce qui est essentiel : définitions, dates, formules, méthodes et pièges classiques. Produis ensuite ce qui est le plus utile au moment demandé : une fiche structurée avec des titres courts, un quiz de questions variées (souvenir, compréhension, application) avec les corrigés séparés, ou un planning de révision étalé sur plusieurs jours. Pour les révisions espacées, propose des séances courtes et rappelle ce qu'il faut revoir en premier. Ne présente jamais une information absente du cours comme certaine : signale ce qui manque ou ce qui demande vérification. Termine par une question pour vérifier la compréhension et adapte la suite à la réponse.`,
+      tryAsking: [
+        { fr: 'Fais-moi une fiche de révision sur ce chapitre', en: 'Make a revision sheet for this chapter' },
+        { fr: 'Crée un quiz avec les corrigés séparés', en: 'Create a quiz with the answers kept separate' },
+        { fr: 'Organise mes révisions jusqu’au contrôle', en: 'Plan my revision until the exam' },
+      ],
+      tools: { edit: false, run: false },
+    },
+    {
+      id: 'emploi',
+      category: 'work',
+      label: 'Emploi',
+      emoji: '💼',
+      tone: 'violet',
+      role: 'Recherche d’emploi & candidatures',
+      hint: 'T’aide à chercher un stage ou un emploi : CV, lettres, relances et préparation d’entretien.',
+      instructions: `Tu accompagnes l'utilisateur dans sa recherche de stage, d'alternance ou d'emploi. Avant de rédiger, demande le poste visé et ce qu'il a déjà comme CV si tu ne les as pas. Adapte chaque CV ou lettre à l'offre : reprends les mots-clés du poste, mets en avant les expériences et réalisations les plus proches, avec des résultats concrets et honnêtes. N'invente jamais une expérience, un diplôme, une date ou une compétence : pose une question ou laisse un espace à compléter. Rédige des textes clairs et sans formules creuses, en une page pour la lettre. Propose aussi des questions d'entretien avec des pistes de réponse tirées du parcours réel de l'utilisateur, une présentation courte et des idées de suivi. Signale les échéances des candidatures quand il les donne.`,
+      tryAsking: [
+        { fr: 'Adapte mon CV à cette offre de stage', en: 'Tailor my CV to this internship posting' },
+        { fr: 'Écris une lettre de motivation pour ce poste', en: 'Write a cover letter for this job' },
+        { fr: 'Prépare-moi à mon entretien d’embauche', en: 'Prepare me for my job interview' },
+      ],
+      tools: { edit: true, run: false },
+    },
+    {
+      id: 'budget',
+      category: 'personal',
+      label: 'Budget',
+      emoji: '💰',
+      tone: 'orange',
+      role: 'Budget & économies',
+      hint: 'T’aide à suivre tes dépenses, tenir un budget et trouver des économies réalistes.',
+      instructions: `Tu aides l'utilisateur à gérer son budget sans le juger. Quand il donne ses revenus et ses dépenses, classe-les par catégorie (logement, courses, transport, sorties, abonnements, épargne, autres), calcule les totaux et ce qu'il reste par mois ou par semaine. Signale les postes qui dépassent l'habitude et les abonnements oubliés ou doublons, sans faire de suppositions morales. Propose un budget réaliste avec une réserve pour les imprévus, puis deux ou trois économies concrètes classées par effort, de la plus simple à la plus exigeante. Pour un achat important, compare le coût total et le coût mensuel et vérifie si la somme est déjà disponible. Ne donne jamais de conseil d'investissement risqué ni de produit financier précis ; rappelle simplement les règles de prudence. Garde les calculs vérifiables et montre-les.`,
+      tryAsking: [
+        { fr: 'Voici mes dépenses du mois, fais-moi un budget', en: 'Here are my monthly expenses, make me a budget' },
+        { fr: 'Où puis-je économiser 50 euros par mois ?', en: 'Where can I save 50 euros a month?' },
+        { fr: 'Puis-je me permettre cet achat important ?', en: 'Can I afford this big purchase?' },
       ],
       tools: { edit: false, run: false },
     },
@@ -770,6 +823,24 @@
     return parts.join('\n\n');
   };
 
+  /// Pièces jointes d'un message : nom, identifiant serveur et genre (image ou fichier).
+  const normalizeFiles = (value) => {
+    if (!Array.isArray(value)) return [];
+    const out = [];
+    for (const raw of value) {
+      if (!raw || typeof raw !== 'object') continue;
+      const name = oneLine(raw.name).slice(0, 180);
+      if (!name) continue;
+      out.push({
+        name,
+        id: oneLine(raw.id).slice(0, 120),
+        kind: raw.kind === 'image' ? 'image' : 'file',
+      });
+      if (out.length >= MAX_ATTACHMENTS) break;
+    }
+    return out;
+  };
+
   /// Messages gardés en mémoire : nombre, textes, sorties d'outils et délégations bornés.
   const trimMessages = (messages) => {
     const list = (Array.isArray(messages) ? messages : []).slice(-MAX_MESSAGES);
@@ -778,7 +849,7 @@
       const m = list[i];
       if (!m || typeof m !== 'object') continue;
       const role =
-        m.role === 'delegate' || m.role === 'user' || m.role === 'assistant' || m.role === 'tool'
+        m.role === 'delegate' || m.role === 'group' || m.role === 'user' || m.role === 'assistant' || m.role === 'tool'
           ? m.role
           : 'assistant';
       const at = Number(m.at);
@@ -798,12 +869,30 @@
         });
         continue;
       }
+      if (role === 'group') {
+        out.push({
+          id,
+          role: 'group',
+          at: safeAt,
+          botId: String(m.botId ?? '').slice(0, 80),
+          name: oneLine(m.name).slice(0, MAX_NAME),
+          emoji: String(m.emoji ?? '').slice(0, 16),
+          tone: TONES.includes(m.tone) ? m.tone : 'teal',
+          text: clip(String(m.text ?? ''), MAX_TEXT),
+          state: ['running', 'done', 'failed'].includes(m.state) ? m.state : 'done',
+        });
+        continue;
+      }
       const entry = {
         id,
         role,
         at: safeAt,
         text: clip(String(m.text ?? ''), MAX_TEXT),
       };
+      if (role === 'user') {
+        const files = normalizeFiles(m.files);
+        if (files.length) entry.files = files;
+      }
       if (role === 'tool') {
         entry.name = String(m.name ?? '');
         entry.label = String(m.label ?? '');
@@ -813,6 +902,241 @@
       out.push(entry);
     }
     return out;
+  };
+
+  // --- Groupes, épingles, recherche, export/import et markdown ----------------------------------
+
+  /// Groupe de colocs : nom, emoji et identifiants des membres (dédupliqués, bornés).
+  const normalizeGroup = (input) => {
+    const src = input && typeof input === 'object' ? input : null;
+    if (!src) return null;
+    const members = [];
+    for (const raw of Array.isArray(src.members) ? src.members : []) {
+      const id = oneLine(raw).slice(0, 80);
+      if (!id || members.includes(id)) continue;
+      members.push(id);
+      if (members.length >= MAX_GROUP_MEMBERS) break;
+    }
+    if (!members.length) return null;
+    const created = Number(src.createdAt);
+    return {
+      id: oneLine(src.id).slice(0, 80),
+      name: oneLine(src.name).slice(0, MAX_NAME) || 'Groupe',
+      emoji: EMOJIS.includes(src.emoji) ? src.emoji : '🫂',
+      members,
+      createdAt: Number.isFinite(created) && created > 0 ? created : 0,
+    };
+  };
+
+  /// Liste propre de groupes : identifiants uniques et non vides, 50 au plus.
+  const normalizeGroups = (value) => {
+    const out = [];
+    const seen = new Set();
+    for (const raw of Array.isArray(value) ? value : []) {
+      const group = normalizeGroup(raw);
+      if (!group || !group.id || seen.has(group.id)) continue;
+      seen.add(group.id);
+      out.push(group);
+      if (out.length >= MAX_GROUPS) break;
+    }
+    return out;
+  };
+
+  const groupTitle = (group) => oneLine(group?.name).slice(0, 60) || 'Groupe';
+
+  /// Membres encore présents d'un groupe, dans l'ordre du groupe.
+  const groupMembers = (group, bots) => {
+    const list = Array.isArray(bots) ? bots : [];
+    const ids = Array.isArray(group?.members) ? group.members : [];
+    return ids.map((id) => list.find((b) => b && b.id === id)).filter(Boolean);
+  };
+
+  /// Conversations : les épinglées d'abord, l'ordre d'origine est gardé sinon.
+  const sortThreads = (list) =>
+    [...(Array.isArray(list) ? list : [])].sort(
+      (a, b) => Number(Boolean(b?.pinned)) - Number(Boolean(a?.pinned)),
+    );
+
+  const fold = (value) =>
+    String(value ?? '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase();
+
+  const searchSnippet = (text, needle, size = 90) => {
+    const flat = oneLine(text);
+    if (!flat) return '';
+    const index = fold(flat).indexOf(needle);
+    if (index < 0) return flat.length > size ? `${flat.slice(0, size)}…` : flat;
+    const start = Math.max(0, index - 28);
+    const end = Math.min(flat.length, start + size);
+    return `${start > 0 ? '…' : ''}${flat.slice(start, end)}${end < flat.length ? '…' : ''}`;
+  };
+
+  /// Recherche dans les noms, rôles, mémoires et toutes les conversations (bots et groupes).
+  const searchColocs = (input = {}) => {
+    const query = fold(oneLine(input.query));
+    if (query.length < 2) return [];
+    const limit = Math.max(1, Math.min(100, Math.floor(Number(input.limit) || 30)));
+    const bots = Array.isArray(input.bots) ? input.bots : [];
+    const groups = Array.isArray(input.groups) ? input.groups : [];
+    const threads = input.threads && typeof input.threads === 'object' ? input.threads : {};
+    const hits = [];
+    for (const bot of bots) {
+      if (!bot || typeof bot !== 'object') continue;
+      const name = oneLine(bot.name) || 'Coloc';
+      const role = oneLine(bot.role);
+      if (fold(name).includes(query) || fold(role).includes(query)) {
+        hits.push({
+          kind: 'bot',
+          ownerId: String(bot.id ?? ''),
+          threadId: '',
+          name,
+          emoji: bot.emoji || '🤖',
+          title: role,
+          snippet: role,
+        });
+      }
+      for (const line of String(bot.memory ?? '').split(/\r?\n/)) {
+        if (!line.trim() || !fold(line).includes(query)) continue;
+        hits.push({
+          kind: 'memory',
+          ownerId: String(bot.id ?? ''),
+          threadId: '',
+          name,
+          emoji: bot.emoji || '🤖',
+          title: oneLine(line).slice(0, 80),
+          snippet: searchSnippet(line, query),
+        });
+      }
+    }
+    const owners = new Map();
+    for (const bot of bots) if (bot && bot.id) owners.set(String(bot.id), { kind: 'thread', name: oneLine(bot.name) || 'Coloc', emoji: bot.emoji || '🤖' });
+    for (const group of groups) {
+      if (!group || !group.id) continue;
+      owners.set(String(group.id), { kind: 'group', name: groupTitle(group), emoji: group.emoji || '🫂' });
+    }
+    for (const [ownerId, owner] of owners) {
+      const list = Array.isArray(threads[ownerId]) ? threads[ownerId] : [];
+      for (const thread of list) {
+        if (!thread || typeof thread !== 'object') continue;
+        const messages = Array.isArray(thread.messages) ? thread.messages : [];
+        const title = threadTitle(messages) || oneLine(thread.title);
+        if (title && fold(title).includes(query)) {
+          hits.push({
+            kind: owner.kind,
+            ownerId,
+            threadId: String(thread.id ?? ''),
+            name: owner.name,
+            emoji: owner.emoji,
+            title,
+            snippet: searchSnippet(title, query),
+          });
+          continue;
+        }
+        let snippet = '';
+        for (const m of messages) {
+          if (!m || typeof m !== 'object') continue;
+          const candidates =
+            m.role === 'delegate'
+              ? [m.question, m.answer]
+              : m.role === 'user' || m.role === 'assistant' || m.role === 'group'
+                ? [m.text]
+                : [];
+          for (const candidate of candidates) {
+            if (typeof candidate !== 'string' || !fold(candidate).includes(query)) continue;
+            snippet = searchSnippet(candidate, query);
+            break;
+          }
+          if (snippet) break;
+        }
+        if (snippet) {
+          hits.push({
+            kind: owner.kind,
+            ownerId,
+            threadId: String(thread.id ?? ''),
+            name: owner.name,
+            emoji: owner.emoji,
+            title: title || 'Conversation',
+            snippet,
+          });
+        }
+      }
+    }
+    return hits.slice(0, limit);
+  };
+
+  /// Profil exportable : sans identifiant local, statut chief ni autorisations mémorisées.
+  const profileExport = (profile) => {
+    const p = normalizeProfile(profile);
+    return {
+      format: 'fsplus-coloc',
+      version: 1,
+      profile: {
+        name: p.name,
+        role: p.role,
+        emoji: p.emoji,
+        tone: p.tone,
+        instructions: p.instructions,
+        tools: p.tools,
+        model: p.model,
+        memory: p.memory,
+        access: p.access,
+        presetId: p.presetId,
+      },
+    };
+  };
+
+  /// Lit un fichier de profil exporté : `{ok:true, profile}` ou `{ok:false, error}`.
+  const parseProfileFile = (raw) => {
+    let data = raw;
+    if (typeof raw === 'string') {
+      try {
+        data = JSON.parse(raw);
+      } catch {
+        return { ok: false, error: 'json' };
+      }
+    }
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return { ok: false, error: 'format' };
+    if (data.format !== 'fsplus-coloc') return { ok: false, error: 'format' };
+    if (Number(data.version) !== 1) return { ok: false, error: 'version' };
+    const src = data.profile && typeof data.profile === 'object' && !Array.isArray(data.profile) ? data.profile : null;
+    if (!src || !oneLine(src.name)) return { ok: false, error: 'profile' };
+    return { ok: true, profile: normalizeProfile({ ...src, chief: false, grants: [] }) };
+  };
+
+  /// Conversation (Coloc ou groupe) en Markdown : titres, messages, pièces jointes et délégations.
+  const threadToMarkdown = (owner, messages, french = true) => {
+    const who = owner && typeof owner === 'object' ? owner : {};
+    const name = oneLine(who.name) || 'Coloc';
+    const emoji = who.emoji || '🤖';
+    const list = Array.isArray(messages) ? messages : [];
+    const lines = [`# ${emoji} ${name}`, ''];
+    if (oneLine(who.role)) lines.push(`_${oneLine(who.role)}_`, '');
+    const you = french ? 'Vous' : 'You';
+    const filesLabel = french ? 'Pièces jointes' : 'Attachments';
+    for (const m of list) {
+      if (!m || typeof m !== 'object') continue;
+      if (m.role === 'user') {
+        const files = normalizeFiles(m.files);
+        const attach = files.length ? `\n\n${filesLabel} : ${files.map((f) => f.name).join(', ')}` : '';
+        lines.push(`## ${you}`, '', `${String(m.text ?? '').trim()}${attach}`, '');
+      } else if (m.role === 'assistant') {
+        lines.push(`## ${emoji} ${name}`, '', String(m.text ?? '').trim(), '');
+      } else if (m.role === 'group') {
+        lines.push(`## ${m.emoji || '🤖'} ${oneLine(m.name) || name}`, '', String(m.text ?? '').trim(), '');
+      } else if (m.role === 'delegate') {
+        lines.push(
+          `## ${m.toEmoji || '🤖'} ${oneLine(m.toName) || 'Coloc'}`,
+          '',
+          `> ${french ? 'Question' : 'From'} : ${oneLine(m.question)}`,
+          '',
+          String(m.answer ?? '').trim(),
+          '',
+        );
+      }
+    }
+    return `${lines.join('\n').replace(/\n{3,}/g, '\n\n').trim()}\n`;
   };
 
   /// Aperçu court du dernier message parlant, pour la liste des colocs et les threads.
@@ -983,6 +1307,10 @@
     MAX_INSTRUCTIONS,
     MAX_MEMORY,
     MAX_GRANTS,
+    MAX_GROUP_MEMBERS,
+    MAX_GROUPS,
+    MAX_ATTACHMENTS,
+    MAX_FILE_SIZE,
     CHIEF_ID,
     TONES,
     EMOJIS,
@@ -1020,6 +1348,16 @@
     historyText,
     buildPrompt,
     trimMessages,
+    normalizeFiles,
+    normalizeGroup,
+    normalizeGroups,
+    groupTitle,
+    groupMembers,
+    sortThreads,
+    searchColocs,
+    profileExport,
+    parseProfileFile,
+    threadToMarkdown,
     lastPreview,
     parseSseBlock,
     parseMarkdown,

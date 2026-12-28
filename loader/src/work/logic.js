@@ -654,6 +654,29 @@
     return entries;
   };
 
+  // --- Git (onglet Changes) : message de commit propre et dépôt GitHub --------------------------
+
+  const gitCommitMessage = (raw, fallback = 'Update from FS Plus') => {
+    const text = String(raw ?? '')
+      .replace(/["&|<>^%`\r\n]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 200);
+    return text || String(fallback || '').slice(0, 200) || 'Update from FS Plus';
+  };
+
+  const githubRepoFromRemote = (remote) => {
+    const match = /github\.com[:/]([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?\/?$/i.exec(String(remote || '').trim());
+    return match ? `${match[1]}/${match[2]}` : '';
+  };
+
+  const compareUrl = (remote, branch) => {
+    const repo = githubRepoFromRemote(remote);
+    const name = String(branch || '').trim().split('\n').pop().trim();
+    if (!repo || !name || name === 'HEAD') return '';
+    return `https://github.com/${repo}/compare/${encodeURIComponent(name)}?expand=1`;
+  };
+
   window.fsWorkLogic = {
     AGENTS,
     AGENT_ORDER,
@@ -701,5 +724,8 @@
     activityTarget,
     activityTimeline,
     formatElapsed,
+    gitCommitMessage,
+    githubRepoFromRemote,
+    compareUrl,
   };
 })();

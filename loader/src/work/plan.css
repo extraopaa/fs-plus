@@ -1428,3 +1428,105 @@ html[data-lg-on] #fsw-plan {
     transition-duration: .001ms !important;
   }
 }
+
+/* --- Actions groupées, jours multiples, export et toasts cliquables -------------------------- */
+
+.fsw-pl-bulk {
+  display: flex;
+  gap: 6px;
+  padding: 0 10px 8px;
+}
+
+.fsw-pl-bulk-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 28px;
+  padding: 0 6px;
+  border-radius: 8px;
+  border: 1px solid var(--pl-line);
+  background: rgba(255, 255, 255, .03);
+  color: var(--pl-muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background .14s ease, color .14s ease, border-color .14s ease;
+}
+
+.fsw-pl-bulk-btn:hover:not(:disabled) {
+  color: var(--pl-text);
+  background: rgba(255, 255, 255, .07);
+  border-color: var(--pl-line-strong);
+}
+
+.fsw-pl-bulk-btn:disabled {
+  opacity: .4;
+  cursor: default;
+}
+
+.fsw-pl-weekdays {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.fsw-pl-weekday-chip {
+  height: 30px;
+  min-width: 44px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid var(--pl-line-strong);
+  background: rgba(0, 0, 0, .2);
+  color: var(--pl-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  transition: background .14s ease, color .14s ease, border-color .14s ease;
+}
+
+.fsw-pl-weekday-chip:hover {
+  color: var(--pl-text);
+  border-color: rgba(255, 255, 255, .24);
+}
+
+.fsw-pl-weekday-chip[data-on="true"] {
+  color: #1c1405;
+  background: var(--pl-accent);
+  border-color: transparent;
+}
+
+.fsw-pl-runs-export {
+  margin-left: auto;
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 26px;
+  border-radius: 8px;
+  color: var(--pl-muted);
+  border: 1px solid transparent;
+}
+
+.fsw-pl-runs-export:hover {
+  color: var(--pl-text);
+  background: rgba(255, 255, 255, .06);
+  border-color: var(--pl-line);
+}
+
+.fsw-pl-runs-export svg {
+  width: 15px;
+  height: 15px;
+}
+
+.fsw-pl-toast.is-clickable {
+  cursor: pointer;
+}
+
+.fsw-pl-toast.is-clickable:hover {
+  border-color: var(--pl-accent-line);
+  filter: brightness(1.06);
+}
+
+.fsw-pl-toast.is-clickable:focus-visible {
+  outline: 2px solid var(--pl-accent);
+  outline-offset: 2px;
+}

@@ -433,6 +433,9 @@ mod tests {
             "0.3.0-alpha.10",
             "0.3.0",
             "0.3.1-alpha.1",
+            "1.0.0-rc.1",
+            "1.0.0-rc.2",
+            "1.0.0",
         ];
         assert!(order.windows(2).all(|v| number(v[0]) < number(v[1])));
     }

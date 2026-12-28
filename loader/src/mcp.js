@@ -66,6 +66,29 @@
       return (await answer.json()).id;
     };
 
+    // Journal local des derniers appels fsmcp (consultable dans Paramètres > MCP), sans réseau.
+    const JOURNAL_KEY = 'fsp-mcp:journal';
+    const journal = () => {
+      try {
+        const raw = JSON.parse(localStorage.getItem(JOURNAL_KEY) || '[]');
+        return Array.isArray(raw) ? raw : [];
+      } catch {
+        return [];
+      }
+    };
+    const remember = (entry) => {
+      try {
+        localStorage.setItem(JOURNAL_KEY, JSON.stringify([entry, ...journal()].slice(0, 30)));
+      } catch {
+        // Stockage indisponible : le journal reste vide.
+      }
+      try {
+        window.dispatchEvent(new CustomEvent('fsw-mcp:journal'));
+      } catch {
+        // Événement facultatif.
+      }
+    };
+
     const run = async (command) => {
       const id = ++serial;
       const { ok, text, image, mime } = await new Promise((done) => {
@@ -84,7 +107,35 @@
           output += '\nThe image could not be sent.';
         }
       }
+      remember({
+        at: Date.now(),
+        command: String(command).replace(/\s+/g, ' ').trim().slice(0, 240),
+        ok: Boolean(ok),
+        output: output.replace(/\s+/g, ' ').trim().slice(0, 220),
+      });
       return { output, isError: !ok };
+    };
+
+    window.fsMcp = {
+      journal: () => journal(),
+      clearJournal: () => {
+        try {
+          localStorage.removeItem(JOURNAL_KEY);
+        } catch {
+          // Rien à faire.
+        }
+        try {
+          window.dispatchEvent(new CustomEvent('fsw-mcp:journal'));
+        } catch {
+          // Événement facultatif.
+        }
+      },
+      testServer: async (name) => {
+        const server = String(name || '').trim();
+        if (!server) return { ok: false, output: 'Missing server name.' };
+        const res = await run(`fsmcp tools ${server}`);
+        return { ok: !res.isError, output: res.output };
+      },
     };
 
     // Message vers une conversation : consigne au premier message, images avec les résultats d'outils.
@@ -153,6 +204,13 @@
         }
       }
       return real.apply(window, arguments);
+    };
+  }
+  if (!window.fsMcp) {
+    window.fsMcp = {
+      journal: () => [],
+      clearJournal: () => {},
+      testServer: async () => ({ ok: false, output: 'FS Plus bridge unavailable.' }),
     };
   }
 }

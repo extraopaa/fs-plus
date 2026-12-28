@@ -33,17 +33,23 @@ test('constantes : bornes, tons, emojis et prénoms', () => {
   assert.equal(C.MAX_INSTRUCTIONS, 2000);
   assert.equal(C.MAX_MEMORY, 4000);
   assert.equal(C.MAX_GRANTS, 40);
+  assert.equal(C.MAX_GROUP_MEMBERS, 12);
+  assert.equal(C.MAX_GROUPS, 50);
+  assert.equal(C.MAX_ATTACHMENTS, 10);
+  assert.equal(C.MAX_FILE_SIZE, 25 * 1024 * 1024);
   assert.equal(C.CHIEF_ID, 'chief');
   eq(C.TONES, ['teal', 'violet', 'amber', 'sky', 'orange', 'pink']);
-  assert.equal(C.EMOJIS.length, 37);
+  assert.equal(C.EMOJIS.length, 39);
   assert.equal(new Set(C.EMOJIS).size, C.EMOJIS.length);
   assert.equal(C.NAMES.length, 40);
 });
 
-test('presets : les 18 vrais bots OpenMausBot adaptés en français', () => {
-  assert.equal(C.PRESETS.length, 18);
-  eq(C.PRESETS.map((p) => p.id), READY_IDS);
-  eq(C.PRESETS.map((p) => p.label), READY_NAMES);
+test('presets : les 18 vrais bots OpenMausBot adaptés en français, plus 3 modèles FS Plus', () => {
+  assert.equal(C.PRESETS.length, 21);
+  eq(C.PRESETS.slice(0, 18).map((p) => p.id), READY_IDS);
+  eq(C.PRESETS.slice(0, 18).map((p) => p.label), READY_NAMES);
+  eq(C.PRESETS.slice(18).map((p) => p.id), ['revisions', 'emploi', 'budget']);
+  eq(C.PRESETS.slice(18).map((p) => p.label), ['Révisions', 'Emploi', 'Budget']);
   eq(C.CATEGORIES.map((c) => c.id), ['everyday', 'work', 'writing', 'design', 'sales', 'personal']);
   for (const cat of C.CATEGORIES) assert.ok(cat.label && cat.labelEn, cat.id);
   const catIds = new Set(C.CATEGORIES.map((c) => c.id));
@@ -84,10 +90,13 @@ test('presets : recherche par id et par catégorie, équipe conseillée', () => 
   assert.equal(C.presetById('coder').label, 'Dev');
   assert.equal(C.presetById('inconnu'), null);
   assert.equal(C.presetsIn('writing').map((p) => p.id).join(','), 'writer,editor,checker,humanizer');
-  assert.equal(C.presetsIn('everyday').map((p) => p.id).join(','), 'assistant,research');
-  assert.equal(C.presetsIn('all').length, 18);
-  assert.equal(C.presetsIn('').length, 18);
-  assert.equal(C.presetsIn(undefined).length, 18);
+  assert.equal(C.presetsIn('everyday').map((p) => p.id).join(','), 'assistant,research,revisions');
+  assert.equal(C.presetsIn('all').length, 21);
+  assert.equal(C.presetsIn('').length, 21);
+  assert.equal(C.presetsIn(undefined).length, 21);
+  assert.equal(C.presetById('revisions').category, 'everyday');
+  assert.equal(C.presetById('emploi').category, 'work');
+  assert.equal(C.presetById('budget').category, 'personal');
   eq(C.TEAM_PRESETS, ['research', 'writer', 'checker', 'coder', 'ops']);
   for (const id of C.TEAM_PRESETS) assert.ok(C.presetById(id), id);
 });
@@ -739,4 +748,222 @@ test('parseInline : texte, gras, italique, code et liens sûrs', () => {
   eq(C.parseInline(null), []);
   eq(C.parseInline('a * b * c'), [{ type: 'text', text: 'a * b * c' }]);
   eq(C.parseInline('fichier snake_case.js'), [{ type: 'text', text: 'fichier snake_case.js' }]);
+});
+
+test('trimMessages : pièces jointes des messages utilisateur et messages de groupe', () => {
+  const out = C.trimMessages([
+    {
+      id: 'u1',
+      role: 'user',
+      at: 5,
+      text: 'Regarde ce fichier',
+      files: [
+        { name: '  notes.pdf ', id: 'f1', kind: 'file' },
+        { name: 'photo.png', id: 'f2', kind: 'image' },
+        { name: '', id: 'x' },
+        'invalide',
+        { name: 'sans-id.png', kind: 'image' },
+      ],
+    },
+    {
+      id: 'g1',
+      role: 'group',
+      at: 6,
+      botId: 'c1',
+      name: '  Scout  ',
+      emoji: '🔍',
+      tone: 'amber',
+      text: 'Voici ma réponse',
+      state: 'running',
+      output: 'ignoré',
+    },
+    { id: 'g2', role: 'group', at: 'x', botId: 'c2', name: 'Dev', text: 'x'.repeat(C.MAX_TEXT + 10), state: 'inconnu', tone: 'rose' },
+  ]);
+  assert.equal(out.length, 3);
+  eq(out[0].files, [
+    { name: 'notes.pdf', id: 'f1', kind: 'file' },
+    { name: 'photo.png', id: 'f2', kind: 'image' },
+    { name: 'sans-id.png', id: '', kind: 'image' },
+  ]);
+  eq(out[1], {
+    id: 'g1',
+    role: 'group',
+    at: 6,
+    botId: 'c1',
+    name: 'Scout',
+    emoji: '🔍',
+    tone: 'amber',
+    text: 'Voici ma réponse',
+    state: 'running',
+  });
+  assert.equal(out[2].tone, 'teal');
+  assert.equal(out[2].state, 'done');
+  assert.equal(out[2].at, 0);
+  assert.equal(out[2].text.length, C.MAX_TEXT + 2);
+  const noFiles = C.trimMessages([{ id: 'u2', role: 'user', text: 'Texte', files: [] }]);
+  assert.equal('files' in noFiles[0], false);
+});
+
+test('normalizeFiles : liste propre, bornée et typée', () => {
+  const list = C.normalizeFiles([
+    { name: 'a.png', id: 'id1', kind: 'image' },
+    { name: 'b.docx', id: 'id2' },
+    { name: 'c.txt', id: 'id3', kind: 'autre' },
+    null,
+    { id: 'sans-nom' },
+  ]);
+  eq(list, [
+    { name: 'a.png', id: 'id1', kind: 'image' },
+    { name: 'b.docx', id: 'id2', kind: 'file' },
+    { name: 'c.txt', id: 'id3', kind: 'file' },
+  ]);
+  assert.equal(C.normalizeFiles(Array.from({ length: 20 }, (_, i) => ({ name: `f${i}`, id: `i${i}` }))).length, C.MAX_ATTACHMENTS);
+  eq(C.normalizeFiles(null), []);
+  eq(C.normalizeFiles('oui'), []);
+});
+
+test('groupes : normalisation, titre et membres présents', () => {
+  assert.equal(C.normalizeGroup(null), null);
+  assert.equal(C.normalizeGroup({ name: 'Vide', members: [] }), null);
+  const group = C.normalizeGroup({
+    id: 'g1',
+    name: '  Équipe projet  ',
+    emoji: '🚀',
+    members: ['c1', 'c2', 'c1', '', 42, 'c3'],
+    createdAt: '123',
+  });
+  eq(group, { id: 'g1', name: 'Équipe projet', emoji: '🚀', members: ['c1', 'c2', '42', 'c3'], createdAt: 123 });
+  assert.equal(C.normalizeGroup({ name: '', members: ['a'], emoji: 'inconnu' }).emoji, '🫂');
+  assert.equal(C.normalizeGroup({ name: '', members: ['a'] }).name, 'Groupe');
+  assert.equal(C.normalizeGroup({ members: Array.from({ length: 30 }, (_, i) => `c${i}`) }).members.length, C.MAX_GROUP_MEMBERS);
+  const groups = C.normalizeGroups([group, { ...group }, { id: 'g2', members: ['c1'] }, { id: '', members: ['c1'] }, null, 'x']);
+  eq(groups.map((g) => g.id), ['g1', 'g2']);
+  assert.equal(C.normalizeGroups(null).length, 0);
+  assert.equal(C.groupTitle(group), 'Équipe projet');
+  assert.equal(C.groupTitle(null), 'Groupe');
+  const bots = [{ id: 'c2', name: 'Dev' }, { id: 'c1', name: 'Scout' }, { id: 'c9', name: 'Autre' }];
+  eq(C.groupMembers(group, bots).map((b) => b.name), ['Scout', 'Dev']);
+  eq(C.groupMembers(group, []), []);
+});
+
+test('sortThreads : épinglées d’abord, ordre stable sinon', () => {
+  const list = [{ id: 'a' }, { id: 'b', pinned: true }, { id: 'c' }, { id: 'd', pinned: true }];
+  eq(C.sortThreads(list).map((t) => t.id), ['b', 'd', 'a', 'c']);
+  eq(list.map((t) => t.id), ['a', 'b', 'c', 'd']);
+  eq(C.sortThreads(null), []);
+});
+
+test('searchColocs : noms, rôles, mémoires et conversations (bots et groupes)', () => {
+  const bots = [
+    { id: 'b1', name: 'Léa', role: 'Assistante', emoji: '🦊', memory: '- Aime les résumés courts\n- Étudie la biologie' },
+    { id: 'b2', name: 'Dev', role: 'Codeur', emoji: '💻', memory: '' },
+  ];
+  const groups = [{ id: 'g1', name: 'Groupe Étude', emoji: '📚', members: ['b1', 'b2'] }];
+  const threads = {
+    b1: [
+      { id: 't1', title: 'Vacances', messages: [{ role: 'user', text: 'Où partir en Écosse ?' }, { role: 'assistant', text: 'Édimbourg est un bon choix.' }] },
+      { id: 't2', title: 'Code', messages: [{ role: 'user', text: 'Corrige le script' }] },
+    ],
+    b2: [{ id: 't3', title: 'Projet', messages: [{ role: 'delegate', question: 'Relis le rapport', answer: 'Le rapport est clair.', toName: 'Vera' }] }],
+    g1: [{ id: 't4', title: 'Révisions', messages: [{ role: 'user', text: 'Quiz de maths' }, { role: 'group', botId: 'b1', name: 'Léa', text: 'Voici trois questions.' }] }],
+  };
+  const search = (query) => C.searchColocs({ bots, groups, threads, query });
+  eq(search(''), []);
+  eq(search('a'), []);
+  assert.equal(search('lea')[0].kind, 'bot');
+  const mem = search('biologie');
+  assert.equal(mem.length, 1);
+  assert.equal(mem[0].kind, 'memory');
+  assert.equal(mem[0].ownerId, 'b1');
+  assert.match(mem[0].snippet, /biologie/);
+  const ecosse = search('ecosse');
+  assert.equal(ecosse.length, 1);
+  assert.equal(ecosse[0].kind, 'thread');
+  assert.equal(ecosse[0].ownerId, 'b1');
+  assert.equal(ecosse[0].threadId, 't1');
+  assert.match(ecosse[0].snippet, /Écosse/);
+  const deleg = search('rapport');
+  assert.equal(deleg.length, 1);
+  assert.equal(deleg[0].threadId, 't3');
+  const grp = search('maths');
+  assert.equal(grp.length, 1);
+  assert.equal(grp[0].kind, 'group');
+  assert.equal(grp[0].ownerId, 'g1');
+  assert.equal(grp[0].threadId, 't4');
+  assert.equal(search('projet')[0].title, 'Projet');
+  assert.equal(C.searchColocs({ bots, groups, threads, query: 'ecosse', limit: 1 }).length, 1);
+  assert.equal(C.searchColocs({}).length, 0);
+});
+
+test('profils : export JSON et import validé', () => {
+  const bot = {
+    id: 'c42',
+    chief: false,
+    name: 'Léa',
+    role: 'Assistante',
+    emoji: '🦊',
+    tone: 'violet',
+    instructions: 'Réponds court.',
+    tools: { edit: true, run: false },
+    model: -2005,
+    memory: '- Aime les tests',
+    access: 'full',
+    grants: ['edit_files'],
+    presetId: 'assistant',
+    createdAt: 123,
+  };
+  const exported = C.profileExport(bot);
+  assert.equal(exported.format, 'fsplus-coloc');
+  assert.equal(exported.version, 1);
+  assert.equal('id' in exported.profile, false);
+  assert.equal('chief' in exported.profile, false);
+  assert.equal('grants' in exported.profile, false);
+  assert.equal('createdAt' in exported.profile, false);
+  eq(exported.profile.tools, { edit: true, run: false });
+  assert.equal(exported.profile.model, -2005);
+  const text = JSON.stringify(exported);
+  const ok = C.parseProfileFile(text);
+  assert.equal(ok.ok, true);
+  assert.equal(ok.profile.name, 'Léa');
+  assert.equal(ok.profile.emoji, '🦊');
+  assert.equal(ok.profile.chief, false);
+  eq(ok.profile.grants, []);
+  assert.equal(ok.profile.memory, '- Aime les tests');
+  assert.equal(ok.profile.access, 'full');
+  eq(C.parseProfileFile('pas du json'), { ok: false, error: 'json' });
+  eq(C.parseProfileFile('{"format":"autre"}'), { ok: false, error: 'format' });
+  eq(C.parseProfileFile({ format: 'fsplus-coloc', version: 2, profile: { name: 'X' } }), { ok: false, error: 'version' });
+  eq(C.parseProfileFile({ format: 'fsplus-coloc', version: 1, profile: { name: '  ' } }), { ok: false, error: 'profile' });
+  eq(C.parseProfileFile({ format: 'fsplus-coloc', version: 1, profile: { name: 'X', chief: true, grants: ['edit_files'] } }).profile.chief, false);
+  eq(C.parseProfileFile(null), { ok: false, error: 'format' });
+  eq(C.parseProfileFile([]), { ok: false, error: 'format' });
+});
+
+test('threadToMarkdown : conversation, pièces jointes, délégations et groupe', () => {
+  const md = C.threadToMarkdown({ name: 'Scout', emoji: '🔍', role: 'Chercheur' }, [
+    { role: 'user', text: 'Cherche des sources', files: [{ name: 'sujet.pdf', id: 'f1', kind: 'file' }] },
+    { role: 'assistant', text: 'Voici une source.' },
+    { role: 'tool', name: 'read_file', text: 'ignoré' },
+    { role: 'delegate', toName: 'Vera', toEmoji: '✅', question: 'Relis', answer: 'C’est bon.' },
+  ]);
+  assert.match(md, /^# 🔍 Scout\n/);
+  assert.match(md, /_Chercheur_/);
+  assert.match(md, /## Vous\n\nCherche des sources\n\nPièces jointes : sujet\.pdf/);
+  assert.match(md, /## 🔍 Scout\n\nVoici une source\./);
+  assert.match(md, /## ✅ Vera\n\n> Question : Relis\n\nC’est bon\./);
+  assert.doesNotMatch(md, /ignoré/);
+  const en = C.threadToMarkdown({ name: 'Scout' }, [{ role: 'user', text: 'Hi', files: [{ name: 'a.txt', kind: 'file' }] }, { role: 'assistant', text: 'Hello' }], false);
+  assert.match(en, /## You/);
+  assert.match(en, /Attachments : a\.txt/);
+  assert.match(en, /^# 🤖 Scout/);
+  const grp = C.threadToMarkdown({ name: 'Équipe', emoji: '🫂' }, [
+    { role: 'user', text: 'Question' },
+    { role: 'group', botId: 'b1', name: 'Léa', emoji: '🦊', text: 'Réponse de Léa' },
+    { role: 'group', botId: 'b2', name: 'Dev', text: 'Réponse de Dev' },
+  ]);
+  assert.match(grp, /^# 🫂 Équipe/);
+  assert.match(grp, /## 🦊 Léa\n\nRéponse de Léa/);
+  assert.match(grp, /## 🤖 Dev\n\nRéponse de Dev/);
+  assert.ok(grp.endsWith('\n'));
+  assert.equal(C.threadToMarkdown(null, null), '# 🤖 Coloc\n');
 });
