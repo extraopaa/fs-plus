@@ -165,8 +165,11 @@
           '\n\n(Des serveurs MCP locaux sont installés sur mon PC et branchés dans FS Plus : ' +
           servers.join(', ') +
           '. Ton outil run_command peut les utiliser : `fsmcp list` liste leurs outils, ' +
-          "`fsmcp tools <serveur>` donne les arguments d'un outil, et " +
-          "`fsmcp call <serveur> <outil> '<json>'` appelle un outil. Si un outil n'a qu'un seul " +
+          '`fsmcp find <mot>` cherche un outil par mot, ' +
+          "`fsmcp tools <serveur> [mot]` donne les arguments d'un outil, et " +
+          "`fsmcp call <serveur> <outil> '<json>'` appelle un outil. Si un serveur ne répond pas ou " +
+          'bloque, `fsmcp ping <serveur>` mesure sa réponse et `fsmcp restart <serveur>` le relance. ' +
+          "Si un outil n'a qu'un seul " +
           'texte ou code (par exemple execute_blender_code), ne mets pas de JSON : écris ' +
           '`fsmcp call blender execute_blender_code` suivi du code directement, même sur plusieurs ' +
           'lignes. Lance toujours la commande fsmcp telle quelle, sans python ni heredoc. ' +

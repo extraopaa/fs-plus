@@ -18,6 +18,11 @@
     selected: 'fsp-colocs:selected',
     chief: 'fsp-colocs:chief',
     groups: 'fsp-colocs:groups',
+    pins: 'fsp-colocs:pins',
+    drafts: 'fsp-colocs:drafts',
+    favorites: 'fsp-colocs:favorites',
+    sort: 'fsp-colocs:sort',
+    reactions: 'fsp-colocs:reactions',
   };
   const WORK_BASE = 910000000;
 
@@ -87,6 +92,10 @@
     paperclip: 'M20 11l-8 8a5 5 0 0 1-7-7l9-9a3 3 0 0 1 4 4l-9 9a1.5 1.5 0 0 1-2-2l8-8',
     brain: 'M9 4a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 2 5 3 3 0 0 0 3 3V4zM15 4a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-2 5 3 3 0 0 1-3 3V4zM12 4v16',
     reload: 'M20 12a8 8 0 1 1-2.3-5.7M20 4v4h-4',
+    star: 'M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z',
+    copy: 'M9 9h10v10H9zM5 15V5h10',
+    up: 'M18 15l-6-6-6 6',
+    down: 'M6 9l6 6 6-6',
   };
 
   function icon(name, className) {
@@ -164,6 +173,13 @@
     focusComposer: false,
     showArchived: false,
     editDraft: null,
+    pins: {},
+    drafts: {},
+    favorites: [],
+    sort: 'recent',
+    reactions: {},
+    find: { open: false, query: '', index: 0, hits: [] },
+    memFilter: '',
   };
 
   // Pièces jointes en cours de rédaction et fichiers à envoyer (clé = id du message).
@@ -288,6 +304,11 @@
 
   const saveActive = () => store.set(KEYS.active, { ...state.active });
   const saveSelected = () => store.set(KEYS.selected, state.selected);
+  const savePins = () => store.set(KEYS.pins, state.pins);
+  const saveDrafts = () => store.set(KEYS.drafts, state.drafts);
+  const saveFavorites = () => store.set(KEYS.favorites, state.favorites);
+  const saveSort = () => store.set(KEYS.sort, state.sort);
+  const saveReactions = () => store.set(KEYS.reactions, state.reactions);
 
   function loadState() {
     let listDirty = false;
@@ -371,6 +392,11 @@
   }
 
   loadState();
+  state.pins = C.normalizePins(store.get(KEYS.pins, {}));
+  state.drafts = C.normalizeDrafts(store.get(KEYS.drafts, {}));
+  state.favorites = C.normalizeFavorites(store.get(KEYS.favorites, []));
+  state.sort = C.normalizeSort(store.get(KEYS.sort, 'recent'));
+  state.reactions = C.normalizeReactions(store.get(KEYS.reactions, {}));
 
   // --- Interface : références DOM ---------------------------------------------------------------
 
@@ -388,6 +414,9 @@
   let streamBubble = null;
   let attachBar = null;
   let composerBotId = '';
+  let countEl = null;
+  let draftTimer = 0;
+  let draftPending = null;
   const streamTimers = new Map();
   const delegateTimers = new Map();
 
@@ -739,6 +768,14 @@
     return box;
   }
 
+  function toggleFavorite(botId) {
+    const was = state.favorites.includes(botId);
+    state.favorites = C.toggleFavorite(state.favorites, botId);
+    saveFavorites();
+    renderSide();
+    toast(was ? t('Retiré des favoris', 'Removed from favorites') : t('Ajouté aux favoris', 'Added to favorites'));
+  }
+
   function renderSideFoot() {
     if (!sideFoot) return;
     const count = state.bots.length;
@@ -763,8 +800,11 @@
       return;
     }
     const query = rawQuery.toLowerCase();
-    const bots = state.bots.filter(
-      (b) => !query || b.name.toLowerCase().includes(query) || b.role.toLowerCase().includes(query),
+    const bots = C.sortColocs(
+      state.bots.filter((b) => !query || b.name.toLowerCase().includes(query) || b.role.toLowerCase().includes(query)),
+      state.favorites,
+      state.sort,
+      state.threads,
     );
     if (!bots.length) {
       sideList.append(
@@ -799,6 +839,25 @@
         : C.lastPreview(messagesOf(bot.id)) || t('Nouvelle conversation', 'New conversation');
       main.append(top, el('span', 'fsw-cl-item-preview', preview));
       item.append(main);
+      const isFav = state.favorites.includes(bot.id);
+      const fav = button(
+        'fsw-cl-fav',
+        '',
+        (e) => {
+          if (e?.stopPropagation) e.stopPropagation();
+          toggleFavorite(bot.id);
+        },
+        {
+          title: isFav
+            ? t('Retirer des favoris', 'Remove from favorites')
+            : t('Ajouter aux favoris', 'Add to favorites'),
+        },
+      );
+      fav.dataset.on = String(isFav);
+      fav.dataset.act = 'favorite';
+      fav.setAttribute('aria-pressed', String(isFav));
+      fav.append(icon('star'));
+      item.append(fav);
       if (running) {
         const busy = el('span', 'fsw-cl-busy');
         busy.append(el('i', 'fsw-cl-spin'));
@@ -843,6 +902,356 @@
       }
     }
     renderSideFoot();
+  }
+
+  // --- Conversation : brouillons, épingles, recherche, copie et réactions --------------------------
+
+  const resetFind = () => {
+    state.find.open = false;
+    state.find.query = '';
+    state.find.index = 0;
+    state.find.hits = [];
+  };
+
+  function queueDraft(key, text) {
+    draftPending = { key, text };
+    if (draftTimer) clearTimeout(draftTimer);
+    draftTimer = setTimeout(flushDraft, 400);
+  }
+
+  function flushDraft() {
+    if (draftTimer) {
+      clearTimeout(draftTimer);
+      draftTimer = 0;
+    }
+    if (!draftPending) return;
+    const { key, text } = draftPending;
+    draftPending = null;
+    const next = C.draftSet(state.drafts, key, text);
+    if (JSON.stringify(next) === JSON.stringify(state.drafts)) return;
+    state.drafts = next;
+    saveDrafts();
+  }
+
+  function clearDraft(key) {
+    if (draftPending && draftPending.key === key) {
+      draftPending = null;
+      if (draftTimer) {
+        clearTimeout(draftTimer);
+        draftTimer = 0;
+      }
+    }
+    if (!C.draftGet(state.drafts, key)) return;
+    state.drafts = C.draftSet(state.drafts, key, '');
+    saveDrafts();
+  }
+
+  function updateCount() {
+    if (!countEl) return;
+    const { words, chars } = C.draftCounts(inputEl ? inputEl.value : '');
+    if (!chars) {
+      countEl.textContent = '';
+      countEl.hidden = true;
+      countEl.style.display = 'none';
+      return;
+    }
+    countEl.hidden = false;
+    countEl.style.display = '';
+    countEl.textContent = t(
+      `${words} ${words > 1 ? 'mots' : 'mot'} · ${chars} ${chars > 1 ? 'caractères' : 'caractère'}`,
+      `${words} ${words === 1 ? 'word' : 'words'} · ${chars} ${chars === 1 ? 'character' : 'characters'}`,
+    );
+  }
+
+  function fillComposer(text) {
+    const value = String(text ?? '');
+    if (!inputEl || !inputEl.isConnected) {
+      const target = selectedTarget();
+      if (target) {
+        state.drafts = C.draftSet(state.drafts, `${target.id}:${activeThreadId(target.id)}`, value);
+        saveDrafts();
+        renderMain(false);
+      }
+      return;
+    }
+    inputEl.value = value;
+    autoResize();
+    syncComposer();
+    updateCount();
+    queueDraft(composerBotId, value);
+    try {
+      inputEl.focus();
+      const end = inputEl.value.length;
+      inputEl.setSelectionRange(end, end);
+    } catch {
+      // Focus impossible : rien à faire.
+    }
+  }
+
+  async function copyToClipboard(text) {
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch {
+      // Repli ci-dessous.
+    }
+    try {
+      const area = el('textarea');
+      area.value = text;
+      area.setAttribute('readonly', '');
+      area.style.position = 'fixed';
+      area.style.opacity = '0';
+      document.body.append(area);
+      area.select();
+      const ok = document.execCommand('copy');
+      area.remove();
+      return ok;
+    } catch {
+      return false;
+    }
+  }
+
+  function copyMessage(message) {
+    const text = C.messageCopyText(message);
+    if (!text) {
+      toast(t('Rien à copier.', 'Nothing to copy.'));
+      return;
+    }
+    copyToClipboard(text)
+      .then((ok) => toast(ok ? t('Message copié', 'Message copied') : t('Copie impossible.', 'Copy failed.')))
+      .catch(() => toast(t('Copie impossible.', 'Copy failed.')));
+  }
+
+  function scrollToMessage(messageId) {
+    if (!threadEl || !messageId) return;
+    for (const node of threadEl.querySelectorAll('[data-mid]')) {
+      if (node.dataset.mid !== messageId) continue;
+      try {
+        node.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      } catch {
+        node.scrollIntoView();
+      }
+      node.classList.remove('fsw-cl-flash');
+      void node.offsetWidth;
+      node.classList.add('fsw-cl-flash');
+      break;
+    }
+  }
+
+  function togglePinMessage(threadId, messageId) {
+    if (!threadId || !messageId) return;
+    const was = (state.pins[threadId] || []).includes(messageId);
+    const result = C.pinMessage(state.pins, threadId, messageId);
+    if (result.full) {
+      toast(
+        t(
+          `Maximum ${C.MAX_PINNED} messages épinglés par conversation.`,
+          `Up to ${C.MAX_PINNED} pinned messages per conversation.`,
+        ),
+      );
+      return;
+    }
+    if (!result.changed) return;
+    state.pins = result.pins;
+    savePins();
+    toast(was ? t('Message désépinglé', 'Message unpinned') : t('Message épinglé', 'Message pinned'));
+    renderMain(false);
+  }
+
+  function reactToMessage(messageId, emoji, btn) {
+    if (!messageId || !btn) return;
+    const result = C.toggleReaction(state.reactions, messageId, emoji);
+    state.reactions = result.reactions;
+    saveReactions();
+    const active = result.count > 0;
+    btn.dataset.on = String(active);
+    btn.setAttribute('aria-pressed', String(active));
+    const num = btn.querySelector('.fsw-cl-react-n');
+    if (num) {
+      num.textContent = active ? String(result.count) : '';
+      num.hidden = !active;
+      num.style.display = active ? '' : 'none';
+    }
+  }
+
+  function buildReactionRow(messageId) {
+    const row = el('div', 'fsw-cl-reactions');
+    row.dataset.react = messageId;
+    const mine = C.reactionsOf(state.reactions, messageId);
+    for (const emoji of C.REACTION_EMOJIS) {
+      const count = Number(mine[emoji] || 0);
+      const btn = button('fsw-cl-react', '', () => reactToMessage(messageId, emoji, btn), {
+        title: t(`Réagir ${emoji}`, `React ${emoji}`),
+      });
+      btn.dataset.emoji = emoji;
+      btn.dataset.on = String(count > 0);
+      btn.setAttribute('aria-pressed', String(count > 0));
+      btn.append(el('span', 'fsw-cl-react-emoji', emoji));
+      const num = el('span', 'fsw-cl-react-n', count > 0 ? String(count) : '');
+      num.hidden = !(count > 0);
+      if (!count) num.style.display = 'none';
+      btn.append(num);
+      row.append(btn);
+    }
+    return row;
+  }
+
+  function buildMsgFoot(threadId, message, opts = {}) {
+    const foot = el('div', 'fsw-cl-bot-foot');
+    const meta = el('div', 'fsw-cl-msg-meta');
+    const pinned = (state.pins[threadId] || []).includes(message.id);
+    const copy = iconButton('fsw-cl-msg-act', 'copy', t('Copier le message', 'Copy message'), () => copyMessage(message));
+    copy.dataset.act = 'copy-message';
+    const pin = iconButton(
+      'fsw-cl-msg-act',
+      'pin',
+      pinned ? t('Désépingler', 'Unpin') : t('Épingler le message', 'Pin message'),
+      () => togglePinMessage(threadId, message.id),
+    );
+    pin.dataset.act = 'pin-message';
+    pin.dataset.on = String(pinned);
+    meta.append(copy, pin);
+    if (opts.regen) meta.append(opts.regen);
+    foot.append(meta, buildReactionRow(message.id));
+    return foot;
+  }
+
+  function buildPins(thread) {
+    const entries = C.pinnedEntries(thread.messages, state.pins[thread.id] || []);
+    if (!entries.length) return null;
+    const box = el('div', 'fsw-cl-pins');
+    box.dataset.pins = String(entries.length);
+    for (const entry of entries) {
+      const row = el('div', 'fsw-cl-pin-row');
+      const go = button('fsw-cl-pin-go', '', () => scrollToMessage(entry.id), {
+        title: t('Aller au message épinglé', 'Go to pinned message'),
+      });
+      const text = oneLine(C.messageCopyText(entry.message)).slice(0, 140);
+      go.dataset.pinGo = entry.id;
+      go.append(icon('pin'), el('span', 'fsw-cl-pin-text', text || t('Message épinglé', 'Pinned message')));
+      const x = iconButton('fsw-cl-pin-x', 'close', t('Désépingler', 'Unpin'), () =>
+        togglePinMessage(thread.id, entry.id),
+      );
+      x.dataset.act = 'unpin';
+      row.append(go, x);
+      box.append(row);
+    }
+    return box;
+  }
+
+  function applyFind(scroll = true) {
+    if (!mainEl) return;
+    const target = selectedTarget();
+    if (!target) return;
+    const thread = activeThread(target.id);
+    const query = state.find.query;
+    const hits = query.trim() ? C.searchMessages(thread.messages, query) : [];
+    state.find.hits = hits;
+    state.find.index = hits.length ? ((state.find.index % hits.length) + hits.length) % hits.length : 0;
+    const activeId = hits.length ? thread.messages[hits[state.find.index]]?.id || '' : '';
+    const hitIds = new Set(hits.map((i) => thread.messages[i]?.id).filter(Boolean));
+    if (threadEl) {
+      for (const node of threadEl.querySelectorAll('.fsw-cl-find-hit, .fsw-cl-find-on')) {
+        node.classList.remove('fsw-cl-find-hit', 'fsw-cl-find-on');
+      }
+      let activeNode = null;
+      for (const node of threadEl.querySelectorAll('[data-mid]')) {
+        const id = node.dataset.mid;
+        if (!id || !hitIds.has(id)) continue;
+        node.classList.add('fsw-cl-find-hit');
+        if (activeId && id === activeId) {
+          node.classList.add('fsw-cl-find-on');
+          activeNode = node;
+        }
+      }
+      if (scroll && activeNode) {
+        try {
+          activeNode.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        } catch {
+          activeNode.scrollIntoView();
+        }
+      }
+    }
+    const count = mainEl.querySelector('.fsw-cl-find-count');
+    if (count) {
+      const trimmed = query.trim();
+      count.textContent = !trimmed
+        ? ''
+        : hits.length
+          ? t(`${state.find.index + 1} sur ${hits.length}`, `${state.find.index + 1} of ${hits.length}`)
+          : t('Aucun résultat', 'No result');
+      count.dataset.none = String(Boolean(trimmed) && !hits.length);
+    }
+  }
+
+  function stepFind(delta) {
+    if (!state.find.open) return;
+    if (!state.find.hits.length) {
+      applyFind();
+      return;
+    }
+    const total = state.find.hits.length;
+    state.find.index = (((state.find.index + delta) % total) + total) % total;
+    applyFind();
+  }
+
+  function buildFindBar() {
+    const bar = el('div', 'fsw-cl-find');
+    bar.setAttribute('role', 'search');
+    bar.append(icon('search', 'fsw-cl-find-ico'));
+    const field = el('input', 'fsw-cl-find-input');
+    field.type = 'text';
+    field.value = state.find.query;
+    field.placeholder = t('Rechercher dans la conversation…', 'Search in this conversation…');
+    field.setAttribute('aria-label', t('Rechercher dans la conversation', 'Search in the conversation'));
+    const count = el('small', 'fsw-cl-find-count');
+    field.addEventListener('input', () => {
+      state.find.query = field.value;
+      state.find.index = 0;
+      applyFind();
+    });
+    field.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        stepFind(e.shiftKey ? -1 : 1);
+      }
+    });
+    const prev = iconButton('fsw-cl-find-btn', 'up', t('Résultat précédent', 'Previous result'), () => stepFind(-1));
+    prev.dataset.act = 'find-prev';
+    const next = iconButton('fsw-cl-find-btn', 'down', t('Résultat suivant', 'Next result'), () => stepFind(1));
+    next.dataset.act = 'find-next';
+    const close = iconButton('fsw-cl-find-btn', 'close', t('Fermer la recherche', 'Close search'), () => closeFind());
+    close.dataset.act = 'find-close';
+    bar.append(field, count, prev, next, close);
+    return bar;
+  }
+
+  function toggleFind() {
+    state.find.open = !state.find.open;
+    if (!state.find.open) {
+      state.find.query = '';
+      state.find.index = 0;
+      state.find.hits = [];
+    }
+    state.modelMenu = '';
+    state.threadsMenu = '';
+    renderMain(false);
+    if (state.find.open && mainEl) {
+      const field = mainEl.querySelector('.fsw-cl-find-input');
+      if (field) {
+        field.focus();
+        field.select();
+      }
+    }
+  }
+
+  function closeFind() {
+    if (!state.find.open) return;
+    resetFind();
+    renderMain(false);
+    if (inputEl) focusComposer();
   }
 
   // --- Rendu : conversation ---------------------------------------------------------------------
@@ -930,7 +1339,7 @@
     }
     const suggests = el('div', 'fsw-cl-suggests');
     for (const text of suggestions) {
-      suggests.append(button('fsw-cl-suggest', text, () => sendMessage(bot, text)));
+      suggests.append(button('fsw-cl-suggest', text, () => fillComposer(text)));
     }
     hero.append(suggests);
 
@@ -1015,6 +1424,7 @@
     const stateName = ['running', 'done', 'failed'].includes(message.state) ? message.state : 'done';
     const card = el('div', 'fsw-cl-delegate');
     card.dataset.state = stateName;
+    card.dataset.mid = message.id || '';
     const head = el('div', 'fsw-cl-delegate-head');
     const ico = el('span', 'fsw-cl-delegate-ico');
     ico.append(icon('users'));
@@ -1063,18 +1473,31 @@
       wrap.append(buildHero(bot));
       return { thread: wrap, bubble };
     }
+    const pins = buildPins(thread);
+    if (pins) wrap.append(pins);
     const idle = !state.running.has(threadId);
     for (let mi = 0; mi < messages.length; mi++) {
       const message = messages[mi];
       if (!message || typeof message !== 'object') continue;
       if (message.role === 'user') {
         const row = el('div', 'fsw-cl-msg fsw-cl-msg-user');
+        row.dataset.mid = message.id || '';
         const hasFiles = Array.isArray(message.files) && message.files.length > 0;
         if (message.text || !hasFiles) row.append(el('div', 'fsw-cl-bubble', message.text || ''));
         if (hasFiles) row.append(buildFilesChips(message.files));
         const meta = el('div', 'fsw-cl-msg-meta');
         meta.append(el('small', 'fsw-cl-time', clock(message.at)));
         if (idle) {
+          const pinned = (state.pins[threadId] || []).includes(message.id);
+          const pin = iconButton(
+            'fsw-cl-msg-act',
+            'pin',
+            pinned ? t('Désépingler', 'Unpin') : t('Épingler le message', 'Pin message'),
+            () => togglePinMessage(threadId, message.id),
+          );
+          pin.dataset.act = 'pin-message';
+          pin.dataset.on = String(pinned);
+          meta.append(pin);
           const edit = iconButton('fsw-cl-msg-act', 'edit', t('Modifier le message', 'Edit message'), () => editMessage(bot, message.id));
           edit.dataset.act = 'edit-message';
           meta.append(edit);
@@ -1083,16 +1506,19 @@
         wrap.append(row);
       } else if (message.role === 'assistant') {
         const row = el('div', 'fsw-cl-msg fsw-cl-msg-bot');
+        row.dataset.mid = message.id || '';
         row.append(avatar(bot, 'fsw-cl-avatar-sm'));
         const col = el('div', 'fsw-cl-bot-col');
         const body = el('div', 'fsw-cl-bubble fsw-cl-md');
         renderMarkdownInto(body, message.text || '');
         col.append(body);
+        let regen = null;
         if (idle && mi === messages.length - 1) {
-          const regen = iconButton('fsw-cl-msg-act', 'reload', t('Régénérer la réponse', 'Regenerate answer'), () => regenerate(bot));
+          regen = iconButton('fsw-cl-msg-act', 'reload', t('Régénérer la réponse', 'Regenerate answer'), () => regenerate(bot));
           regen.dataset.act = 'regenerate';
-          col.append(regen);
         }
+        if (message.id) col.append(buildMsgFoot(threadId, message, { regen }));
+        else if (regen) col.append(regen);
         row.append(col);
         wrap.append(row);
       } else if (message.role === 'tool') {
@@ -1133,6 +1559,11 @@
     );
     head.append(info);
     const actions = el('div', 'fsw-cl-head-actions');
+    const findBtn = iconButton('fsw-cl-act', 'search', t('Rechercher dans la conversation', 'Search in the conversation'), () => toggleFind());
+    findBtn.dataset.act = 'find';
+    findBtn.dataset.on = String(state.find.open);
+    findBtn.setAttribute('aria-pressed', String(state.find.open));
+    actions.append(findBtn);
     const threadId = activeThreadId(group.id);
     if (state.running.has(threadId)) {
       const stop = button('fsw-cl-stop', '', () => stopBot(group.id), { title: t('Arrêter', 'Stop') });
@@ -1186,20 +1617,38 @@
             : t('Ce groupe ne contient plus de coloc. Modifie-le ou supprime-le.', 'This group has no Coloc left. Edit or delete it.'),
         ),
       );
+      const suggestions = el('div', 'fsw-cl-suggests');
+      for (const text of C.groupSuggestions(FR)) {
+        suggestions.append(button('fsw-cl-suggest', text, () => fillComposer(text)));
+      }
+      box.append(suggestions);
       wrap.append(box);
       return wrap;
     }
+    const pins = buildPins(thread);
+    if (pins) wrap.append(pins);
     const idle = !state.running.has(thread.id);
     for (const message of messages) {
       if (!message || typeof message !== 'object') continue;
       if (message.role === 'user') {
         const row = el('div', 'fsw-cl-msg fsw-cl-msg-user');
+        row.dataset.mid = message.id || '';
         const hasFiles = Array.isArray(message.files) && message.files.length > 0;
         if (message.text || !hasFiles) row.append(el('div', 'fsw-cl-bubble', message.text || ''));
         if (hasFiles) row.append(buildFilesChips(message.files));
         const meta = el('div', 'fsw-cl-msg-meta');
         meta.append(el('small', 'fsw-cl-time', clock(message.at)));
         if (idle) {
+          const pinned = (state.pins[thread.id] || []).includes(message.id);
+          const pin = iconButton(
+            'fsw-cl-msg-act',
+            'pin',
+            pinned ? t('Désépingler', 'Unpin') : t('Épingler le message', 'Pin message'),
+            () => togglePinMessage(thread.id, message.id),
+          );
+          pin.dataset.act = 'pin-message';
+          pin.dataset.on = String(pinned);
+          meta.append(pin);
           const edit = iconButton('fsw-cl-msg-act', 'edit', t('Modifier le message', 'Edit message'), () => editMessage(group, message.id));
           edit.dataset.act = 'edit-message';
           meta.append(edit);
@@ -1210,6 +1659,7 @@
         const stateName = ['running', 'done', 'failed'].includes(message.state) ? message.state : 'done';
         const card = el('div', 'fsw-cl-gmsg');
         card.dataset.state = stateName;
+        card.dataset.mid = message.id || '';
         card.dataset.bot = message.botId || '';
         const member = state.bots.find((b) => b.id === message.botId);
         const h = el('div', 'fsw-cl-gmsg-head');
@@ -1225,6 +1675,7 @@
           const body = el('div', 'fsw-cl-gmsg-body fsw-cl-md');
           renderMarkdownInto(body, message.text);
           card.append(body);
+          if (message.id) card.append(buildMsgFoot(thread.id, message));
         } else if (stateName === 'running') {
           const wait = el('div', 'fsw-cl-gmsg-wait');
           wait.append(el('i', 'fsw-cl-spin'), el('span', '', t('Réfléchit…', 'Thinking…')));
@@ -1364,6 +1815,12 @@
     modelBtn.append(el('span', 'fsw-cl-model-btn-name', C.modelLabel(effectiveModel(bot))), icon('chevron', 'fsw-cl-chev'));
     actions.append(modelBtn);
 
+    const findBtn = iconButton('fsw-cl-act', 'search', t('Rechercher dans la conversation', 'Search in the conversation'), () => toggleFind());
+    findBtn.dataset.act = 'find';
+    findBtn.dataset.on = String(state.find.open);
+    findBtn.setAttribute('aria-pressed', String(state.find.open));
+    actions.append(findBtn);
+
     const threadId = activeThreadId(bot.id);
     if (state.running.has(threadId)) {
       const stop = button('fsw-cl-stop', '', () => stopBot(bot.id), { title: t('Arrêter', 'Stop') });
@@ -1446,7 +1903,9 @@
     renderAttachBar();
     inputEl.value = '';
     autoResize();
+    clearDraft(composerBotId);
     syncComposer();
+    updateCount();
     if (group) sendGroupMessage(group, text, files);
     else sendMessage(bot, text, files);
   }
@@ -1497,7 +1956,9 @@
     }
     inputEl.value = '';
     autoResize();
+    clearDraft(composerBotId);
     syncComposer();
+    updateCount();
     state.delegate = null;
     startDelegation(fromBot, target, question);
   }
@@ -1549,9 +2010,12 @@
     area.value = draftValue || '';
     area.placeholder = t(`Écris à ${bot.name}…`, `Write to ${bot.name}…`);
     inputEl = area;
+    const ownKey = composerBotId;
     area.addEventListener('input', () => {
       autoResize();
       syncComposer();
+      updateCount();
+      queueDraft(ownKey, area.value);
     });
     area.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
@@ -1581,11 +2045,13 @@
     sendBtn = send;
     stopInline = stop;
     box.append(area, buildAttachButton(), delBtn, send, stop);
-    foot.append(
-      attachBox,
-      box,
+    countEl = el('small', 'fsw-cl-count');
+    const hintRow = el('div', 'fsw-cl-hintrow');
+    hintRow.append(
       el('small', 'fsw-cl-hint', t('Entrée pour envoyer · Maj+Entrée pour une nouvelle ligne', 'Enter to send · Shift+Enter for a new line')),
+      countEl,
     );
+    foot.append(attachBox, box, hintRow);
     return foot;
   }
 
@@ -1665,9 +2131,12 @@
     area.value = draftValue || '';
     area.placeholder = t(`Écris à ${C.groupTitle(group)}…`, `Write to ${C.groupTitle(group)}…`);
     inputEl = area;
+    const ownKey = composerBotId;
     area.addEventListener('input', () => {
       autoResize();
       syncComposer();
+      updateCount();
+      queueDraft(ownKey, area.value);
     });
     area.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
@@ -1685,9 +2154,9 @@
     sendBtn = send;
     stopInline = stop;
     box.append(area, buildAttachButton(), send, stop);
-    foot.append(
-      attachBox,
-      box,
+    countEl = el('small', 'fsw-cl-count');
+    const hintRow = el('div', 'fsw-cl-hintrow');
+    hintRow.append(
       el(
         'small',
         'fsw-cl-hint',
@@ -1696,22 +2165,26 @@
           'Enter to send · Shift+Enter for a new line · each member answers with its own model',
         ),
       ),
+      countEl,
     );
+    foot.append(attachBox, box, hintRow);
     return foot;
   }
 
   function renderMain(forceScroll = false) {
     if (!mainEl) return;
+    flushDraft();
     const bot = selectedBot();
     const group = bot ? null : selectedGroup();
     const target = bot || group;
     const oldThread = threadEl;
+    const oldScroll = oldThread ? oldThread.scrollTop : 0;
     const stick = !oldThread || oldThread.scrollHeight - oldThread.scrollTop - oldThread.clientHeight < 90;
     const prevValue = inputEl && mainEl.contains(inputEl) ? inputEl.value : '';
     const hadFocus = Boolean(inputEl && document.activeElement === inputEl);
     const composerKey = target ? `${target.id}:${activeThreadId(target.id)}` : '';
     const sameBot = composerBotId === composerKey;
-    let draftValue = sameBot ? prevValue : '';
+    let draftValue = sameBot ? prevValue : C.draftGet(state.drafts, composerKey);
     if (state.editDraft && state.editDraft.key === composerKey) {
       draftValue = state.editDraft.text;
       state.editDraft = null;
@@ -1727,6 +2200,7 @@
     stopInline = null;
     streamBubble = null;
     attachBar = null;
+    countEl = null;
     mainEl.replaceChildren();
     if (!target) {
       mainEl.append(buildEmpty());
@@ -1734,11 +2208,13 @@
     }
     if (group) {
       mainEl.append(buildGroupHead(group));
+      if (state.find.open) mainEl.append(buildFindBar());
       threadEl = buildGroupThread(group);
       mainEl.append(threadEl);
       mainEl.append(buildGroupComposer(group, draftValue));
     } else {
       mainEl.append(buildHead(bot));
+      if (state.find.open) mainEl.append(buildFindBar());
       const built = buildThread(bot);
       threadEl = built.thread;
       streamBubble = built.bubble;
@@ -1747,6 +2223,7 @@
     }
     autoResize();
     if (forceScroll || stick) threadEl.scrollTop = threadEl.scrollHeight;
+    else if (sameBot) threadEl.scrollTop = oldScroll;
     if (state.focusComposer) {
       state.focusComposer = false;
       focusComposer();
@@ -1754,6 +2231,8 @@
       focusComposer();
     }
     syncComposer();
+    updateCount();
+    if (state.find.open) applyFind(false);
   }
 
   function renderAll(forceScroll = false) {
@@ -1991,6 +2470,7 @@
     state.confirm = null;
     state.threadsMenu = '';
     state.modelMenu = '';
+    state.memFilter = '';
     state.modal = { mode: 'memories' };
     renderModal();
   }
@@ -2012,7 +2492,33 @@
         ),
       ),
     );
+    const searchWrap = el('div', 'fsw-cl-mem-search');
+    searchWrap.append(icon('search', 'fsw-cl-mem-search-ico'));
+    const memSearch = el('input', 'fsw-cl-mem-search-input');
+    memSearch.type = 'text';
+    memSearch.value = state.memFilter || '';
+    memSearch.placeholder = t('Filtrer les souvenirs par mot-clé…', 'Filter memories by keyword…');
+    memSearch.setAttribute('aria-label', t('Filtrer les mémoires', 'Filter memories'));
+    searchWrap.append(memSearch);
+    dialog.append(searchWrap);
     const list = el('div', 'fsw-cl-mem-list');
+    const items = [];
+    const empty = el('div', 'fsw-cl-mem-empty', t('Aucun souvenir ne correspond.', 'No memory matches.'));
+    const paint = () => {
+      let shown = 0;
+      for (const { bot, item } of items) {
+        const match = C.memoryMatch(bot, state.memFilter || '');
+        item.hidden = !match;
+        item.style.display = match ? '' : 'none';
+        if (match) shown++;
+      }
+      empty.hidden = shown > 0;
+      empty.style.display = shown > 0 ? 'none' : '';
+    };
+    memSearch.addEventListener('input', () => {
+      state.memFilter = memSearch.value;
+      paint();
+    });
     for (const bot of state.bots) {
       const item = el('div', 'fsw-cl-mem-item');
       const h = el('div', 'fsw-cl-mem-head');
@@ -2024,20 +2530,25 @@
       const save = button('fsw-cl-btn fsw-cl-btn-primary fsw-cl-mem-save', t('Enregistrer', 'Save'), () => {
         bot.memory = area.value.slice(0, C.MAX_MEMORY);
         saveList();
+        paint();
         toast(t(`Mémoire de ${bot.name} enregistrée`, `${bot.name}'s memory saved`));
       });
       const clear = button('fsw-cl-btn fsw-cl-mem-clear', t('Vider', 'Clear'), () => {
         area.value = '';
         bot.memory = '';
         saveList();
+        paint();
         toast(t(`Mémoire de ${bot.name} vidée`, `${bot.name}'s memory cleared`));
       });
       const actions = el('div', 'fsw-cl-mem-actions');
       actions.append(save, clear);
       item.append(h, area, actions);
+      items.push({ bot, item });
       list.append(item);
     }
+    list.append(empty);
     dialog.append(list);
+    paint();
     const foot = el('div', 'fsw-cl-dialog-foot');
     foot.append(button('fsw-cl-btn', t('Fermer', 'Close'), () => closeModal()));
     dialog.append(foot);
@@ -2136,6 +2647,7 @@
     state.modelMenu = '';
     state.threadsMenu = '';
     state.editDraft = null;
+    resetFind();
     if (state.selected !== id) {
       state.selected = id;
       state.focusComposer = true;
@@ -2292,6 +2804,7 @@
       state.streaming.delete(th.id);
       state.errors.delete(th.id);
     }
+    forgetThreads(groupId, state.threads[groupId] || []);
     state.groups.splice(index, 1);
     delete state.threads[groupId];
     delete state.active[groupId];
@@ -2976,6 +3489,7 @@
     state.modelMenu = '';
     state.threadsMenu = '';
     state.editDraft = null;
+    resetFind();
     if (state.selected !== id) {
       state.selected = id;
       state.focusComposer = true;
@@ -3001,6 +3515,7 @@
     state.active[botId] = threadId;
     state.threadsMenu = '';
     state.modelMenu = '';
+    resetFind();
     state.unread.delete(botId);
     state.focusComposer = true;
     saveActive();
@@ -3011,6 +3526,7 @@
     const current = activeThread(botId);
     state.threadsMenu = '';
     state.modelMenu = '';
+    resetFind();
     if (!current.messages.length && !state.running.has(current.id) && !threadHasRunningDelegate(current)) {
       state.focusComposer = true;
       renderMain(true);
@@ -3060,6 +3576,32 @@
     }
   }
 
+  /// Efface ce qui se rattache à des conversations supprimées : épingles, réactions, brouillons.
+  function forgetThreads(ownerId, threads) {
+    let pinsChanged = false;
+    let reactionsChanged = false;
+    let drafts = state.drafts;
+    for (const th of Array.isArray(threads) ? threads : []) {
+      if (!th) continue;
+      if (state.pins[th.id]) {
+        delete state.pins[th.id];
+        pinsChanged = true;
+      }
+      for (const m of Array.isArray(th.messages) ? th.messages : []) {
+        if (m && m.id && state.reactions[m.id]) {
+          delete state.reactions[m.id];
+          reactionsChanged = true;
+        }
+      }
+      const key = `${ownerId}:${th.id}`;
+      if (C.draftGet(drafts, key)) drafts = C.draftSet(drafts, key, '');
+    }
+    state.drafts = drafts;
+    saveDrafts();
+    if (pinsChanged) savePins();
+    if (reactionsChanged) saveReactions();
+  }
+
   function deleteThread(botId, threadId) {
     const list = threadsOf(botId);
     const index = list.findIndex((th) => th.id === threadId);
@@ -3068,6 +3610,8 @@
     stopDelegationsInThread(thread);
     stopThreadRuntime(threadId);
     state.cleared.set(threadId, (state.cleared.get(threadId) || 0) + 1);
+    forgetThreads(botId, [thread]);
+    resetFind();
     list.splice(index, 1);
     if (!list.length) list.push(makeThread());
     if (state.active[botId] === threadId) state.active[botId] = list[0].id;
@@ -3181,6 +3725,11 @@
       state.asks.delete(th.id);
       state.streaming.delete(th.id);
       state.errors.delete(th.id);
+    }
+    forgetThreads(botId, owned);
+    if (state.favorites.includes(botId)) {
+      state.favorites = C.toggleFavorite(state.favorites, botId);
+      saveFavorites();
     }
     state.bots.splice(index, 1);
     delete state.threads[botId];
@@ -3642,11 +4191,31 @@
       renderSide();
     });
     search.append(searchInput);
+    const sortRow = el('div', 'fsw-cl-sortbar');
+    sortRow.append(el('span', 'fsw-cl-sort-label', t('Trier', 'Sort')));
+    const sortSelect = el('select', 'fsw-cl-sort');
+    sortSelect.setAttribute('aria-label', t('Trier les colocs', 'Sort Colocs'));
+    for (const [value, fr, en] of [
+      ['recent', 'Récents', 'Recent'],
+      ['name', 'Nom', 'Name'],
+      ['fav', 'Favoris', 'Favorites'],
+    ]) {
+      const opt = el('option', '', t(fr, en));
+      opt.value = value;
+      sortSelect.append(opt);
+    }
+    sortSelect.value = state.sort;
+    sortSelect.addEventListener('change', () => {
+      state.sort = C.normalizeSort(sortSelect.value);
+      saveSort();
+      renderSide();
+    });
+    sortRow.append(sortSelect);
     sideList = el('div', 'fsw-cl-list');
     sideList.setAttribute('role', 'listbox');
     sideFoot = el('div', 'fsw-cl-side-foot');
     const credit = el('div', 'fsw-cl-side-credit', t("Adapté d'OpenMausBot · Apache 2.0", 'Adapted from OpenMausBot · Apache 2.0'));
-    side.append(head, search, sideList, sideFoot, credit);
+    side.append(head, search, sortRow, sideList, sideFoot, credit);
     mainEl = el('section', 'fsw-cl-main');
     toastsEl = el('div', 'fsw-cl-toasts');
     toastsEl.id = 'fsw-cl-toasts';
@@ -3688,9 +4257,11 @@
       }
       return;
     }
+    flushDraft();
     state.open = false;
     state.modelMenu = '';
     state.threadsMenu = '';
+    resetFind();
     if (state.modal || state.confirm) {
       state.modal = null;
       state.confirm = null;
@@ -3712,17 +4283,44 @@
   }
 
   document.addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape') return;
-    if (state.modal || state.confirm) {
-      e.preventDefault();
-      closeModal();
+    if (e.key === 'Escape') {
+      if (state.modal || state.confirm) {
+        e.preventDefault();
+        closeModal();
+        return;
+      }
+      if (state.open && state.find.open) {
+        e.preventDefault();
+        closeFind();
+        return;
+      }
+      if (state.modelMenu || state.threadsMenu) {
+        e.preventDefault();
+        closePopovers();
+      }
       return;
     }
-    if (state.modelMenu || state.threadsMenu) {
+    if (
+      e.key.toLowerCase() === 'f' &&
+      (e.ctrlKey || e.metaKey) &&
+      !e.altKey &&
+      state.open &&
+      !(state.modal || state.confirm)
+    ) {
       e.preventDefault();
-      closePopovers();
+      if (!state.find.open) {
+        toggleFind();
+      } else if (mainEl) {
+        const field = mainEl.querySelector('.fsw-cl-find-input');
+        if (field) {
+          field.focus();
+          field.select();
+        }
+      }
     }
   });
+
+  window.addEventListener('beforeunload', () => flushDraft());
 
   document.addEventListener('mousedown', (e) => {
     if (!state.modelMenu && !state.threadsMenu) return;

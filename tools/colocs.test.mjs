@@ -967,3 +967,162 @@ test('threadToMarkdown : conversation, pièces jointes, délégations et groupe'
   assert.ok(grp.endsWith('\n'));
   assert.equal(C.threadToMarkdown(null, null), '# 🤖 Coloc\n');
 });
+
+test('recherche dans la conversation : accents, rôles et délégations', () => {
+  const messages = [
+    { role: 'user', text: 'Explique les ÉQUATIONS' },
+    { role: 'assistant', text: 'Une équation a deux membres.' },
+    { role: 'tool', name: 'read_file', text: 'équation dans un outil' },
+    { role: 'delegate', question: 'Relis mon équation', answer: 'RAS' },
+    { role: 'group', text: 'Pas dedans' },
+    { role: 'group', text: 'Contient EQUATION aussi' },
+    null,
+  ];
+  eq(C.searchMessages(messages, 'equation'), [0, 1, 3, 5]);
+  eq(C.searchMessages(messages, '  ÉQUATION '), [0, 1, 3, 5]);
+  eq(C.searchMessages(messages, 'deux membres'), [1]);
+  eq(C.searchMessages(messages, 'read_file'), []);
+  eq(C.searchMessages(messages, ''), []);
+  eq(C.searchMessages(messages, '   '), []);
+  eq(C.searchMessages(null, 'x'), []);
+  eq(C.searchMessages(messages, 'introuvable'), []);
+});
+
+test('messageCopyText : texte brut des messages', () => {
+  assert.equal(C.messageCopyText({ role: 'assistant', text: '  Bonjour\n' }), 'Bonjour');
+  assert.equal(C.messageCopyText({ role: 'user', text: 'Question' }), 'Question');
+  assert.equal(C.messageCopyText({ role: 'delegate', question: 'Q', answer: 'Réponse' }), 'Réponse');
+  assert.equal(C.messageCopyText({ role: 'delegate', question: 'Q', answer: '' }), 'Q');
+  assert.equal(C.messageCopyText({ role: 'group', text: 'Salut' }), 'Salut');
+  assert.equal(C.messageCopyText(null), '');
+});
+
+test('brouillons : ajout, remplacement, retrait, limite et compteur', () => {
+  eq(C.normalizeDrafts(null), {});
+  eq(C.normalizeDrafts({ 'b1:t1': 'Bonjour', 'b1:t2': '   ', 'b1:t3': 12 }), { 'b1:t1': 'Bonjour' });
+  assert.equal(C.draftGet({ 'b1:t1': 'Bonjour' }, 'b1:t1'), 'Bonjour');
+  assert.equal(C.draftGet(null, 'b1:t1'), '');
+  let drafts = {};
+  drafts = C.draftSet(drafts, 'b1:t1', 'Salut');
+  drafts = C.draftSet(drafts, 'b1:t2', 'Deux');
+  eq(drafts, { 'b1:t1': 'Salut', 'b1:t2': 'Deux' });
+  drafts = C.draftSet(drafts, 'b1:t1', 'Salut modifié');
+  eq(drafts, { 'b1:t2': 'Deux', 'b1:t1': 'Salut modifié' });
+  drafts = C.draftSet(drafts, 'b1:t1', '   ');
+  eq(drafts, { 'b1:t2': 'Deux' });
+  assert.equal(C.draftGet(Object.freeze({ 'b1:t1': 'x' }), 'b1:t1'), 'x');
+  for (let i = 0; i < C.MAX_DRAFTS + 5; i++) drafts = C.draftSet(drafts, `b:${i}`, `texte ${i}`);
+  assert.equal(Object.keys(drafts).length, C.MAX_DRAFTS);
+  assert.equal('b1:t2' in drafts, false);
+  assert.equal(`b:${C.MAX_DRAFTS + 4}` in drafts, true);
+  const long = C.draftSet({}, 'b1:t1', 'x'.repeat(20000));
+  assert.equal(long['b1:t1'].length, C.MAX_TEXT);
+  assert.equal(C.countWords(''), 0);
+  assert.equal(C.countWords('  un   deux\ntrois  '), 3);
+  eq(C.draftCounts('un deux'), { words: 2, chars: 7 });
+  eq(C.draftCounts(''), { words: 0, chars: 0 });
+  eq(C.draftCounts(null), { words: 0, chars: 0 });
+});
+
+test('messages épinglés : 3 au plus par conversation', () => {
+  assert.equal(C.MAX_PINNED, 3);
+  eq(C.normalizePins(null), {});
+  eq(C.normalizePins({ t1: ['a', 'a', 'b', 'c', 'd', ''], t2: 'x', t3: [] }), { t1: ['a', 'b', 'c'] });
+  let res = C.pinMessage({}, 't1', 'm1');
+  assert.equal(res.pinned, true);
+  assert.equal(res.full, false);
+  eq(res.pins, { t1: ['m1'] });
+  res = C.pinMessage(res.pins, 't1', 'm2');
+  res = C.pinMessage(res.pins, 't1', 'm3');
+  eq(res.pins, { t1: ['m1', 'm2', 'm3'] });
+  const full = C.pinMessage(res.pins, 't1', 'm4');
+  assert.equal(full.full, true);
+  assert.equal(full.changed, false);
+  eq(full.pins, { t1: ['m1', 'm2', 'm3'] });
+  const other = C.pinMessage(res.pins, 't2', 'm1');
+  eq(other.pins, { t1: ['m1', 'm2', 'm3'], t2: ['m1'] });
+  const undone = C.pinMessage(res.pins, 't1', 'm2');
+  assert.equal(undone.pinned, false);
+  eq(undone.pins, { t1: ['m1', 'm3'] });
+  eq(C.pinMessage(res.pins, 't1', 'm1').pins, { t1: ['m2', 'm3'] });
+  const last = C.pinMessage({ t1: ['m1'] }, 't1', 'm1');
+  eq(last.pins, {});
+  const bad = C.pinMessage({}, '', 'm1');
+  assert.equal(bad.changed, false);
+  eq(bad.pins, {});
+  const msgs = [{ id: 'm1', text: 'un' }, { id: 'tool' }, { id: 'm3', text: 'trois' }];
+  eq(C.pinnedEntries(msgs, ['m3', 'absent', 'm1']).map((e) => [e.id, e.index]), [['m3', 2], ['m1', 0]]);
+  eq(C.pinnedEntries(null, ['m1']), []);
+});
+
+test('favoris et tri de la liste des Colocs', () => {
+  eq(C.COLOC_SORTS, ['recent', 'name', 'fav']);
+  eq(C.normalizeFavorites(['a', 'a', '', 'b', 3]), ['a', 'b']);
+  eq(C.toggleFavorite(['a'], 'b'), ['a', 'b']);
+  eq(C.toggleFavorite(['a', 'b'], 'a'), ['b']);
+  eq(C.toggleFavorite(null, ''), []);
+  assert.equal(C.normalizeSort('name'), 'name');
+  assert.equal(C.normalizeSort('autre'), 'recent');
+  const bots = [
+    { id: 'chief', name: 'Colocs', chief: true, createdAt: 1 },
+    { id: 'b1', name: 'Zoé', createdAt: 10 },
+    { id: 'b2', name: 'adam', createdAt: 20 },
+    { id: 'b3', name: 'Léa', createdAt: 30 },
+  ];
+  const threads = {
+    b1: [{ messages: [{ at: 100 }] }],
+    b2: [{ messages: [{ at: 300 }] }],
+    b3: [{ messages: [] }],
+  };
+  eq(C.sortColocs(bots, [], 'recent', threads).map((b) => b.id), ['chief', 'b2', 'b1', 'b3']);
+  eq(C.sortColocs(bots, [], 'name', threads).map((b) => b.id), ['chief', 'b2', 'b3', 'b1']);
+  eq(C.sortColocs(bots, ['b3', 'b1'], 'recent', threads).map((b) => b.id), ['chief', 'b1', 'b3', 'b2']);
+  eq(C.sortColocs(bots, ['b3', 'b1'], 'name', threads).map((b) => b.id), ['chief', 'b3', 'b1', 'b2']);
+  eq(C.sortColocs(bots, ['b3', 'b1'], 'fav', threads).map((b) => b.id), ['chief', 'b3', 'b1', 'b2']);
+  eq(C.sortColocs(bots, ['b2'], 'recent', null).map((b) => b.id), ['chief', 'b2', 'b3', 'b1']);
+  eq(C.sortColocs(null, [], 'recent', null), []);
+  assert.notEqual(C.sortColocs(bots, [], 'recent', threads), bots);
+});
+
+test('réactions rapides : ajout, retrait et lecture', () => {
+  eq(C.REACTION_EMOJIS, ['👍', '❤️', '😂', '🤔']);
+  eq(C.normalizeReactions(null), {});
+  eq(C.normalizeReactions({ m1: { '👍': 1, '❤️': 0, autre: 4 }, m2: {}, m3: 'x' }), { m1: { '👍': 1 } });
+  let res = C.toggleReaction({}, 'm1', '👍');
+  assert.equal(res.active, true);
+  assert.equal(res.count, 1);
+  eq(res.reactions, { m1: { '👍': 1 } });
+  res = C.toggleReaction(res.reactions, 'm1', '🤔');
+  eq(res.reactions, { m1: { '👍': 1, '🤔': 1 } });
+  const off = C.toggleReaction(res.reactions, 'm1', '👍');
+  assert.equal(off.active, false);
+  assert.equal(off.count, 0);
+  eq(off.reactions, { m1: { '🤔': 1 } });
+  eq(C.toggleReaction(off.reactions, 'm1', '🤔').reactions, {});
+  const bad = C.toggleReaction({}, 'm1', '🚀');
+  assert.equal(bad.active, false);
+  eq(bad.reactions, {});
+  eq(C.reactionsOf({ m1: { '😂': 2 } }, 'm1'), { '😂': 2 });
+  eq(C.reactionsOf(null, 'm1'), {});
+  eq(C.reactionsOf({ m1: { '😂': 2 } }, ''), {});
+});
+
+test('filtre des mémoires et suggestions de groupe', () => {
+  const bots = [
+    { id: 'b1', name: 'Léa', role: 'Rédactrice', memory: '- Aime les résumés courts' },
+    { id: 'b2', name: 'Dev', role: 'Codeur', memory: '' },
+  ];
+  assert.equal(C.memoryMatch(bots[0], ''), true);
+  assert.equal(C.memoryMatch(bots[0], 'resumes'), true);
+  assert.equal(C.memoryMatch(bots[0], 'RÉDACT'), true);
+  assert.equal(C.memoryMatch(bots[0], 'codeur'), false);
+  assert.equal(C.memoryMatch(bots[1], 'lea'), false);
+  assert.equal(C.memoryMatch(null, 'x'), false);
+  eq(C.filterMemoryBots(bots, 'lea').map((b) => b.id), ['b1']);
+  eq(C.filterMemoryBots(bots, '').map((b) => b.id), ['b1', 'b2']);
+  eq(C.filterMemoryBots(null, 'x'), []);
+  eq(C.groupSuggestions(true), plain(C.GROUP_SUGGESTIONS.fr));
+  eq(C.groupSuggestions(false), plain(C.GROUP_SUGGESTIONS.en));
+  assert.equal(C.groupSuggestions().length, 3);
+  assert.equal(C.groupSuggestions(false).length, 3);
+});

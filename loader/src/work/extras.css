@@ -156,6 +156,25 @@
   white-space: nowrap;
 }
 
+.fsw-ex-item-side {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+.fsw-ex-item-key {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, .12);
+  background: rgba(255, 255, 255, .05);
+  color: #9ca3af;
+  font-size: 10px;
+  font-family: inherit;
+  white-space: nowrap;
+}
+
 .fsw-ex-item-tag {
   flex: none;
   padding: 1px 7px;
@@ -164,6 +183,12 @@
   color: #86efac;
   background: rgba(34, 197, 94, .14);
   border: 1px solid rgba(34, 197, 94, .3);
+}
+
+.fsw-ex-palette-item[data-recent=true] .fsw-ex-item-tag {
+  color: #bfdbfe;
+  background: rgba(59, 130, 246, .16);
+  border-color: rgba(96, 165, 250, .35);
 }
 
 .fsw-ex-palette-empty {
@@ -250,6 +275,60 @@
 }
 
 .fsw-ex-icon-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+.fsw-ex-help-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 16px;
+  border-bottom: 1px solid rgba(255, 255, 255, .08);
+}
+
+.fsw-ex-help-search-ico {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: #9ca3af;
+}
+
+.fsw-ex-help-input {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font-size: 13px;
+  color: #f3f4f7;
+}
+
+.fsw-ex-help-input::placeholder {
+  color: #7c8392;
+}
+
+.fsw-ex-help-count {
+  flex: none;
+  font-size: 11px;
+  color: #8b93a1;
+  white-space: nowrap;
+}
+
+.fsw-ex-help-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 28px 12px;
+  color: #9ca3af;
+  font-size: 12.5px;
+}
+
+.fsw-ex-help-empty svg {
+  flex: none;
   width: 16px;
   height: 16px;
 }
@@ -409,6 +488,24 @@
 
 .fsw-ex-toast[data-kind=error] {
   border-color: rgba(248, 113, 113, .45);
+}
+
+.fsw-ex-toasts-clear {
+  pointer-events: auto;
+  align-self: center;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, .16);
+  background: rgba(18, 20, 27, .96);
+  color: #cfd4dc;
+  font-family: -apple-system, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.fsw-ex-toasts-clear:hover {
+  color: #fff;
+  background: rgba(38, 42, 54, .98);
 }
 
 @keyframes fsw-ex-toast-in {

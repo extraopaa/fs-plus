@@ -313,6 +313,54 @@
     }
   }
 
+  /// Champ de filtre avec bouton × pour effacer (affiché seulement quand le champ a du texte).
+  function filterField(placeholder, onInput) {
+    const wrap = U.el('div', 'fsw-filter-wrap');
+    const input = U.el('input', 'fsw-input fsw-filter');
+    input.type = 'text';
+    input.placeholder = placeholder;
+    input.setAttribute('aria-label', placeholder);
+    input.spellcheck = false;
+    input.autocomplete = 'off';
+    const clearLabel = t('Effacer le filtre', 'Clear filter');
+    const clear = U.button('', 'fsw-filter-clear', () => {
+      input.value = '';
+      clear.hidden = true;
+      onInput('');
+      input.focus();
+    }, { title: clearLabel, label: clearLabel });
+    clear.append(U.icon('close'));
+    clear.hidden = true;
+    input.addEventListener('input', () => {
+      clear.hidden = !input.value;
+      onInput(input.value);
+    });
+    wrap.append(input, clear);
+    return { wrap, input, clear };
+  }
+
+  /// Vrai si le focus est dans un champ de saisie (les raccourcis clavier y sont ignorés).
+  function typingTarget(target) {
+    return Boolean(
+      target &&
+        typeof target.closest === 'function' &&
+        target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])'),
+    );
+  }
+
+  /// Petit bouton « Copier le chemin » (relatif au projet) posé à côté d'un fichier ou d'un dossier.
+  /// Le clic n'ouvre pas le dossier : il ne doit pas basculer le `<summary>` qui le contient.
+  function copyPathButton(path, className) {
+    const label = t('Copier le chemin', 'Copy path');
+    const btn = U.button('', className, (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      copyText(path);
+    }, { title: label, label });
+    btn.append(U.icon('copy'));
+    return btn;
+  }
+
   // --- Interface : éléments principaux ----------------------------------------------------------
 
   let ui = null;
@@ -542,6 +590,13 @@
     const statusText = U.el('span', 'fsw-status-text');
     status.append(statusDot, statusText);
 
+    const gitChip = U.button('', 'fsw-chip fsw-git-chip', () => setDock(true, 'changes'));
+    gitChip.hidden = true;
+    gitChip.title = t('Branche Git et fichiers modifiés — ouvrir Changes', 'Git branch and changed files — open Changes');
+    const gitIcon = U.icon('branch');
+    const gitLabel = U.el('span', 'fsw-chip-label');
+    gitChip.append(gitIcon, gitLabel);
+
     const stop = U.button('Stop', 'fsw-stop', () => toggleStop());
     stop.id = 'fsw-stop';
 
@@ -549,8 +604,8 @@
     dockBtn.id = 'fsw-dock-toggle';
     dockBtn.setAttribute('aria-controls', 'fsw-dock');
 
-    bar.append(sw, winterBtn, ...(compBtn ? [compBtn] : []), exportBtn, project, agent, tabs, status, stop, dockBtn);
-    return { bar, chatBtn, workBtn, colocsBtn, planBtn, winter: winterBtn, comp: compBtn, export: exportBtn, project, projectLabel, agent, agentLabel, tabs, status, statusDot, statusText, stop, dockBtn };
+    bar.append(sw, winterBtn, ...(compBtn ? [compBtn] : []), exportBtn, project, agent, tabs, gitChip, status, stop, dockBtn);
+    return { bar, chatBtn, workBtn, colocsBtn, planBtn, winter: winterBtn, comp: compBtn, export: exportBtn, project, projectLabel, agent, agentLabel, tabs, git: gitChip, gitLabel, status, statusDot, statusText, stop, dockBtn };
   }
 
   function drawTabs() {
@@ -624,6 +679,22 @@
     return defs;
   }
 
+  /// Onglets visibles du panneau, dans l'ordre, pour les raccourcis Alt+1 … Alt+N.
+  function dockTabOrder() {
+    return tabDefs().filter((def) => def.id !== 'agents' || state.mode === 'equipe');
+  }
+
+  /// Infobulles des onglets avec leur raccourci (Alt+1, Alt+2…).
+  function applyDockShortcuts() {
+    if (!ui) return;
+    const order = dockTabOrder();
+    for (const btn of ui.dock.tabs.querySelectorAll('.fsw-dtab')) {
+      const index = order.findIndex((def) => def.id === btn.dataset.tab);
+      const base = btn.dataset.title || '';
+      btn.title = index >= 0 ? `${base} (Alt+${index + 1})` : base;
+    }
+  }
+
   function buildDock() {
     const dock = U.el('aside', 'fsw-dock');
     dock.id = 'fsw-dock';
@@ -678,6 +749,7 @@
     for (const def of tabDefs()) {
       const btn = U.button('', 'fsw-dtab', () => setDock(true, def.id), { title: def.title });
       btn.dataset.tab = def.id;
+      btn.dataset.title = def.title;
       btn.setAttribute('role', 'tab');
       btn.setAttribute('aria-selected', 'false');
       btn.append(U.icon(def.icon), U.el('span', '', def.label));
@@ -714,6 +786,7 @@
 
   let changesTurn = 0;
   let changesLoading = false;
+  const gitInfo = { path: '', branch: '', turn: 0 };
 
   function aiEdits() {
     const found = new Map();
@@ -779,6 +852,23 @@
       gtn.textContent = n ? String(n) : '';
       gtn.hidden = !n;
     }
+    updateGitChip();
+  }
+
+  /// Indicateur Git de la barre du haut : branche et nombre de fichiers modifiés.
+  function updateGitChip() {
+    if (!ui || !ui.top.git) return;
+    const work = isWork() && !colocsOpen() && !planOpen();
+    const name = state.project && gitInfo.path === state.project.path ? gitInfo.branch : '';
+    const n = state.changes.length;
+    const count = n ? (n > 1 ? t(`${n} fichiers`, `${n} files`) : t('1 fichier', '1 file')) : '';
+    const text = name ? (count ? `${name} · ${count}` : name) : '';
+    ui.top.git.hidden = !work || !text;
+    ui.top.gitLabel.textContent = text;
+    ui.top.git.title = text
+      ? t(`Git : ${text}. Cliquer pour ouvrir l'onglet Changes.`, `Git: ${text}. Click to open the Changes tab.`)
+      : t('Branche Git et fichiers modifiés — ouvrir Changes', 'Git branch and changed files — open Changes');
+    ui.top.git.setAttribute('aria-label', ui.top.git.title);
   }
 
   // --- Git : commit, push et pull request depuis l'onglet Changes --------------------------------
@@ -980,9 +1070,21 @@
     if (state.dockTab === 'files' && state.filesCache) showFiles();
     const opened = new Set([...view.querySelectorAll('details[open]')].map((d) => d.dataset.path));
     const total = (key) => items.reduce((sum, i) => sum + (i[key] || 0), 0);
+    const countLabel = (shown, query) =>
+      query.trim()
+        ? t(`${shown} fichier${shown > 1 ? 's' : ''} sur ${items.length}`, `${shown} file${shown > 1 ? 's' : ''} of ${items.length}`)
+        : t(`${shown} fichier${shown > 1 ? 's' : ''}`, `${shown} file${shown > 1 ? 's' : ''}`);
     const head = U.el('div', 'fsw-view-head');
-    const title = U.el('b', '', t(`${items.length} fichier${items.length > 1 ? 's' : ''}`, `${items.length} file${items.length > 1 ? 's' : ''}`));
+    const title = U.el('b', '', countLabel(items.length, ''));
     head.append(title, U.plusMinus(total('added'), total('removed')));
+    if (items.length) {
+      head.append(
+        U.iconButton('copy', t('Copier la liste des fichiers modifiés', 'Copy changed file list'), () => {
+          const text = L.changesListText(items);
+          if (text) copyText(text);
+        }, 'fsw-collapse'),
+      );
+    }
     head.append(U.iconButton('reload', t('Actualiser', 'Refresh'), () => showChanges(), 'fsw-collapse'));
     const frag = document.createDocumentFragment();
     frag.append(head);
@@ -997,6 +1099,7 @@
       view.replaceChildren(frag);
       return;
     }
+    const boxes = [];
     for (const item of items) {
       const box = U.el('details', 'fsw-change');
       box.dataset.path = item.path;
@@ -1022,8 +1125,15 @@
           bodyBox.replaceChildren();
           if (result?.binary) bodyBox.append(U.note(t('Fichier binaire : aperçu impossible.', 'Binary file: no preview.')));
           else {
+            const lines = result?.lines ?? [];
+            const patch = L.patchText(item.path, lines);
+            if (patch) {
+              const meta = U.el('div', 'fsw-diff-meta');
+              meta.append(U.button(t('Copier le diff', 'Copy diff'), 'fsw-btn fsw-mini', () => copyText(patch)));
+              bodyBox.append(meta);
+            }
             bodyBox.append(
-              U.diffView(result?.lines ?? [], {
+              U.diffView(lines, {
                 empty: t('Aucune différence.', 'No difference.'),
                 hidden: t('… {n} lignes masquées', '… {n} lines hidden'),
               }),
@@ -1037,9 +1147,38 @@
         box.dataset.loading = '0';
       });
       if (opened.has(item.path)) box.open = true;
-      frag.append(box);
+      boxes.push({ box, path: item.path });
     }
+    const tools = U.el('div', 'fsw-list-tools');
+    const empty = U.note(t('Aucun fichier ne correspond au filtre.', 'No file matches the filter.'));
+    empty.hidden = true;
+    let field = null;
+    const applyFilter = () => {
+      const query = field ? field.input.value : '';
+      let shown = 0;
+      for (const entry of boxes) {
+        const hit = L.matchesQuery(entry.path, query);
+        entry.box.hidden = !hit;
+        if (hit) shown++;
+      }
+      empty.hidden = shown > 0;
+      title.textContent = countLabel(shown, query);
+    };
+    field = filterField(t('Filtrer les fichiers modifiés…', 'Filter changed files…'), applyFilter);
+    const setOpen = (open) => {
+      for (const entry of boxes) {
+        if (open && entry.box.hidden) continue;
+        if (entry.box.open !== open) entry.box.open = open;
+      }
+    };
+    tools.append(
+      field.wrap,
+      U.iconButton('expand', t('Tout déplier', 'Expand all'), () => setOpen(true), 'fsw-collapse'),
+      U.iconButton('collapse', t('Tout replier', 'Collapse all'), () => setOpen(false), 'fsw-collapse'),
+    );
+    frag.append(tools, empty);
     view.replaceChildren(frag);
+    applyFilter();
   }
 
   // --- Files -----------------------------------------------------------------------------------
@@ -1068,32 +1207,41 @@
     return root;
   }
 
-  function branch(tree, depth) {
+  /// Ligne de fichier : bouton d'ouverture + bouton « Copier le chemin ». `pad` : retrait en px.
+  function fileRow(path, label, pad) {
+    const row = U.el('div', 'fsw-file-row');
+    const line = U.button('', 'fsw-file', () => openFile(path));
+    if (Number.isFinite(pad)) line.style.paddingLeft = `${pad + 14}px`;
+    line.title = path;
+    line.append(U.icon('file', 'fsw-file-icon'), U.el('span', '', label));
+    const info = state.changes.find((c) => c.path === path);
+    if (info) {
+      const badge = U.el('em', '', info.state);
+      badge.dataset.state = info.state;
+      badge.title = stateLabel(info.state);
+      line.append(badge);
+    }
+    row.append(line, copyPathButton(path, 'fsw-copy-path fsw-file-copy'));
+    return row;
+  }
+
+  function branch(tree, depth, prefix = '') {
     const nodes = [];
     const pad = 8 + depth * 14;
     for (const [name, child] of [...tree.folders].sort((a, b) => a[0].localeCompare(b[0]))) {
+      const path = prefix ? `${prefix}/${name}` : name;
       const box = U.el('details', 'fsw-folder');
-      const head = U.el('summary', '', name);
+      const head = U.el('summary', '');
       head.style.paddingLeft = `${pad}px`;
+      head.append(U.el('span', 'fsw-folder-name', name), copyPathButton(path, 'fsw-copy-path fsw-folder-copy'));
       box.append(head);
       box.addEventListener('toggle', () => {
-        if (box.open && box.children.length === 1) box.append(...branch(child, depth + 1));
+        if (box.open && box.children.length === 1) box.append(...branch(child, depth + 1, path));
       });
       nodes.push(box);
     }
     for (const path of tree.files) {
-      const line = U.button('', 'fsw-file', () => openFile(path));
-      line.style.paddingLeft = `${pad + 14}px`;
-      line.title = path;
-      line.append(U.icon('file', 'fsw-file-icon'), U.el('span', '', path.slice(path.lastIndexOf('/') + 1)));
-      const info = state.changes.find((c) => c.path === path);
-      if (info) {
-        const badge = U.el('em', '', info.state);
-        badge.dataset.state = info.state;
-        badge.title = stateLabel(info.state);
-        line.append(badge);
-      }
-      nodes.push(line);
+      nodes.push(fileRow(path, path.slice(path.lastIndexOf('/') + 1), pad));
     }
     return nodes;
   }
@@ -1108,12 +1256,10 @@
     const head = U.el('div', 'fsw-view-head');
     head.append(U.el('b', '', state.project.name));
     head.append(U.iconButton('reload', t('Actualiser', 'Refresh'), () => showFiles(), 'fsw-collapse'));
-    const filter = U.el('input', 'fsw-input fsw-filter');
-    filter.placeholder = t('Filtrer les fichiers…', 'Filter files…');
-    filter.setAttribute('aria-label', filter.placeholder);
-    filter.spellcheck = false;
     const listBox = U.el('div', 'fsw-file-list');
-    view.replaceChildren(head, filter, listBox);
+    let draw = () => {};
+    const field = filterField(t('Filtrer les fichiers…', 'Filter files…'), () => draw());
+    view.replaceChildren(head, field.wrap, listBox);
     listBox.append(U.note(t('Chargement…', 'Loading…')));
     let paths;
     try {
@@ -1124,27 +1270,30 @@
     }
     if (!view.isConnected) return;
     const tree = buildTree(paths);
-    const draw = () => {
-      const query = filter.value.trim().toLowerCase();
-      if (query) {
-        const hits = paths.filter((p) => p.toLowerCase().includes(query)).slice(0, 200);
-        const rows = hits.map((path) => {
-          const line = U.button('', 'fsw-file', () => openFile(path));
-          line.title = path;
-          line.append(U.icon('file', 'fsw-file-icon'), U.el('span', '', path));
-          listBox.append(line);
-          return line;
-        });
-        if (!rows.length) listBox.replaceChildren(U.note(t('Aucun fichier ne correspond.', 'No file matches.')));
-        else listBox.replaceChildren(...rows);
+    draw = () => {
+      const query = field.input.value;
+      if (query.trim()) {
+        const hits = L.filterPaths(paths, query);
+        if (!hits.length) {
+          listBox.replaceChildren(U.note(t('Aucun fichier ne correspond.', 'No file matches.')));
+          return;
+        }
+        listBox.replaceChildren(...hits.map((path) => fileRow(path, path)));
+        listBox.append(
+          U.note(
+            t(
+              `${hits.length} fichier${hits.length > 1 ? 's' : ''} trouvé${hits.length > 1 ? 's' : ''}`,
+              `${hits.length} file${hits.length > 1 ? 's' : ''} found`,
+            ),
+          ),
+        );
       } else {
-        const nodes = branch(tree, 0);
+        const nodes = branch(tree, 0, '');
         if (!nodes.length) listBox.replaceChildren(U.empty('files', t('Dossier vide', 'Empty folder'), t('Aucun fichier lisible ici.', 'No readable file here.')));
         else listBox.replaceChildren(...nodes);
         if (paths.length >= MAX_FILES) listBox.append(U.note(t('Projet très grand : 5 000 fichiers affichés au plus.', 'Very large project: at most 5,000 files shown.')));
       }
     };
-    filter.addEventListener('input', draw);
     draw();
   }
 
@@ -1210,6 +1359,8 @@
     const all = state.steps;
     const shown = all.filter((step) => {
       if (actionFilter === 'files') return L.EDITORS.has(step.name);
+      if (actionFilter === 'ok') return step.state === 'done';
+      if (actionFilter === 'failed') return step.state === 'failed' || step.state === 'blocked';
       if (actionFilter === 'problems') return ['failed', 'blocked'].includes(step.state) || Boolean(step.problem);
       return true;
     });
@@ -1238,7 +1389,12 @@
       } else if (L.EDITORS.has(step.name) && step.name === 'write_file') {
         body.append(U.note(t('Contenu écrit (ancienne version non disponible).', 'Content written (previous version unavailable).')));
       }
-      if (step.output) body.append(U.el('pre', 'fsw-output', L.clip(step.output, 6000)));
+      if (step.output) {
+        body.append(U.el('pre', 'fsw-output', L.clip(step.output, 6000)));
+        body.append(
+          U.button(t('Copier la sortie', 'Copy output'), 'fsw-btn fsw-mini fsw-copy-out', () => copyText(step.output)),
+        );
+      }
       if (undoable(step)) {
         const label = step.existed === false ? t('Annuler (supprime ce nouveau fichier)', 'Undo (deletes this new file)') : t('Annuler cette modification', 'Undo this edit');
         const undoBtn = U.button(label, 'fsw-btn fsw-undo', () => undoStep(step));
@@ -1271,6 +1427,8 @@
     for (const [id, label] of [
       ['all', t('Tout', 'All')],
       ['files', t('Fichiers', 'Files')],
+      ['ok', t('Réussies', 'Succeeded')],
+      ['failed', t('Échouées', 'Failed')],
       ['problems', t('Problèmes', 'Problems')],
     ]) {
       const btn = U.button(label, 'fsw-filter-btn', () => {
@@ -1394,12 +1552,13 @@
     const cwd = U.el('span', 'fsw-muted fsw-term-cwd', projectName() || t('Aucun dossier', 'No folder'));
     cwd.title = projectPath();
     term.headerPath = cwd;
+    const copyOut = U.iconButton('copy', t('Copier la sortie', 'Copy output'), () => copyTerminal(), 'fsw-collapse');
     const clear = U.iconButton('trash', t('Effacer la sortie', 'Clear output'), () => clearTerminal(), 'fsw-collapse');
     const stop = U.button(t('Stop', 'Stop'), 'fsw-btn fsw-term-stop', () => stopRun());
     stop.disabled = true;
     term.clearBtn = clear;
     term.stopBtn = stop;
-    toolbar.append(cwd, clear, stop);
+    toolbar.append(cwd, copyOut, clear, stop);
     const out = U.el('div', 'fsw-term-out');
     out.tabIndex = 0;
     out.setAttribute('role', 'log');
@@ -1463,6 +1622,15 @@
     term.out?.replaceChildren();
   }
 
+  function copyTerminal() {
+    const text = term.out ? (term.out.innerText || term.out.textContent || '').trim() : '';
+    if (!text) {
+      toast(t('Rien à copier : la sortie est vide.', 'Nothing to copy: output is empty.'), 'info');
+      return;
+    }
+    copyText(text);
+  }
+
   function appendBlock(command, id) {
     const out = term.out;
     if (!out) return null;
@@ -1470,6 +1638,9 @@
     block.dataset.state = 'running';
     const head = U.el('div', 'fsw-term-cmd');
     head.append(U.el('span', 'fsw-term-prompt', `${projectName() || 'projet'} ›`), U.el('code', '', command));
+    head.append(
+      U.iconButton('play', t('Relancer cette commande', 'Run this command again'), () => startRun(command), 'fsw-collapse fsw-term-again'),
+    );
     const pre = U.el('pre', 'fsw-term-text');
     const foot = U.el('div', 'fsw-term-foot', t('En cours…', 'Running…'));
     block.append(head, pre, foot);
@@ -2047,6 +2218,7 @@
       parts.undo.disabled = !canUndo;
     }
     updateChangeBadges();
+    applyDockShortcuts();
     if (work) drawTabs();
     else closeMenu();
     exportRefresh();
@@ -2146,13 +2318,39 @@
       state.filesCache = null;
       state.filesAt = 0;
       state.changes = [];
+      gitInfo.path = '';
+      gitInfo.branch = '';
+      gitInfo.turn++;
       if (term.running) stopRun();
       clearTerminal();
       updateTerminalControls();
     }
     refresh();
     if (isWork() && state.dockOpen) activateDockTab();
+    if (isWork()) refreshGitInfo();
     if (notify) toast(project ? t(`Dossier : ${project.name}`, `Folder: ${project.name}`) : t('Aucun dossier de travail choisi.', 'No working folder chosen.'));
+  }
+
+  /// Lit la branche Git du projet pour l'indicateur de la barre du haut, puis charge les
+  /// changements (compteur de fichiers) si besoin.
+  async function refreshGitInfo() {
+    const path = state.project?.path ?? '';
+    const mine = ++gitInfo.turn;
+    if (!path) {
+      gitInfo.path = '';
+      gitInfo.branch = '';
+      updateGitChip();
+      return;
+    }
+    const res = await gitCapture('git rev-parse --abbrev-ref HEAD', 15000);
+    if (mine !== gitInfo.turn || (state.project?.path ?? '') !== path) return;
+    const raw = res.ok ? res.output.trim().split('\n').pop().trim() : '';
+    gitInfo.path = path;
+    gitInfo.branch = raw && raw !== 'HEAD' ? raw : '';
+    updateGitChip();
+    if (gitInfo.branch && !changesLoading && !state.changes.length && isWork() && !colocsOpen() && !planOpen()) {
+      showChanges();
+    }
   }
 
   async function pickFolder() {
@@ -2753,6 +2951,27 @@
     const working = activityWorking();
     const keepBottom = view.scrollHeight - view.scrollTop - view.clientHeight < 60;
     const frag = document.createDocumentFragment();
+    const bar = U.el('div', 'fsw-view-head fsw-act-top');
+    bar.append(U.el('b', '', t('Activité', 'Activity')));
+    const copyBtn = U.iconButton(
+      'copy',
+      t("Copier le résumé de l'activité", 'Copy activity summary'),
+      () => {
+        copyText(
+          L.activitySummary(recentSteps(), team.list, {
+            fr: FR,
+            startedAt: turn.startedAt,
+            endedAt: turn.endedAt,
+            working: activityWorking(),
+            now: Date.now(),
+          }),
+        );
+      },
+      'fsw-collapse',
+    );
+    copyBtn.disabled = !entries.length;
+    bar.append(copyBtn);
+    frag.append(bar);
     const showTimer = working || Boolean(turn.startedAt && turn.endedAt && turn.endedAt - turn.startedAt >= 1000);
     if (showTimer) {
       const head = U.el('div', 'fsw-act-head');
@@ -6987,6 +7206,10 @@
     extPlugin: '*', // filtre par plugin du marketplace externe
     extQuery: '', // recherche dans un marketplace externe
     form: { open: false, value: '', busy: false, error: '' }, // ajout d'un marketplace
+    favs: [], // clés des skills favoris (fsp-work:mk:fav)
+    favsLoaded: false,
+    sortMode: ['name', 'plugin', 'fav'].includes(store.get('mksort', 'name')) ? store.get('mksort', 'name') : 'name',
+    favOnly: false, // n'afficher que les favoris
   };
 
   const skSlug = (name) =>
@@ -7016,6 +7239,52 @@
   function skExtState(id) {
     if (!sk.ext[id]) sk.ext[id] = { loading: false, loaded: false, error: '', progress: '', data: null };
     return sk.ext[id];
+  }
+
+  // Moteur des marketplaces (loader/src/work/market.js) : favoris, tri, filtre et cache.
+  function skMarketEngine() {
+    return window.fsWorkMarket || {};
+  }
+
+  function skFavs() {
+    if (!sk.favsLoaded) {
+      const engine = skMarketEngine();
+      sk.favs = typeof engine.readFavs === 'function' ? engine.readFavs() : [];
+      sk.favsLoaded = true;
+    }
+    return sk.favs;
+  }
+
+  function skToggleFav(item) {
+    const engine = skMarketEngine();
+    if (!item || typeof engine.toggleFav !== 'function') return;
+    sk.favs = engine.toggleFav(skFavs(), item);
+    sk.favsLoaded = true;
+    if (typeof engine.saveFavs === 'function') engine.saveFavs(localStorage, sk.favs);
+    skPaint();
+  }
+
+  function skCopy(text, okText) {
+    const done = () => toast(okText, 'ok');
+    const fail = () => toast(t('Copie impossible.', 'Could not copy.'), 'error');
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(text).then(done, fail);
+      return;
+    }
+    try {
+      const area = document.createElement('textarea');
+      area.value = text;
+      area.style.position = 'fixed';
+      area.style.opacity = '0';
+      document.body.append(area);
+      area.select();
+      const ok = document.execCommand('copy');
+      area.remove();
+      if (ok) done();
+      else fail();
+    } catch {
+      fail();
+    }
   }
 
   // Minuscules sans accents, pour la recherche dans les titres et descriptions.
@@ -7235,6 +7504,20 @@
       add.setAttribute('aria-label', t(`Ajouter le skill ${title}`, `Add the ${title} skill`));
       foot.append(add);
     }
+    const engine = skMarketEngine();
+    if (typeof engine.isFav === 'function') {
+      const fav = Boolean(engine.isFav(skFavs(), item));
+      const star = U.el('button', 'fsw-sk-fav', fav ? '★' : '☆');
+      star.type = 'button';
+      star.setAttribute('data-fsw-sk-act', 'fav');
+      star.setAttribute('data-id', String(item.id || key));
+      if (external) star.setAttribute('data-market', marketId);
+      star.setAttribute('aria-pressed', String(fav));
+      star.setAttribute('aria-label', fav ? t('Retirer des favoris', 'Remove from favorites') : t('Ajouter aux favoris', 'Add to favorites'));
+      star.title = star.getAttribute('aria-label');
+      card.classList.toggle('is-fav', fav);
+      card.append(star);
+    }
     card.append(cat, name, descEl, foot);
     return card;
   }
@@ -7259,6 +7542,7 @@
       sk.market = id;
       sk.extPlugin = '*';
       sk.extQuery = '';
+      sk.favOnly = false;
       sk.form.open = false;
       sk.form.error = '';
       store.set('marketplace', id);
@@ -7276,6 +7560,7 @@
       sk.market = 'fsplus';
       sk.extPlugin = '*';
       sk.extQuery = '';
+      sk.favOnly = false;
       store.set('marketplace', 'fsplus');
     }
     skPaint();
@@ -7333,6 +7618,7 @@
       sk.market = id;
       sk.extPlugin = '*';
       sk.extQuery = '';
+      sk.favOnly = false;
       store.set('marketplace', id);
       skPaint();
       toast(t(`Marketplace « ${label} » ajouté.`, `Marketplace “${label}” added.`), 'ok');
@@ -7452,35 +7738,6 @@
     status.append(U.el('span', 'fsw-sk-progress', st.progress || t('Chargement du marketplace…', 'Loading marketplace…')));
   }
 
-  // Filtre les cartes externes déjà construites (plugin et recherche), sans reconstruire la grille.
-  function skExtApplyFilter() {
-    if (!sk.node || !sk.parts || sk.market === 'fsplus') return;
-    const st = sk.ext[sk.market];
-    const data = st?.data;
-    if (!st || !st.loaded || !data) return;
-    const { grid, status } = sk.parts;
-    const skills = Array.isArray(data.skills) ? data.skills : [];
-    if (!skills.length) return;
-    const q = skFold(String(sk.extQuery || '').trim());
-    const plugin = sk.extPlugin || '*';
-    let shown = 0;
-    for (const card of grid.children) {
-      const okPlugin = plugin === '*' || card.getAttribute('data-fsw-sk-plugin') === plugin;
-      const okQuery = !q || (card.getAttribute('data-fsw-sk-q') || '').includes(q);
-      const show = okPlugin && okQuery;
-      card.hidden = !show;
-      if (show) shown++;
-    }
-    status.textContent = '';
-    status.classList.remove('is-error');
-    if (shown === 0) {
-      status.hidden = false;
-      status.append(U.el('span', '', t('Aucun skill ne correspond à ta recherche.', 'No skill matches your search.')));
-    } else {
-      status.hidden = true;
-    }
-  }
-
   function skBuild() {
     const section = U.el('section', 'fsw-sk');
     section.setAttribute('data-fsw-sk', '');
@@ -7535,7 +7792,33 @@
     extSearch.type = 'search';
     extSearch.placeholder = t('Rechercher un skill…', 'Search for a skill…');
     extSearch.setAttribute('aria-label', t('Rechercher un skill', 'Search for a skill'));
-    extbar.append(extSelect, extSearch);
+    const favOnlyBtn = U.el('button', 'fsw-sk-chip fsw-sk-favonly', '★');
+    favOnlyBtn.type = 'button';
+    favOnlyBtn.setAttribute('data-fsw-sk-act', 'favonly');
+    favOnlyBtn.setAttribute('aria-pressed', 'false');
+    favOnlyBtn.setAttribute('aria-label', t('Favoris seulement', 'Favorites only'));
+    favOnlyBtn.title = t('Afficher seulement mes favoris', 'Show my favorites only');
+    favOnlyBtn.append(U.el('span', '', t('Favoris', 'Favorites')));
+    const sortSelect = U.el('select', 'fsw-sk-select fsw-sk-sort');
+    sortSelect.setAttribute('aria-label', t('Trier les skills', 'Sort skills'));
+    for (const [value, label] of [
+      ['name', t('Tri : nom', 'Sort: name')],
+      ['plugin', t('Tri : plugin', 'Sort: plugin')],
+      ['fav', t('Tri : favoris', 'Sort: favorites')],
+    ]) {
+      const opt = U.el('option', '', label);
+      opt.value = value;
+      sortSelect.append(opt);
+    }
+    const cacheBtn = U.el('button', 'fsw-sk-chip fsw-sk-cache', t('Vider le cache', 'Clear cache'));
+    cacheBtn.type = 'button';
+    cacheBtn.setAttribute('data-fsw-sk-act', 'clearcache');
+    cacheBtn.title = t('Retélécharger les marketplaces au prochain chargement', 'Download marketplaces again on next load');
+    const linkBtn = U.el('button', 'fsw-sk-chip fsw-sk-link', t('Copier le lien', 'Copy link'));
+    linkBtn.type = 'button';
+    linkBtn.setAttribute('data-fsw-sk-act', 'copylink');
+    linkBtn.title = t('Copier le lien GitHub du marketplace', 'Copy the marketplace GitHub link');
+    extbar.append(extSelect, extSearch, favOnlyBtn, sortSelect, cacheBtn, linkBtn);
 
     const grid = U.el('div', 'fsw-sk-grid');
     const status = U.el('div', 'fsw-sk-status');
@@ -7559,6 +7842,10 @@
       extbar,
       extSelect,
       extSearch,
+      favOnlyBtn,
+      sortSelect,
+      cacheBtn,
+      linkBtn,
       grid,
       status,
     };
@@ -7599,6 +7886,28 @@
         skLoad();
       } else if (act === 'extretry') {
         skExtLoad(button.getAttribute('data-market') || sk.market, true);
+      } else if (act === 'fav') {
+        const mid = button.getAttribute('data-market') || 'fsplus';
+        const id = button.getAttribute('data-id');
+        const item =
+          mid === 'fsplus'
+            ? sk.catalog.find((x) => x.id === id)
+            : (sk.ext[mid]?.data?.skills || []).find((x) => x.id === id);
+        if (item) skToggleFav(item);
+      } else if (act === 'favonly') {
+        sk.favOnly = !sk.favOnly;
+        skPaint();
+      } else if (act === 'clearcache') {
+        const engine = skMarketEngine();
+        const removed = typeof engine.clearCache === 'function' ? engine.clearCache(localStorage) : 0;
+        sk.ext = {};
+        toast(t(`Cache des marketplaces vidé (${removed}).`, `Marketplace cache cleared (${removed}).`), 'ok');
+        if (sk.market !== 'fsplus') skExtLoad(sk.market);
+        else skPaint();
+      } else if (act === 'copylink') {
+        const engine = skMarketEngine();
+        const url = typeof engine.repoUrl === 'function' ? engine.repoUrl(skMarket()) : '';
+        if (url) skCopy(url, t('Lien du marketplace copié.', 'Marketplace link copied.'));
       } else if (act === 'add') {
         const mid = button.getAttribute('data-market') || 'fsplus';
         const id = button.getAttribute('data-id');
@@ -7629,15 +7938,37 @@
     });
     extSearch.addEventListener('input', () => {
       sk.extQuery = extSearch.value || '';
-      skExtApplyFilter();
+      skPaint();
+    });
+    sortSelect.addEventListener('change', () => {
+      sk.sortMode = ['name', 'plugin', 'fav'].includes(sortSelect.value) ? sortSelect.value : 'name';
+      store.set('mksort', sk.sortMode);
+      skPaint();
     });
     return section;
   }
 
   function skPaint() {
     if (!sk.node || !sk.parts) return;
-    const { body, toggle, toggleText, count, lead, note, markets, filters, extbar, extSelect, extSearch, grid, status } =
-      sk.parts;
+    const {
+      body,
+      toggle,
+      toggleText,
+      count,
+      lead,
+      note,
+      markets,
+      filters,
+      extbar,
+      extSelect,
+      extSearch,
+      favOnlyBtn,
+      sortSelect,
+      cacheBtn,
+      linkBtn,
+      grid,
+      status,
+    } = sk.parts;
     body.hidden = !sk.open;
     toggle.setAttribute('aria-expanded', String(sk.open));
     toggleText.textContent = sk.open ? t('Masquer', 'Hide') : t('Afficher', 'Show');
@@ -7667,6 +7998,14 @@
       chip.setAttribute('data-fsw-sk-act', 'market');
       chip.setAttribute('data-market', m.id);
       chip.setAttribute('aria-pressed', String(active));
+      const chipEngine = skMarketEngine();
+      const chipCount =
+        m.id === 'fsplus'
+          ? sk.catalog.length
+          : typeof chipEngine.countSkills === 'function' && sk.ext[m.id]?.data
+            ? chipEngine.countSkills(sk.ext[m.id].data)
+            : 0;
+      if (chipCount) chip.append(U.el('span', 'fsw-sk-chip-n', String(chipCount)));
       if (m.repo) chip.title = m.note ? `${m.repo} — ${m.note}` : m.repo;
       if (m.custom) {
         const wrap = U.el('span', 'fsw-sk-mchip');
@@ -7727,8 +8066,16 @@
       }
     }
 
-    // Barre des marketplaces externes : filtre par plugin + recherche (éléments conservés).
+    // Barre des skills : filtre par plugin (marketplace externe), recherche, favoris, tri, cache
+    // et lien. Les éléments sont conservés (jamais reconstruits par skPaint).
+    const engine = skMarketEngine();
+    skFavs();
     extbar.hidden = true;
+    extSelect.hidden = true;
+    favOnlyBtn.hidden = false;
+    sortSelect.hidden = false;
+    cacheBtn.hidden = !external;
+    linkBtn.hidden = !(external && market.repo);
     if (external && data && skills.length) {
       const plugins = [];
       const counts = new Map();
@@ -7756,17 +8103,33 @@
       }
       extSelect.value = sk.extPlugin;
       extSelect.hidden = plugins.length <= 1;
-      if (extSearch.value !== sk.extQuery) extSearch.value = sk.extQuery;
+      extbar.hidden = false;
+    } else if (!external) {
       extbar.hidden = false;
     }
+    if (extSearch.value !== sk.extQuery) extSearch.value = sk.extQuery;
+    favOnlyBtn.setAttribute('aria-pressed', String(Boolean(sk.favOnly)));
+    sortSelect.value = sk.sortMode;
 
-    // Grille.
+    // Grille : filtre (catégorie, plugin, recherche, favoris), tri, puis cartes.
     grid.textContent = '';
+    let shown = 0;
     if (!external) {
-      const list = sk.catalog.filter((item) => sk.filter === '*' || item.category === sk.filter);
+      let list = sk.catalog.filter((item) => sk.filter === '*' || item.category === sk.filter);
+      if (typeof engine.filterSkills === 'function') {
+        list = engine.filterSkills(list, { query: sk.extQuery, favOnly: sk.favOnly }, sk.favs);
+      }
+      if (typeof engine.sortSkills === 'function') list = engine.sortSkills(list, sk.sortMode, sk.favs);
       for (const item of list) grid.append(skCard(item));
+      shown = list.length;
     } else if (data && skills.length) {
-      for (const item of skills) grid.append(skCard(item, market.id));
+      let list = skills;
+      if (typeof engine.filterSkills === 'function') {
+        list = engine.filterSkills(list, { query: sk.extQuery, plugin: sk.extPlugin, favOnly: sk.favOnly }, sk.favs);
+      }
+      if (typeof engine.sortSkills === 'function') list = engine.sortSkills(list, sk.sortMode, sk.favs);
+      for (const item of list) grid.append(skCard(item, market.id));
+      shown = list.length;
     }
 
     // Statut.
@@ -7785,9 +8148,19 @@
       } else if (sk.loading && !sk.loaded) {
         status.hidden = false;
         status.append(U.el('span', '', t('Vérification de tes skills…', 'Checking your skills…')));
-      } else if (!grid.children.length) {
+      } else if (!shown) {
         status.hidden = false;
-        status.append(U.el('span', '', t('Aucun skill dans cette catégorie.', 'No skill in this category.')));
+        status.append(
+          U.el(
+            'span',
+            '',
+            sk.favOnly
+              ? t('Aucun skill favori ici.', 'No favorite skill here.')
+              : sk.extQuery.trim()
+                ? t('Aucun skill ne correspond à ta recherche.', 'No skill matches your search.')
+                : t('Aucun skill dans cette catégorie.', 'No skill in this category.')
+          )
+        );
       }
     } else if (!st) {
       status.hidden = false;
@@ -7807,8 +8180,17 @@
     } else if (!skills.length) {
       status.hidden = false;
       status.append(U.el('span', '', t('Aucun skill trouvé dans ce marketplace.', 'No skill found in this marketplace.')));
-    } else {
-      skExtApplyFilter();
+    } else if (!shown) {
+      status.hidden = false;
+      status.append(
+        U.el(
+          'span',
+          '',
+          sk.favOnly && !sk.extQuery.trim() && (sk.extPlugin || '*') === '*'
+            ? t('Aucun skill favori ici.', 'No favorite skill here.')
+            : t('Aucun skill ne correspond à ta recherche.', 'No skill matches your search.')
+        )
+      );
     }
   }
 
@@ -8153,6 +8535,17 @@
           activateWork();
         } else if (isWork()) setMode('off');
         else activateWork();
+      }
+      // Alt+1 … Alt+N : onglets visibles du panneau Work (Activity, Changes, Files…).
+      if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+        const digit = /^Digit([1-9])$/.exec(e.code || '');
+        if (digit && isWork() && !colocsOpen() && !planOpen() && !typingTarget(e.target)) {
+          const def = dockTabOrder()[Number(digit[1]) - 1];
+          if (def) {
+            e.preventDefault();
+            setDock(true, def.id);
+          }
+        }
       }
     });
     window.addEventListener('resize', () => {

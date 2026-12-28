@@ -256,6 +256,204 @@
     return out;
   }
 
+  // --- Favoris, tri, filtre et cache local des marketplaces ---------------------------------
+
+  const FAV_KEY = 'fsp-work:mk:fav';
+  const CACHE_PREFIXES = ['fsp-work:mk:list:', 'fsp-work:mk:tree:'];
+
+  const fold = (value) =>
+    String(value == null ? '' : value)
+      .normalize('NFD')
+      .replace(/\p{Diacritic}/gu, '')
+      .toLowerCase();
+
+  function defaultStorage() {
+    try {
+      return typeof localStorage !== 'undefined' ? localStorage : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /// Clé stable d'un skill pour les favoris : `dépôt@réf:dossier` pour un marketplace, `id` pour
+  /// le catalogue FS Plus. Accepte une clé déjà écrite (chaîne).
+  function favKey(skill) {
+    if (typeof skill === 'string') return skill.trim();
+    if (!skill || typeof skill !== 'object') return '';
+    const id = String(skill.id || slug(skill.name) || '').trim();
+    const repo = String(skill.repo || '').trim().toLowerCase();
+    const dir = String(skill.dir || '').trim();
+    if (repo && dir) return `${repo}@${String(skill.ref || 'HEAD')}:${dir}`;
+    return id;
+  }
+
+  /// Favoris gardés dans le stockage (`fsp-work:mk:fav`) : liste de clés, sans doublon ni vide.
+  function readFavs(storage) {
+    const st = storage === undefined ? defaultStorage() : storage;
+    if (!st || typeof st.getItem !== 'function') return [];
+    try {
+      const raw = st.getItem(FAV_KEY);
+      if (!raw) return [];
+      const list = JSON.parse(raw);
+      if (!Array.isArray(list)) return [];
+      const out = [];
+      for (const value of list) {
+        if (typeof value !== 'string') continue;
+        const key = value.trim();
+        if (key && !out.includes(key)) out.push(key);
+      }
+      return out;
+    } catch {
+      return [];
+    }
+  }
+
+  /// Écrit la liste des favoris (sans doublon). Vrai si le stockage a accepté.
+  function saveFavs(storage, list) {
+    const st = storage === undefined ? defaultStorage() : storage;
+    if (!st || typeof st.setItem !== 'function') return false;
+    const out = [];
+    for (const value of Array.isArray(list) ? list : []) {
+      if (typeof value !== 'string') continue;
+      const key = value.trim();
+      if (key && !out.includes(key)) out.push(key);
+    }
+    try {
+      st.setItem(FAV_KEY, JSON.stringify(out));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  const isFav = (favs, skill) => {
+    const key = favKey(skill);
+    return Boolean(key) && Array.isArray(favs) && favs.includes(key);
+  };
+
+  /// Ajoute un favori en tête ou le retire, sans modifier la liste reçue.
+  function toggleFav(favs, skill) {
+    const list = Array.isArray(favs) ? favs.slice() : [];
+    const key = favKey(skill);
+    if (!key) return list;
+    const at = list.indexOf(key);
+    if (at >= 0) list.splice(at, 1);
+    else list.unshift(key);
+    return list;
+  }
+
+  const titleOf = (item) => fold(item && (item.title || item.name || item.id));
+  const pluginOf = (item) => fold(item && (item.pluginTitle || item.plugin));
+  const idOf = (item) => String((item && item.id) || '');
+
+  const byTitle = (a, b) =>
+    titleOf(a).localeCompare(titleOf(b), 'fr') || idOf(a).localeCompare(idOf(b), 'fr');
+
+  /// Trie des skills sans modifier la liste reçue. Les favoris passent en tête ; `mode` choisit
+  /// l'ordre du reste : `name` (titre, défaut), `plugin` (plugin puis titre) ou `fav` (ordre
+  /// d'origine). `favs` vaut par défaut les favoris du stockage (`fsp-work:mk:fav`).
+  function sortSkills(skills, mode, favs) {
+    const list = Array.isArray(skills) ? skills.slice() : [];
+    const favList = Array.isArray(favs) ? favs : readFavs();
+    const kind = mode === 'plugin' || mode === 'fav' ? mode : 'name';
+    const rank = (item) => (isFav(favList, item) ? 0 : 1);
+    return list.sort((a, b) => {
+      const fav = rank(a) - rank(b);
+      if (fav) return fav;
+      if (kind === 'plugin') {
+        const plugin = pluginOf(a).localeCompare(pluginOf(b), 'fr');
+        if (plugin) return plugin;
+        return byTitle(a, b);
+      }
+      if (kind === 'fav') return 0;
+      return byTitle(a, b);
+    });
+  }
+
+  /// Filtre des skills : `query` (mots cherchés dans le titre, la description, le plugin et la
+  /// catégorie, sans accents ni majuscules), `plugin` (nom exact ; `*`, `all` ou vide = tous) et
+  /// `favOnly` (favoris seulement). `favs` vaut par défaut les favoris du stockage.
+  function filterSkills(skills, options, favs) {
+    const list = Array.isArray(skills) ? skills : [];
+    const opt = options && typeof options === 'object' ? options : {};
+    const words = fold(opt.query).trim().split(/\s+/).filter(Boolean);
+    const plugin = typeof opt.plugin === 'string' ? opt.plugin.trim() : '';
+    const anyPlugin = !plugin || plugin === '*' || plugin === 'all';
+    const favList = Array.isArray(favs) ? favs : readFavs();
+    return list.filter((item) => {
+      if (!item || typeof item !== 'object') return false;
+      if (opt.favOnly && !isFav(favList, item)) return false;
+      if (!anyPlugin && item.plugin !== plugin && item.pluginTitle !== plugin) return false;
+      if (!words.length) return true;
+      const hay = fold(
+        [item.title, item.name, item.id, item.description, item.plugin, item.pluginTitle, item.category]
+          .filter(Boolean)
+          .join(' '),
+      );
+      return words.every((word) => hay.includes(word));
+    });
+  }
+
+  /// Efface les caches de listes et d'arbres des marketplaces (`fsp-work:mk:list:*` et
+  /// `fsp-work:mk:tree:*`) sans toucher aux favoris ni au reste. Renvoie le nombre de clés
+  /// effacées.
+  function clearCache(storage) {
+    const st = storage === undefined ? defaultStorage() : storage;
+    if (!st || typeof st.length !== 'number' || typeof st.key !== 'function' || typeof st.removeItem !== 'function') {
+      return 0;
+    }
+    const keys = [];
+    for (let i = 0; i < st.length; i++) {
+      const key = st.key(i);
+      if (typeof key === 'string' && CACHE_PREFIXES.some((prefix) => key.startsWith(prefix))) keys.push(key);
+    }
+    let removed = 0;
+    for (const key of keys) {
+      try {
+        st.removeItem(key);
+        removed++;
+      } catch {
+        // Clé déjà partie ou stockage refusé : on continue avec les autres.
+      }
+    }
+    return removed;
+  }
+
+  /// Nombre de skills (identifiants uniques) d'un marketplace : données de `load` ou liste.
+  function countSkills(data) {
+    const list = Array.isArray(data) ? data : data && Array.isArray(data.skills) ? data.skills : [];
+    const seen = new Set();
+    for (const item of list) {
+      if (!item || typeof item !== 'object') continue;
+      const id = String(item.id || slug(item.name) || '').trim();
+      if (id) seen.add(id);
+    }
+    return seen.size;
+  }
+
+  /// Lien GitHub d'un marketplace (`https://github.com/owner/repo`), ou '' s'il n'a pas de dépôt
+  /// (marketplace FS Plus) ou si le dépôt est invalide.
+  function repoUrl(market) {
+    let repo = '';
+    if (typeof market === 'string') repo = market.trim();
+    else if (market && typeof market === 'object') repo = String(market.repo || '').trim();
+    if (!repo) return '';
+    if (/^https?:\/\//i.test(repo) || /^git@/i.test(repo) || /github\.com\//i.test(repo)) {
+      try {
+        repo = parseInput(repo).repo;
+      } catch {
+        return '';
+      }
+    }
+    const parts = repo.replace(/\.git$/i, '').split('/');
+    if (parts.length !== 2) return '';
+    try {
+      return `https://github.com/${checkRepo(parts[0], parts[1])}`;
+    } catch {
+      return '';
+    }
+  }
+
   // --- Accès réseau et cache ----------------------------------------------------------------
 
   function deps(opts) {
@@ -859,10 +1057,22 @@
 
   window.fsWorkMarket = {
     PRESETS,
+    FAV_KEY,
+    CACHE_PREFIXES,
     parseInput,
     slug,
     humanTitle,
     frontmatter,
+    favKey,
+    readFavs,
+    saveFavs,
+    isFav,
+    toggleFav,
+    sortSkills,
+    filterSkills,
+    clearCache,
+    countSkills,
+    repoUrl,
     inspect,
     load,
     packageSkill,

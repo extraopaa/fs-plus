@@ -1081,6 +1081,7 @@ html[data-lg-on] #fsw-dock {
 
 .fsw-filters {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
   flex: none;
 }
@@ -2447,6 +2448,171 @@ html[data-lg-on] .fsw-toast {
   background: color-mix(in srgb, var(--foreground, #fff) 16%, transparent);
 }
 
+/* --- Work : filtres, copie, raccourcis et Git dans la barre --------------------------------- */
+
+.fsw-list-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  min-width: 0;
+}
+
+.fsw-filter-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: none;
+  min-width: 0;
+}
+
+.fsw-list-tools .fsw-filter-wrap {
+  flex: 1 1 auto;
+}
+
+.fsw-filter-wrap .fsw-input {
+  padding-right: 30px;
+}
+
+.fsw-filter-clear {
+  position: absolute;
+  right: 3px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  color: var(--muted-foreground, #a1a1aa);
+}
+
+.fsw-filter-clear:hover {
+  color: var(--foreground, #f4f4f5);
+  background: color-mix(in srgb, var(--foreground, #fff) 10%, transparent);
+}
+
+.fsw-filter-clear[hidden] {
+  display: none;
+}
+
+.fsw-filter-clear svg {
+  width: 13px;
+  height: 13px;
+}
+
+.fsw-mini {
+  height: 24px;
+  padding: 0 8px;
+  font-size: 11.5px;
+}
+
+.fsw-diff-meta {
+  display: flex;
+  justify-content: flex-end;
+  padding: 6px 8px 0;
+}
+
+.fsw-file-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  min-width: 0;
+}
+
+.fsw-file-row .fsw-file {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+}
+
+.fsw-folder-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fsw-copy-path {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  color: var(--muted-foreground, #a1a1aa);
+  opacity: 0;
+  transition: opacity .12s, background-color .12s, color .12s;
+}
+
+.fsw-copy-path svg {
+  width: 13px;
+  height: 13px;
+}
+
+.fsw-file-row:hover .fsw-copy-path,
+.fsw-file-row:focus-within .fsw-copy-path,
+.fsw-folder > summary:hover .fsw-copy-path,
+.fsw-folder > summary:focus-within .fsw-copy-path,
+.fsw-copy-path:focus-visible {
+  opacity: .85;
+}
+
+.fsw-copy-path:hover {
+  color: var(--foreground, #f4f4f5);
+  background: color-mix(in srgb, var(--foreground, #fff) 10%, transparent);
+}
+
+.fsw-folder-copy {
+  margin-left: 2px;
+}
+
+.fsw-git-chip {
+  max-width: 210px;
+  gap: 4px;
+  font-size: 11.5px;
+}
+
+.fsw-git-chip svg {
+  opacity: .7;
+}
+
+.fsw-git-chip .fsw-chip-label {
+  max-width: 180px;
+}
+
+.fsw-git-chip[hidden] {
+  display: none;
+}
+
+.fsw-term-cmd {
+  align-items: center;
+}
+
+.fsw-term-cmd code {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.fsw-term-again {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  opacity: .55;
+}
+
+.fsw-term-again svg {
+  width: 12px;
+  height: 12px;
+}
+
+.fsw-term-cmd:hover .fsw-term-again,
+.fsw-term-again:focus-visible {
+  opacity: 1;
+}
+
 /* --- Git dans l'onglet Changes (Work) ------------------------------------------------------- */
 
 .fsw-git-bar {
@@ -3407,6 +3573,18 @@ html[data-lg-on] .fsw-toast {
   font-weight: 600;
 }
 
+.fsw-sk-chip-n {
+  margin-left: 5px;
+  opacity: .65;
+  font-variant-numeric: tabular-nums;
+}
+
+.fsw-sk-favonly {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
 .fsw-sk-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
@@ -3414,6 +3592,7 @@ html[data-lg-on] .fsw-toast {
 }
 
 .fsw-sk-card {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 7px;
@@ -3428,6 +3607,47 @@ html[data-lg-on] .fsw-toast {
 
 .fsw-sk-card:hover {
   border-color: color-mix(in srgb, var(--foreground, #fff) 22%, transparent);
+}
+
+.fsw-sk-card.is-fav {
+  border-color: color-mix(in srgb, #fbbf24 45%, transparent);
+}
+
+.fsw-sk-card .fsw-sk-cat {
+  padding-right: 28px;
+}
+
+.fsw-sk-fav {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted-foreground, #a1a1aa);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.fsw-sk-fav:hover {
+  color: #fbbf24;
+  background: color-mix(in srgb, var(--foreground, #fff) 8%, transparent);
+}
+
+.fsw-sk-fav[aria-pressed="true"] {
+  color: #fbbf24;
+}
+
+.fsw-sk-fav:focus-visible {
+  outline: 2px solid var(--ring, #6366f1);
+  outline-offset: 2px;
 }
 
 .fsw-sk-cat {

@@ -390,3 +390,75 @@ test('git : message de commit propre, dépôt GitHub et lien de comparaison', ()
   assert.equal(L.compareUrl('https://github.com/a/b.git', 'HEAD'), '');
   assert.equal(L.compareUrl('https://gitlab.com/a/b', 'main'), '');
 });
+
+test('filtres : sans accents ni casse, plusieurs mots, limite', () => {
+  assert.equal(L.fold('Été ÀÉÎ'), 'ete aei');
+  assert.equal(L.matchesQuery('src/Résumé.md', 'resume'), true);
+  assert.equal(L.matchesQuery('src/app.js', 'SRC js'), true);
+  assert.equal(L.matchesQuery('src/app.js', 'py'), false);
+  assert.equal(L.matchesQuery('src/app.js', '   '), true);
+  const paths = ['src/app.js', 'src/Résumé.md', 'docs/guide.md', 'src/util/app.test.js'];
+  eq(L.filterPaths(paths, 'resume'), ['src/Résumé.md']);
+  eq(L.filterPaths(paths, 'app js'), ['src/app.js', 'src/util/app.test.js']);
+  eq(L.filterPaths(paths, ''), paths);
+  eq(L.filterPaths(paths, 'zzz'), []);
+  eq(L.filterPaths(paths, 'app', 1), ['src/app.js']);
+  eq(L.filterPaths(null, 'x'), []);
+  eq(L.filterPaths([1, 'a/b', null], ''), ['a/b']);
+});
+
+test('correctif texte et liste des fichiers modifiés', () => {
+  const lines = [
+    [' ', 'ligne'],
+    ['-', 'avant'],
+    ['+', 'après'],
+    ['x', 'ignorée'],
+  ];
+  assert.equal(
+    L.patchText('src\\app.js', lines),
+    ['--- a/src/app.js', '+++ b/src/app.js', ' ligne', '-avant', '+après'].join('\n'),
+  );
+  assert.equal(L.patchText('a.js', []), '');
+  assert.equal(L.patchText('a.js', null), '');
+  assert.equal(L.patchText('/a.js', [['+', 'x']]), '--- a/a.js\n+++ b/a.js\n+x');
+  assert.equal(
+    L.changesListText([
+      { path: 'src/app.js', state: 'M', added: 3, removed: 1 },
+      { path: 'README.md', state: 'U', added: 0, removed: 0 },
+      { path: '', state: 'M' },
+    ]),
+    'M src/app.js (+3 −1)\nU README.md',
+  );
+  assert.equal(L.changesListText(null), '');
+});
+
+test('activité : résumé texte copiable', () => {
+  const steps = [
+    { id: 's1', name: 'read_file', args: { path: 'a.js' }, state: 'done', startedAt: 1000, endedAt: 1100 },
+    { id: 's2', name: 'run_command', args: { command: 'npm test' }, state: 'done', startedAt: 1200, endedAt: 2000 },
+    { id: 's3', name: 'edit_file', args: { path: 'b.js' }, state: 'done', startedAt: 2100, endedAt: 2200 },
+  ];
+  const text = L.activitySummary(steps, [], { fr: true, startedAt: 1000, endedAt: 5000, working: false, now: 9000 });
+  assert.equal(
+    text,
+    [
+      "Résumé d'activité FS Plus",
+      'A travaillé pendant 4 s',
+      '• 3 actions',
+      '  – Lecture de a.js',
+      '  – Commande : npm test',
+      '  – Modification de b.js',
+    ].join('\n'),
+  );
+  const single = L.activitySummary(
+    [{ id: 'x', name: 'search_files', args: { query: 'todo' }, state: 'done', startedAt: 1000, endedAt: 1100 }],
+    [],
+    { fr: false, startedAt: 1000, working: true, now: 4000 },
+  );
+  assert.equal(single, ['FS Plus activity summary', 'Working for 3 s', '• Searched "todo"'].join('\n'));
+  assert.equal(L.activitySummary([], [], {}).includes('Aucune activité.'), true);
+  const agents = [{ id: 1, label: 'Codeur 1', status: 'done', startedAt: 1000, endedAt: 3500 }];
+  const withAgent = L.activitySummary([], agents, { fr: true });
+  assert.match(withAgent, /• Codeur 1 a commencé à travailler/);
+  assert.match(withAgent, /• Codeur 1 a terminé · 2 s/);
+});

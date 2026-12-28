@@ -331,6 +331,32 @@
     return { added, removed };
   };
 
+  /// Texte d'un correctif lisible pour un fichier : en-têtes `--- a/…` / `+++ b/…` puis les lignes
+  /// préfixées par ` `, `-` ou `+`.
+  const patchText = (path, lines) => {
+    const name = String(path ?? '').replace(/\\/g, '/').replace(/^\/+/, '');
+    const body = (Array.isArray(lines) ? lines : [])
+      .filter((line) => Array.isArray(line) && [' ', '-', '+'].includes(line[0]))
+      .map(([sign, text]) => `${sign}${String(text ?? '')}`);
+    if (!body.length) return '';
+    return [`--- a/${name}`, `+++ b/${name}`, ...body].join('\n');
+  };
+
+  /// Liste texte des fichiers modifiés : « M chemin (+2 −1) », une ligne par fichier.
+  const changesListText = (items) => {
+    const list = Array.isArray(items) ? items : [];
+    return list
+      .filter((item) => item && typeof item.path === 'string' && item.path.trim() !== '')
+      .map((item) => {
+        const state = String(item.state ?? 'M');
+        const added = Number(item.added) || 0;
+        const removed = Number(item.removed) || 0;
+        const counts = added || removed ? ` (+${added} −${removed})` : '';
+        return `${state} ${item.path}${counts}`;
+      })
+      .join('\n');
+  };
+
   /// Lignes d'un correctif Git unifié (`@@ ... @@`), sans les en-têtes.
   const patchLines = (text) => {
     const lines = String(text ?? '').replace(/\n$/, '').split('\n');
@@ -427,6 +453,38 @@
   const isFswork = (command) => /^fswork(\s|$)/i.test(String(command ?? '').trim());
 
   // --- Formatage --------------------------------------------------------------------------------
+
+  /// Texte sans accents ni majuscules, pour comparer des noms de fichiers ou des commandes.
+  const fold = (value) =>
+    String(value ?? '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase();
+
+  const queryWords = (query) => fold(query).trim().split(/\s+/).filter(Boolean);
+
+  /// Vrai si `text` contient tous les mots de `query` (sans accents ni casse).
+  const matchesQuery = (text, query) => {
+    const words = queryWords(query);
+    if (!words.length) return true;
+    const hay = fold(text);
+    return words.every((word) => hay.includes(word));
+  };
+
+  /// Chemins qui contiennent tous les mots de la recherche (sans accents ni casse), 200 au plus.
+  const filterPaths = (paths, query, limit = 200) => {
+    const list = (Array.isArray(paths) ? paths : []).filter((p) => typeof p === 'string');
+    const words = queryWords(query);
+    if (!words.length) return list.slice();
+    const max = Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : 200;
+    const hits = [];
+    for (const path of list) {
+      if (!matchesQuery(path, query)) continue;
+      hits.push(path);
+      if (hits.length >= max) break;
+    }
+    return hits;
+  };
 
   /// Retire couleurs ANSI et caractères de contrôle d'une sortie de commande.
   const cleanAnsi = (text) =>
@@ -654,6 +712,91 @@
     return entries;
   };
 
+  /// Libellé court d'une étape pour le résumé texte de l'activité.
+  const summaryStep = (step, fr) => {
+    const target = clip(String(step?.target ?? '').trim(), 90) || '…';
+    switch (String(step?.name ?? '')) {
+      case 'read_file':
+        return fr ? `Lecture de ${target}` : `Read ${target}`;
+      case 'list_directory':
+        return fr ? `Liste ${target}` : `Listed ${target}`;
+      case 'search_files':
+        return fr ? `Recherche « ${target} »` : `Searched "${target}"`;
+      case 'edit_file':
+        return fr ? `Modification de ${target}` : `Edited ${target}`;
+      case 'write_file':
+        return fr ? `Écriture de ${target}` : `Wrote ${target}`;
+      case 'run_command':
+        return fr ? `Commande : ${target}` : `Ran: ${target}`;
+      case 'browse':
+        return fr ? `Navigateur : ${target}` : `Browser: ${target}`;
+      default:
+        return `${step?.name ?? 'action'} ${target}`.trim();
+    }
+  };
+
+  /// Résumé texte du fil d'activité (pour le presse-papiers) : chrono, actions regroupées et
+  /// sous-agents. `options` : `fr`, `startedAt`, `endedAt`, `working`, `now`.
+  const activitySummary = (steps, agents = [], options = {}) => {
+    const fr = options.fr !== false;
+    const lines = [fr ? "Résumé d'activité FS Plus" : 'FS Plus activity summary'];
+    const started = Number(options.startedAt) || 0;
+    const ended = Number(options.endedAt) || 0;
+    const now = Number(options.now) || Date.now();
+    if (started) {
+      if (options.working) {
+        const span = formatElapsed(Math.max(0, now - started));
+        lines.push(fr ? `Travaille depuis ${span}` : `Working for ${span}`);
+      } else if (ended > started) {
+        const span = formatElapsed(ended - started);
+        lines.push(fr ? `A travaillé pendant ${span}` : `Worked for ${span}`);
+      }
+    }
+    const entries = activityTimeline(steps, agents);
+    if (!entries.length) {
+      lines.push(fr ? 'Aucune activité.' : 'No activity yet.');
+      return lines.join('\n');
+    }
+    for (const entry of entries) {
+      if (entry.kind === 'tools') {
+        if (entry.single) {
+          lines.push(`• ${summaryStep(entry.steps[0], fr)}`);
+        } else {
+          lines.push(`• ${entry.steps.length} actions`);
+          for (const step of entry.steps) lines.push(`  – ${summaryStep(step, fr)}`);
+        }
+      } else if (entry.kind === 'agent-start') {
+        const names = entry.agents.map((agent) => agent.label).join(', ');
+        const verb =
+          entry.agents.length > 1
+            ? fr
+              ? 'ont commencé à travailler'
+              : 'started working'
+            : fr
+              ? 'a commencé à travailler'
+              : 'started working';
+        lines.push(`• ${names} ${verb}`);
+      } else if (entry.kind === 'agent-end') {
+        const agent = entry.agent;
+        const verb =
+          agent.status === 'done'
+            ? fr
+              ? 'a terminé'
+              : 'finished'
+            : agent.status === 'stopped'
+              ? fr
+                ? 'a été arrêté'
+                : 'was stopped'
+              : fr
+                ? 'a échoué'
+                : 'failed';
+        const span = agent.endedAt > agent.startedAt ? ` · ${formatElapsed(agent.endedAt - agent.startedAt)}` : '';
+        lines.push(`• ${agent.label} ${verb}${span}`);
+      }
+    }
+    return lines.join('\n');
+  };
+
   // --- Git (onglet Changes) : message de commit propre et dépôt GitHub --------------------------
 
   const gitCommitMessage = (raw, fallback = 'Update from FS Plus') => {
@@ -711,9 +854,14 @@
     toolResult,
     diffLines,
     diffStats,
+    patchText,
+    changesListText,
     patchLines,
     parseFswork,
     isFswork,
+    fold,
+    matchesQuery,
+    filterPaths,
     cleanAnsi,
     formatDuration,
     formatSize,
@@ -723,6 +871,7 @@
     activityFamily,
     activityTarget,
     activityTimeline,
+    activitySummary,
     formatElapsed,
     gitCommitMessage,
     githubRepoFromRemote,

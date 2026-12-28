@@ -1066,6 +1066,243 @@
     return hits.slice(0, limit);
   };
 
+  // --- Colocs : recherche dans la conversation, brouillons, épingles, favoris, tri, réactions -----
+
+  const MAX_PINNED = 3;
+  const MAX_PIN_THREADS = 200;
+  const MAX_DRAFTS = 40;
+  const MAX_FAVORITES = 200;
+  const MAX_REACTION_MESSAGES = 500;
+  const REACTION_EMOJIS = ['👍', '❤️', '😂', '🤔'];
+  const COLOC_SORTS = ['recent', 'name', 'fav'];
+  const GROUP_SUGGESTIONS = {
+    fr: ['Résume ce sujet en 3 points', 'Comparez vos avis sur cette question', 'Proposez un plan d’action'],
+    en: ['Summarize this topic in 3 points', 'Compare your views on this question', 'Suggest an action plan'],
+  };
+
+  /// Indices des messages qui contiennent le texte cherché (sans accents ni casse).
+  /// Les messages d'outil sont ignorés ; les délégations comptent question et réponse.
+  const searchMessages = (messages, query) => {
+    const needle = fold(oneLine(query));
+    if (!needle) return [];
+    const out = [];
+    const list = Array.isArray(messages) ? messages : [];
+    list.forEach((m, index) => {
+      if (!m || typeof m !== 'object') return;
+      let text = '';
+      if (m.role === 'user' || m.role === 'assistant' || m.role === 'group') text = String(m.text ?? '');
+      else if (m.role === 'delegate') text = `${m.question ?? ''}\n${m.answer ?? ''}`;
+      else return;
+      if (text && fold(text).includes(needle)) out.push(index);
+    });
+    return out;
+  };
+
+  /// Texte brut copié par le bouton Copier d'un message.
+  const messageCopyText = (message) => {
+    if (!message || typeof message !== 'object') return '';
+    if (message.role === 'delegate') return String(message.answer || message.question || '').trim();
+    return String(message.text ?? '').trim();
+  };
+
+  /// Brouillons du composeur : `{ "<coloc>:<conversation>": texte }`, vides retirés, 40 au plus.
+  const normalizeDrafts = (raw) => {
+    const out = {};
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+    const keys = Object.keys(raw).filter((key) => key && typeof raw[key] === 'string' && raw[key].trim());
+    for (const key of keys.slice(-MAX_DRAFTS)) out[key] = String(raw[key]).slice(0, MAX_TEXT);
+    return out;
+  };
+
+  const draftGet = (drafts, key) => {
+    if (!drafts || typeof drafts !== 'object' || typeof key !== 'string' || !key) return '';
+    const value = drafts[key];
+    return typeof value === 'string' ? value : '';
+  };
+
+  /// Nouveau dictionnaire avec le brouillon `key` remplacé (texte vide = brouillon effacé).
+  const draftSet = (drafts, key, text) => {
+    const out = { ...(drafts && typeof drafts === 'object' && !Array.isArray(drafts) ? drafts : {}) };
+    if (typeof key !== 'string' || !key) return out;
+    const value = String(text ?? '').slice(0, MAX_TEXT);
+    delete out[key];
+    if (!value.trim()) return out;
+    out[key] = value;
+    const keys = Object.keys(out);
+    for (let i = 0; i < keys.length - MAX_DRAFTS; i++) delete out[keys[i]];
+    return out;
+  };
+
+  const countWords = (text) => {
+    const clean = String(text ?? '').trim();
+    return clean ? clean.split(/\s+/).length : 0;
+  };
+
+  /// Compteur du composeur : mots et caractères (espaces compris).
+  const draftCounts = (text) => {
+    const raw = String(text ?? '');
+    return { words: countWords(raw), chars: raw.length };
+  };
+
+  /// Messages épinglés : `{ [conversation]: [identifiant, ...] }`, 3 au plus par conversation.
+  const normalizePins = (raw) => {
+    const out = {};
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+    for (const [threadId, ids] of Object.entries(raw).slice(-MAX_PIN_THREADS)) {
+      if (typeof threadId !== 'string' || !threadId || !Array.isArray(ids)) continue;
+      const clean = [];
+      for (const id of ids) {
+        if (typeof id !== 'string' || !id || clean.includes(id)) continue;
+        clean.push(id);
+        if (clean.length >= MAX_PINNED) break;
+      }
+      if (clean.length) out[threadId] = clean;
+    }
+    return out;
+  };
+
+  /// Épingle ou désépingle un message : `{ pins, pinned, full, changed }`.
+  const pinMessage = (pins, threadId, messageId) => {
+    const base = normalizePins(pins);
+    if (typeof threadId !== 'string' || !threadId || typeof messageId !== 'string' || !messageId) {
+      return { pins: base, pinned: false, full: false, changed: false };
+    }
+    const list = base[threadId] || [];
+    if (list.includes(messageId)) {
+      const rest = list.filter((id) => id !== messageId);
+      const out = { ...base };
+      if (rest.length) out[threadId] = rest;
+      else delete out[threadId];
+      return { pins: out, pinned: false, full: false, changed: true };
+    }
+    if (list.length >= MAX_PINNED) return { pins: base, pinned: false, full: true, changed: false };
+    return { pins: { ...base, [threadId]: [...list, messageId] }, pinned: true, full: false, changed: true };
+  };
+
+  /// Messages épinglés encore présents dans la conversation, dans l'ordre des épingles.
+  const pinnedEntries = (messages, ids) => {
+    const list = Array.isArray(messages) ? messages : [];
+    const out = [];
+    for (const id of Array.isArray(ids) ? ids : []) {
+      const index = list.findIndex((m) => m && m.id === id);
+      if (index >= 0) out.push({ id, index, message: list[index] });
+    }
+    return out;
+  };
+
+  const normalizeFavorites = (raw) => {
+    const out = [];
+    for (const id of Array.isArray(raw) ? raw : []) {
+      if (typeof id !== 'string' || !id || out.includes(id)) continue;
+      out.push(id);
+      if (out.length >= MAX_FAVORITES) break;
+    }
+    return out;
+  };
+
+  const toggleFavorite = (favorites, botId) => {
+    const list = normalizeFavorites(favorites);
+    if (typeof botId !== 'string' || !botId) return list;
+    return list.includes(botId) ? list.filter((id) => id !== botId) : [...list, botId];
+  };
+
+  const normalizeSort = (value) => (COLOC_SORTS.includes(value) ? value : 'recent');
+
+  /// Ordre de la liste des Colocs : Colocs (Chief of Staff) toujours en tête, puis les favoris,
+  /// puis les autres. Tri : `recent` (dernière activité), `name` (nom) ou `fav` (favoris par nom,
+  /// reste dans l'ordre d'origine). Stables : à égalité, l'ordre d'origine est gardé.
+  const sortColocs = (bots, favorites, mode, threads) => {
+    const list = (Array.isArray(bots) ? bots : []).filter((b) => b && typeof b === 'object');
+    const favs = new Set(normalizeFavorites(favorites));
+    const sort = normalizeSort(mode);
+    const map = threads && typeof threads === 'object' ? threads : {};
+    const rank = new Map(list.map((bot, index) => [bot, index]));
+    const activity = (bot) => {
+      let at = 0;
+      for (const th of Array.isArray(map[bot.id]) ? map[bot.id] : []) {
+        const msgs = th && Array.isArray(th.messages) ? th.messages : [];
+        const when = msgs.length ? Number(msgs[msgs.length - 1]?.at) || 0 : 0;
+        if (when > at) at = when;
+      }
+      return at || Number(bot.createdAt) || 0;
+    };
+    const byName = (a, b) => {
+      const cmp = (oneLine(a.name) || '').localeCompare(oneLine(b.name) || '', 'fr', { sensitivity: 'base' });
+      return cmp || rank.get(a) - rank.get(b);
+    };
+    const byRecent = (a, b) => activity(b) - activity(a) || rank.get(a) - rank.get(b);
+    const byOriginal = (a, b) => rank.get(a) - rank.get(b);
+    const chiefs = [];
+    const fave = [];
+    const rest = [];
+    for (const bot of list) {
+      if (bot.chief) chiefs.push(bot);
+      else if (favs.has(bot.id)) fave.push(bot);
+      else rest.push(bot);
+    }
+    chiefs.sort(byOriginal);
+    fave.sort(sort === 'recent' ? byRecent : byName);
+    rest.sort(sort === 'name' ? byName : sort === 'recent' ? byRecent : byOriginal);
+    return [...chiefs, ...fave, ...rest];
+  };
+
+  /// Réactions rapides : `{ [message]: { emoji: nombre } }`, 500 messages au plus.
+  const normalizeReactions = (raw) => {
+    const out = {};
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+    for (const [messageId, map] of Object.entries(raw).slice(-MAX_REACTION_MESSAGES)) {
+      if (typeof messageId !== 'string' || !messageId || !map || typeof map !== 'object' || Array.isArray(map)) continue;
+      const clean = {};
+      for (const emoji of REACTION_EMOJIS) {
+        const count = Math.max(0, Math.min(99, Math.floor(Number(map[emoji]) || 0)));
+        if (count > 0) clean[emoji] = count;
+      }
+      if (Object.keys(clean).length) out[messageId] = clean;
+    }
+    return out;
+  };
+
+  const reactionsOf = (reactions, messageId) => {
+    const out = {};
+    if (!reactions || typeof reactions !== 'object' || typeof messageId !== 'string' || !messageId) return out;
+    const map = reactions[messageId];
+    if (!map || typeof map !== 'object' || Array.isArray(map)) return out;
+    for (const emoji of REACTION_EMOJIS) {
+      const count = Math.floor(Number(map[emoji]) || 0);
+      if (count > 0) out[emoji] = count;
+    }
+    return out;
+  };
+
+  /// Ajoute ou retire la réaction de l'utilisateur : `{ reactions, active, count }`.
+  const toggleReaction = (reactions, messageId, emoji) => {
+    const base = normalizeReactions(reactions);
+    if (typeof messageId !== 'string' || !messageId || !REACTION_EMOJIS.includes(emoji)) {
+      return { reactions: base, active: false, count: 0 };
+    }
+    const map = { ...reactionsOf(base, messageId) };
+    const next = { ...base };
+    const was = Number(map[emoji]) || 0;
+    if (was > 0) delete map[emoji];
+    else map[emoji] = 1;
+    if (Object.keys(map).length) next[messageId] = map;
+    else delete next[messageId];
+    return { reactions: next, active: was === 0, count: was > 0 ? 0 : 1 };
+  };
+
+  /// Vrai si le nom, le rôle ou la mémoire du coloc contient le mot cherché.
+  const memoryMatch = (bot, query) => {
+    const needle = fold(oneLine(query));
+    if (!needle) return true;
+    if (!bot || typeof bot !== 'object') return false;
+    return fold(`${bot.name ?? ''}\n${bot.role ?? ''}\n${bot.memory ?? ''}`).includes(needle);
+  };
+
+  const filterMemoryBots = (bots, query) => (Array.isArray(bots) ? bots.filter((bot) => memoryMatch(bot, query)) : []);
+
+  /// Suggestions affichées dans un groupe vide (elles remplissent le composeur sans envoyer).
+  const groupSuggestions = (french = true) => [...(GROUP_SUGGESTIONS[french ? 'fr' : 'en'] || GROUP_SUGGESTIONS.fr)];
+
   /// Profil exportable : sans identifiant local, statut chief ni autorisations mémorisées.
   const profileExport = (profile) => {
     const p = normalizeProfile(profile);
@@ -1355,6 +1592,32 @@
     groupMembers,
     sortThreads,
     searchColocs,
+    MAX_PINNED,
+    MAX_DRAFTS,
+    MAX_FAVORITES,
+    REACTION_EMOJIS,
+    COLOC_SORTS,
+    GROUP_SUGGESTIONS,
+    searchMessages,
+    messageCopyText,
+    normalizeDrafts,
+    draftGet,
+    draftSet,
+    countWords,
+    draftCounts,
+    normalizePins,
+    pinMessage,
+    pinnedEntries,
+    normalizeFavorites,
+    toggleFavorite,
+    normalizeSort,
+    sortColocs,
+    normalizeReactions,
+    reactionsOf,
+    toggleReaction,
+    memoryMatch,
+    filterMemoryBots,
+    groupSuggestions,
     profileExport,
     parseProfileFile,
     threadToMarkdown,

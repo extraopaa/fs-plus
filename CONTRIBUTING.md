@@ -50,8 +50,13 @@ gardées ouvertes (relancées si la config change ou si le serveur tombe), trans
 (processus enfant sans fenêtre ; `.cmd`/`.bat` et commandes du PATH par `cmd.exe` ; `${VAR}`
 remplacées) et HTTP local (Streamable HTTP : JSON ou flux SSE, `Mcp-Session-Id`,
 `MCP-Protocol-Version` ; seules les adresses `http://127.0.0.1`, `localhost` ou `[::1]` sont
-acceptées). Commandes : `fsmcp list`, `fsmcp tools <serveur>`, `fsmcp call <serveur> <outil> '<json>'`,
-`fsmcp help` ; sortie coupée à 30 000 caractères, schémas à 4 000. Pour un outil dont le schéma
+acceptées). Commandes : `fsmcp list` (et `fsmcp list --json` : nom, type, actif, détail en JSON),
+`fsmcp tools <serveur> [mot]` (filtre par mot du nom ou de la description, compte « N of M tools »),
+`fsmcp call <serveur> <outil> '<json>'`, `fsmcp find <mot>` (cherche dans les outils de tous les
+serveurs, 20 lignes au plus), `fsmcp ping <serveur>` (temps de `tools/list`), `fsmcp restart
+<serveur>` (ferme la session puis relance `tools/list`), `fsmcp help` ; sortie coupée à 30 000
+caractères, schémas à 4 000, avec `work-core/src/mcp.rs` (`tools`, `tool_matches`, `fold_text`,
+`find`, `ping`, `restart`, `list_json`) et la consigne de `loader/src/mcp.js`. Pour un outil dont le schéma
 n'a qu'un seul argument texte (`properties` avec une seule propriété de type `string`, comme `code`
 de `execute_blender_code`), le texte écrit après le nom de l'outil, sans JSON ni guillemets (sur
 une ou plusieurs lignes), devient la valeur de cet argument : `fsmcp tools` le signale par « Single
@@ -229,6 +234,17 @@ fenêtre `FsPlusMcpCfg`, `window::mcp_config_answered`) ; macOS : `mac/src/mcp.r
 Tests : `cargo test --manifest-path work-core/Cargo.toml` (config, arguments,
 résultats, SSE, chunked).
 
+Marketplace (ajouts) : `loader/src/work/market.js` expose aussi `FAV_KEY` (`fsp-work:mk:fav`),
+`favKey`, `readFavs`, `saveFavs`, `isFav`, `toggleFav`, `sortSkills` (favoris en tête, puis nom,
+plugin ou ordre d'origine), `filterSkills` (recherche sans accents, plugin, favoris seulement),
+`clearCache` (`fsp-work:mk:list:*` et `fsp-work:mk:tree:*` seulement), `countSkills` et `repoUrl`.
+L'interface (section Skills de `loader/src/work/app.js`) affiche l'étoile de favori sur chaque
+carte, la puce **★ Favoris**, le sélecteur de tri (`fsp-work:mksort`), la recherche aussi pour le
+catalogue FS Plus, le nombre de skills sur chaque pastille, **Copier le lien** et **Vider le
+cache** ; le filtrage se fait avant le rendu des cartes. `loader/src/work/skills.js` contient 15
+skills (Lettre de motivation, Plan d'exposé, Rapport de stage en plus). Tests :
+`tools/market.test.mjs`.
+
 ### Skills : marketplace FS Plus
 
 Dans la page **Skills** de l'application, FS Plus ajoute un bloc « Marketplace » (badge FS PLUS,
@@ -331,6 +347,10 @@ Aucun jeton n'est envoyé à GitHub : uniquement des GET publics.
   `parseInput`, `frontmatter`, `slug`/`humanTitle`, `makeZip`, `load`/`inspect`/`packageSkill`
   avec un `fetch` factice, sans réseau.
 
+Réglages : boutons **Tester** (`#fsw-comp-test`, bulle d'exemple + réaction « terminé » sur le canal
+natif) et **Réinitialiser** (`#fsw-comp-defaults`, personnage Ours, 120 px, bulles et affichage à
+« on »).
+
 ### Compagnon de bureau (Windows)
 
 Le Compagnon est adapté du projet open source
@@ -365,6 +385,13 @@ Le canal natif est `fsplus:companion:<json>` : opérations `show`, `config`, `st
 `sheet`, `hide`, `resetPos`, `credit` ; vers la page, `send("companion", ...)` renvoie les
 réponses et les événements `need`, `hidden`, `openSettings`, `error`. Vers la page du compagnon,
 le natif pousse des messages `PostWebMessageAsJson` (`config`, `sheet`, `state`, `pulse`).
+
+Commandes ajoutées : `fsplus help <commande>` (détail : syntaxe, phrase, exemple), `fsplus version`,
+`fsplus info` (fenêtre active, pointeur, écrans choisis, sans capture), `fsplus elements [mot]`
+(filtre les éléments par nom), `fsplus windows [n] [mot]` (20 par défaut, 50 au plus, filtre titre
+ou application), `fsplus zoom reset` (annule le zoom), `fsplus journal clear` (vide le journal).
+HELP et `COMMAND_HELP` sont dans `loader/src/control/commands.rs` et `mac/src/control/commands.rs` ;
+le mémo de `loader/src/pc.js` les cite. Tests : `cargo test --manifest-path loader/Cargo.toml`.
 
 ### Contrôle du PC
 
@@ -424,6 +451,16 @@ change les marques que si l'ensemble change et tourne toutes les 2,5 s au repos 
 Dans `follow.js`, pendant l'écriture d'une réponse, le défilement suit à chaque image mais la barre
 latérale n'est remesurée que toutes les ~450 ms ; sans génération connue, l'observateur sort tout
 de suite.
+
+Ajouts du panneau : filtre multi-mots sans accents et compteur dans Files, bouton **Copier le
+chemin** sur chaque fichier et dossier (`copyPathButton`, `fileRow`, `branch`), filtre des
+fichiers modifiés et **Tout déplier / Tout replier** dans Changes, **Copier le diff** par fichier
+(`L.patchText`) et **Copier la liste des fichiers modifiés** (`L.changesListText`), **Relancer** et
+**Copier la sortie** dans Terminal, filtres **Toutes / Réussies / Échouées** et **Copier la sortie**
+dans Actions, **Copier le résumé** dans Activity (`L.activitySummary`), indicateur Git de la barre
+du haut (branche et nombre de fichiers, cliquable), raccourcis `Alt+1` à `Alt+6` pour les onglets
+visibles (`dockTabOrder`, `applyDockShortcuts`, ignorés dans les champs de saisie et hors Work).
+Tests : `tools/work.test.mjs`.
 
 ### Mode Work (ultra expérimental)
 
@@ -635,6 +672,17 @@ Journal technique : `%LOCALAPPDATA%\FS Plus\fs-plus.log`.
 
 Pour ouvrir l'application une fois sans l'addon, définir la variable d'environnement `FS_PLUS_OFF=1`.
 
+Nouveautés Colocs (logique pure dans `colocs-core.js` : `searchMessages`, `draftGet`/`draftSet`,
+`messageCopyText`, `normalizePins`/`pinMessage`/`pinnedEntries`, `toggleFavorite`, `sortColocs`,
+`countWords`/`draftCounts`, `groupSuggestions`, `REACTION_EMOJIS`/`normalizeReactions`/
+`reactionsOf`/`toggleReaction`, `memoryMatch`/`filterMemoryBots`) : recherche dans la conversation
+(loupe ou `Ctrl+F`, compteur « X sur N », ↑/↓, Échap), brouillons par conversation
+(`fsp-colocs:drafts`), bouton **Copier** sur chaque réponse, messages épinglés (3 au plus,
+`fsp-colocs:pins`), réactions rapides (`fsp-colocs:reactions`), favoris (`fsp-colocs:favorites`) et
+tri de la liste (`fsp-colocs:sort`), compteur de mots et caractères du brouillon, suggestions de
+groupe vide qui remplissent le composeur sans envoyer, filtre des mémoires. Styles `.fsw-cl-*`
+dans `colocs.css`. Tests : `tools/colocs.test.mjs`.
+
 ### Colocs (agents IA, portage d'OpenMausBot)
 
 L'onglet **Colocs** (bouton `#fsw-mode-colocs` de la barre du haut, emoji 🫂) est le
@@ -746,6 +794,15 @@ fichier ou commande non couverte par les `grants` ou l'accès complet ; un refus
 d'outil `isError` au modèle. Comme l'API n'accepte aucun outil personnalisé, la mémoire utilise la
 ligne `[memoire] ...` en fin de réponse et la délégation passe par le bouton **Déléguer** (action
 visible de l'utilisateur) plutôt qu'un appel d'outil caché.
+
+Nouveautés Planifier (helpers dans `plan-core.js`) : 3 modèles de plus (`veille-bourses`,
+`plan-revisions-examen`, `bilan-mensuel`, 16 au total), `searchTasks`/`fold`, `TASK_STATUSES`/
+`taskStatus`/`filterByStatus` (`fsp-plan:status`), `sortTasks` (`fsp-plan:sort`),
+`tasksToJson`/`parseTasksFile`/`planFilename`/`mergeTasks` (export et import avec fusion sans
+écrasement, limite de 50 tâches), `snoozeTask` (+1 h / +1 jour, refusé pour une tâche en pause ou
+terminée), `runsOnDay`/`weekOverview`/`filterByDay` (frise des 7 jours), `togglePin`/`sortedTasks`
+(`fsp-plan:pinned`), `runStats` (bilan des exécutions) ; bouton **Copier** sur chaque résultat.
+Styles `.fsw-pl-*` dans `plan.css`. Tests : `tools/plan.test.mjs`.
 
 ### Planifier (tâches planifiées de Colocs)
 
@@ -888,6 +945,18 @@ tools/plan.test.mjs`), 22 tests, sans DOM ni réseau (jours multiples, `duplicat
 système (Windows `schtasks` ou macOS `launchd`) quand l'application est fermée — elle doit rester
 ouverte et une tâche manquée part au prochain lancement ; la notification système n'est pas
 cliquable.
+
+Ajouts des extras : commandes de palette **Aller à Skills**, **Ouvrir les paramètres** (clic sur
+`[data-testid="user-nav-button"]` puis sur l'entrée Paramètres), **Nouvelle conversation** et
+**Annuler la dernière restauration** (`fsp-extras:undo-backup`, copie de l'état avant restauration,
+exclue des sauvegardes), historique des 5 dernières commandes (`fsp-extras:palette-recent`,
+`parseRecent`/`pushRecent`/`recentActions`), raccourcis affichés dans la palette
+(`fsw-ex-item-key`), recherche dans l'aide (`filterHelp`, `#fsw-ex-help-input`), raccourcis globaux
+`Ctrl+Alt+W` / `Ctrl+Alt+C` / `Ctrl+Alt+P` (basés sur `e.code`, AltGr ignoré), bouton **Tout
+fermer** quand 2 notifications ou plus sont affichées (`syncToastClear`, `dropToast`,
+`clearToasts`). La navigation dans l'application passe par le bouton de la barre latérale
+(`sidebarItem`) ou par `history.pushState` + `popstate` (`pushRoute`), sans rechargement de page.
+Tests : `tools/extras.test.mjs`.
 
 ### Extras (palette, aide, sauvegarde et mode économie)
 

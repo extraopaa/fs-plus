@@ -2668,12 +2668,414 @@ html[data-lg-on] #fsw-colocs {
   color: #60a5fa;
 }
 
+/* --- Colocs : favoris, tri, recherche, épingles, réactions, brouillons et mémoires ---------- */
+
+.fsw-cl-fav {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 6px;
+  color: var(--muted-foreground, #9aa1ad);
+  opacity: .55;
+  transition: background-color .12s, color .12s, opacity .12s;
+}
+
+.fsw-cl-fav svg {
+  width: 12px;
+  height: 12px;
+}
+
+.fsw-cl-fav:hover {
+  background: color-mix(in srgb, var(--foreground, #fff) 10%, transparent);
+  color: #fbbf24;
+  opacity: 1;
+}
+
+.fsw-cl-fav[data-on="true"] {
+  color: #fbbf24;
+  opacity: 1;
+}
+
+.fsw-cl-fav[data-on="true"] svg {
+  fill: currentColor;
+}
+
+.fsw-cl-sortbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px 8px;
+}
+
+.fsw-cl-sort-label {
+  font-size: 10.5px;
+  color: var(--muted-foreground, #9aa1ad);
+  flex: none;
+}
+
+.fsw-cl-sort {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  padding: 0 6px;
+  border-radius: 7px;
+  background: #141922;
+  border: 1px solid rgba(255, 255, 255, .10);
+  color: var(--foreground, #f3f4f7);
+  font-size: 11.5px;
+  color-scheme: dark;
+}
+
+.fsw-cl-sort:focus-visible {
+  outline: 2px solid var(--ring, #3b8cff);
+  outline-offset: -2px;
+}
+
+/* Recherche dans la conversation */
+
+.fsw-cl-find {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 14px 0;
+  padding: 4px 6px 4px 10px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--foreground, #fff) 6%, transparent);
+  border: 1px solid color-mix(in srgb, var(--foreground, #fff) 12%, transparent);
+}
+
+.fsw-cl-find-ico {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  opacity: .55;
+  color: var(--muted-foreground, #a1a1aa);
+}
+
+.fsw-cl-find-input {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--foreground, #f3f4f7);
+  font-size: 12.5px;
+}
+
+.fsw-cl-find-input::placeholder {
+  color: var(--muted-foreground, #a1a1aa);
+  opacity: .85;
+}
+
+.fsw-cl-find-count {
+  flex: none;
+  font-size: 10.5px;
+  color: var(--muted-foreground, #9aa1ad);
+  white-space: nowrap;
+}
+
+.fsw-cl-find-count[data-none="true"] {
+  color: #fca5a5;
+}
+
+.fsw-cl-find-btn {
+  width: 26px;
+  height: 26px;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 7px;
+  color: var(--muted-foreground, #b0b5bf);
+  transition: background-color .12s, color .12s;
+}
+
+.fsw-cl-find-btn svg {
+  width: 13px;
+  height: 13px;
+}
+
+.fsw-cl-find-btn:hover {
+  background: color-mix(in srgb, var(--foreground, #fff) 10%, transparent);
+  color: var(--foreground, #f3f4f7);
+}
+
+.fsw-cl-thread [data-mid] {
+  scroll-margin: 48px 0;
+}
+
+.fsw-cl-find-hit {
+  outline: 1px dashed color-mix(in srgb, #fbbf24 55%, transparent);
+  outline-offset: 3px;
+  border-radius: 12px;
+}
+
+.fsw-cl-find-on {
+  outline: 2px solid #fbbf24;
+  outline-offset: 3px;
+  border-radius: 12px;
+}
+
+@keyframes fsw-cl-flash {
+  0% {
+    box-shadow: 0 0 0 0 rgba(59, 140, 255, .65);
+  }
+  100% {
+    box-shadow: 0 0 0 12px rgba(59, 140, 255, 0);
+  }
+}
+
+.fsw-cl-flash {
+  border-radius: 12px;
+  animation: fsw-cl-flash .9s ease-out 1;
+}
+
+/* Messages épinglés */
+
+.fsw-cl-pins {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 5px;
+  margin: -8px 0 2px;
+  border-radius: 10px;
+  background: color-mix(in srgb, #0b0d12 86%, transparent);
+  border: 1px solid color-mix(in srgb, var(--foreground, #fff) 12%, transparent);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.fsw-cl-pin-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.fsw-cl-pin-go {
+  flex: 1;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px;
+  border-radius: 7px;
+  color: var(--foreground, #e5e7eb);
+  transition: background-color .12s;
+}
+
+.fsw-cl-pin-go:hover {
+  background: color-mix(in srgb, var(--foreground, #fff) 8%, transparent);
+}
+
+.fsw-cl-pin-go svg {
+  width: 11px;
+  height: 11px;
+  flex: none;
+  color: #fbbf24;
+}
+
+.fsw-cl-pin-text {
+  min-width: 0;
+  font-size: 11.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fsw-cl-pin-x {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 6px;
+  color: var(--muted-foreground, #9aa1ad);
+  transition: background-color .12s, color .12s;
+}
+
+.fsw-cl-pin-x svg {
+  width: 10px;
+  height: 10px;
+}
+
+.fsw-cl-pin-x:hover {
+  background: color-mix(in srgb, var(--foreground, #fff) 10%, transparent);
+  color: var(--foreground, #f3f4f7);
+}
+
+.fsw-cl-msg-act[data-on="true"] {
+  color: #fbbf24;
+}
+
+.fsw-cl-msg-act[data-on="true"] svg {
+  fill: currentColor;
+}
+
+/* Actions et réactions sous un message */
+
+.fsw-cl-bot-foot {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-width: 0;
+}
+
+.fsw-cl-bot-foot .fsw-cl-msg-meta {
+  margin-top: 0;
+}
+
+.fsw-cl-reactions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.fsw-cl-react {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--foreground, #fff) 5%, transparent);
+  border: 1px solid transparent;
+  color: var(--muted-foreground, #9aa1ad);
+  opacity: .78;
+  transition: background-color .12s, border-color .12s, opacity .12s;
+}
+
+.fsw-cl-react:hover {
+  background: color-mix(in srgb, var(--foreground, #fff) 10%, transparent);
+  opacity: 1;
+}
+
+.fsw-cl-react[data-on="true"] {
+  background: color-mix(in srgb, #3b8cff 22%, transparent);
+  border-color: color-mix(in srgb, #3b8cff 55%, transparent);
+  color: var(--foreground, #f3f4f7);
+  opacity: 1;
+}
+
+.fsw-cl-react-emoji {
+  font-size: 12px;
+  line-height: 1;
+}
+
+.fsw-cl-react-n {
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+/* Compteur de mots du brouillon */
+
+.fsw-cl-hintrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.fsw-cl-hintrow .fsw-cl-hint {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fsw-cl-count {
+  flex: none;
+  padding-right: 2px;
+  font-size: 10.5px;
+  color: var(--muted-foreground, #8b909a);
+  white-space: nowrap;
+}
+
+/* Filtre du gestionnaire des mémoires */
+
+.fsw-cl-mem-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: none;
+}
+
+.fsw-cl-mem-search-ico {
+  position: absolute;
+  left: 9px;
+  width: 13px;
+  height: 13px;
+  opacity: .55;
+  pointer-events: none;
+  color: var(--muted-foreground, #a1a1aa);
+}
+
+.fsw-cl-mem-search-input {
+  width: 100%;
+  height: 30px;
+  border-radius: 8px;
+  padding: 0 9px 0 28px;
+  background: color-mix(in srgb, var(--foreground, #fff) 7%, transparent);
+  border: 1px solid color-mix(in srgb, var(--foreground, #fff) 10%, transparent);
+  color: var(--foreground, #f3f4f7);
+  font-size: 12px;
+  transition: border-color .12s;
+}
+
+.fsw-cl-mem-search-input::placeholder {
+  color: var(--muted-foreground, #a1a1aa);
+  opacity: .85;
+}
+
+.fsw-cl-mem-search-input:focus {
+  border-color: color-mix(in srgb, var(--ring, #3b8cff) 60%, transparent);
+}
+
+.fsw-cl-mem-empty {
+  padding: 14px 8px;
+  text-align: center;
+  font-size: 11.5px;
+  color: var(--muted-foreground, #9aa1ad);
+}
+
+.fsw-cl-mem-item[hidden],
+.fsw-cl-mem-empty[hidden] {
+  display: none !important;
+}
+
+@media (max-width: 900px) {
+  .fsw-cl-find {
+    margin: 6px 10px 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .fsw-cl-result,
   .fsw-cl-msg-act,
   .fsw-cl-attach-btn,
   .fsw-cl-thread-more,
-  .fsw-cl-group-member {
+  .fsw-cl-group-member,
+  .fsw-cl-fav,
+  .fsw-cl-find-btn,
+  .fsw-cl-pin-go,
+  .fsw-cl-pin-x,
+  .fsw-cl-react,
+  .fsw-cl-mem-search-input {
     transition: none !important;
+  }
+
+  .fsw-cl-flash {
+    animation: none !important;
   }
 }

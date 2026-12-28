@@ -38,6 +38,9 @@
     download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
     upload: 'M12 20V9M7 14l5-5 5 5M5 4h14',
     activity: 'M3 12h4l2.5 7 4.5-14 2.5 7H21',
+    branch: 'M6 3v12M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6M18 9a9 9 0 0 1-9 9',
+    expand: 'M8 9l4-4 4 4M8 15l4 4 4-4',
+    collapse: 'M8 4l4 4 4-4M8 20l4-4 4 4',
   };
 
   const el = (tag, className, text) => {

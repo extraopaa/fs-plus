@@ -66,27 +66,51 @@ pub fn fold(text: &str) -> String {
     out
 }
 
-pub fn list(view: &View) -> std::result::Result<String, String> {
+/// Boutons, champs et liens de la fenêtre active, dont le nom contient `needle` (sans tenir
+/// compte de la casse ni des accents). Sans `needle`, toute la liste.
+pub fn list_matching(view: &View, needle: &str) -> std::result::Result<String, String> {
     let window = unsafe { GetForegroundWindow() };
     let found =
         unsafe { collect(window) }.map_err(|e| format!("This window cannot be read ({e})."))?;
-    let mut lines = vec![format!("Window: {}", desk::title(window))];
+    let query = fold(needle.trim());
+    let title = desk::title(window);
+    let mut lines = vec![if query.is_empty() {
+        format!("Window: {title}")
+    } else {
+        format!("Window: {title} — elements matching \"{}\":", needle.trim())
+    }];
+    let mut matched = 0usize;
+    let mut more = false;
     for item in &found {
         // Les textes servent à `read` et `waitfor` ; la liste reste courte et cliquable.
         if item.kind == "text" {
+            continue;
+        }
+        if !query.is_empty() && !fold(&item.name).contains(&query) {
             continue;
         }
         let Some((x, y)) = view.inside(item.point) else {
             continue;
         };
         if lines.len() > MAX {
-            lines.push("… more elements not listed".into());
+            more = true;
             break;
         }
+        matched += 1;
         lines.push(format!("{}{}", short(item, Some((x, y))), disabled(item)));
     }
-    if lines.len() == 1 {
-        return Ok("Nothing readable in this window: use the screenshot.".into());
+    if matched == 0 {
+        return Ok(if query.is_empty() {
+            "Nothing readable in this window: use the screenshot.".into()
+        } else {
+            format!(
+                "No element in \"{title}\" matches \"{}\". Use fsplus elements for the full list.",
+                needle.trim()
+            )
+        });
+    }
+    if more {
+        lines.push("… more elements not listed".into());
     }
     Ok(lines.join("\n"))
 }

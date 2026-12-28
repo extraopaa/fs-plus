@@ -300,6 +300,81 @@ Quand l'utilisateur donne un texte, un cours ou une transcription et veut des no
 - Utilise des phrases courtes.
 `,
       },
+      {
+        id: 'lettre-de-motivation',
+        name: 'Lettre de motivation',
+        category: 'Rédaction',
+        description: "Rédige une lettre de motivation claire et personnalisée pour un stage, un emploi, une alternance ou une formation.",
+        content: `# Lettre de motivation
+
+## Quand l'utiliser
+Quand l'utilisateur écrit une lettre de motivation pour un stage, un emploi, une alternance, une formation ou Parcoursup.
+
+## Déroulé
+1. Demande le poste ou la formation visés, l'entreprise ou l'école, et 2 ou 3 expériences, qualités ou motivations à mettre en avant.
+2. Rédige une lettre en 3 ou 4 paragraphes courts : accroche (pourquoi ce poste et cet employeur), parcours et compétences utiles, ce que l'utilisateur apporte, demande d'entretien.
+3. Commence par « Madame, Monsieur, » et termine par une formule de politesse adaptée.
+4. Relie chaque qualité à un exemple concret ou à une expérience vécue.
+5. Garde environ 250 à 300 mots, une page au plus, sans fautes.
+6. Propose ensuite une version courte (120 mots environ) pour un message ou un e-mail.
+
+## Règles
+- Écris en français soutenu, sans fautes, sauf demande contraire.
+- N'invente jamais d'expérience, d'entreprise ni de diplôme : utilise seulement ce que l'utilisateur donne, ou laisse un crochet [à compléter].
+- Adapte le ton au destinataire (entreprise, école, association) et au niveau de l'utilisateur.
+- Ne recopie pas une lettre toute faite : chaque phrase doit pouvoir être personnalisée.
+`,
+      },
+      {
+        id: 'plan-d-expose',
+        name: "Plan d'exposé",
+        category: 'Organisation',
+        description: "Prépare un exposé ou une présentation orale : plan en parties, minutage, supports et questions du public.",
+        content: `# Plan d'exposé
+
+## Quand l'utiliser
+Quand l'utilisateur prépare un exposé, une présentation orale ou un dossier à présenter devant la classe.
+
+## Déroulé
+1. Demande le sujet, la durée de passage, le niveau et le public s'ils ne sont pas donnés.
+2. Formule l'objectif de l'exposé en une phrase, puis propose un titre clair ou accrocheur.
+3. Construis un plan en 2 ou 3 parties, chacune avec 2 ou 3 idées et un exemple ou un document à montrer.
+4. Détaille l'introduction (accroche, annonce du sujet et du plan), les transitions et la conclusion (bilan, ouverture).
+5. Ajoute un minutage indicatif pour chaque partie et la liste des supports à préparer (diapositives, schéma, citation).
+6. Termine par 3 questions que le public ou le professeur pourrait poser, avec une piste de réponse pour chacune.
+
+## Règles
+- Écris en français, sauf demande contraire.
+- Adapte le vocabulaire au niveau et au temps disponible.
+- Ne fais pas un texte à lire mot à mot : donne des idées et des repères.
+- Vérifie que chaque affirmation importante s'appuie sur un exemple ou une source.
+`,
+      },
+      {
+        id: 'rapport-de-stage',
+        name: 'Rapport de stage',
+        category: 'Rédaction',
+        description: "Aide à rédiger un rapport de stage : plan complet, missions, compétences acquises, bilan et relecture.",
+        content: `# Rapport de stage
+
+## Quand l'utiliser
+Quand l'utilisateur doit rédiger un rapport de stage (collège, lycée, BTS, école) et veut un plan et des conseils clairs.
+
+## Déroulé
+1. Demande l'entreprise, le rôle du stage, la durée, les missions réalisées et le niveau de l'élève s'ils ne sont pas donnés.
+2. Propose un plan complet : page de garde, sommaire, remerciements, introduction, présentation de l'entreprise, missions et activités avec les dates, compétences acquises, bilan personnel, conclusion, annexes.
+3. Pour chaque mission, rédige un paragraphe structuré : contexte, ce que l'utilisateur a fait, outils utilisés, résultat ou difficulté rencontrée.
+4. Aide à écrire l'introduction (objectif du rapport, annonce du plan) et la conclusion (bilan, projet professionnel).
+5. Rappelle les éléments d'une page de garde et les annexes utiles (organigramme, photos autorisées, attestation de stage).
+6. Termine par une relecture : orthographe, nombre de pages demandé, ton professionnel.
+
+## Règles
+- Écris en français, sauf demande contraire.
+- N'invente pas de mission ni de chiffre : utilise ce que l'utilisateur raconte et signale ce qu'il reste à compléter.
+- Ne dévoile pas d'informations confidentielles : rappelle de demander l'accord de l'entreprise si besoin.
+- Adapte la longueur au niveau demandé par l'établissement.
+`,
+      },
     ],
   };
 })();

@@ -185,9 +185,9 @@
   }
 
   function ensureShown() {
-    if (!bridge() || !comp.on || sent) return;
+    if (!bridge() || !comp.on || sent) return Promise.resolve();
     sent = true;
-    post('show', configPayload(), true).catch((e) => {
+    return post('show', configPayload(), true).catch((e) => {
       sent = false;
       if (env) {
         env.report(e);
@@ -321,6 +321,39 @@
     avail.list = list && list.length ? list : PET_IDS.slice();
     avail.error = '';
     renderPets();
+  }
+
+  // --- Essai et remise des réglages par défaut --------------------------------------------------
+
+  // Affiche une bulle et une réaction d'exemple avec le canal natif existant (state + termine).
+  function testCompanion() {
+    if (!bridge() || !comp.on) return;
+    const play = () => {
+      if (!sent) return;
+      clearActivityTimers();
+      const g = ++generation;
+      sendState('termine', t('Coucou ! Je suis prêt à t’aider.', "Hi! I'm ready to help."), 'ok');
+      resetTimer = setTimeout(() => {
+        if (g === generation) sendIdle();
+      }, DONE_RESET);
+    };
+    if (sent) play();
+    else ensureShown().then(play);
+  }
+
+  // Remet le personnage, la taille, les bulles et l'affichage par défaut, puis met à jour le dialogue.
+  function resetSettings() {
+    comp = { ...DEFAULTS };
+    applySettings();
+    if (dialog) {
+      dialog.query = '';
+      dialog.cat = 'all';
+      if (dialog.search) dialog.search.value = '';
+      if (typeof dialog.renderChips === 'function') dialog.renderChips();
+      renderPets();
+      renderState();
+    }
+    if (env) env.toast(t('Réglages du compagnon réinitialisés.', 'Companion settings reset.'), 'ok');
   }
 
   // --- Dialogue des réglages --------------------------------------------------------------------
@@ -497,6 +530,7 @@
     bubblesRow.append(bubblesInput, bubblesText);
 
     const actionsRow = U.el('div', 'fsw-comp-row fsw-comp-actions');
+    actionsRow.style.flexWrap = 'wrap';
     const resetBtn = U.button(t('Retour à sa place', 'Move back'), 'fsw-comp-btn', () => {
       post('resetPos', {}, true)
         .then(() => {
@@ -507,7 +541,13 @@
         });
     });
     resetBtn.id = 'fsw-comp-reset';
-    actionsRow.append(resetBtn);
+    const testBtn = U.button(t('Tester', 'Test'), 'fsw-comp-btn', () => testCompanion());
+    testBtn.id = 'fsw-comp-test';
+    testBtn.title = t("Afficher une bulle et une réaction d'exemple", 'Show a sample bubble and reaction');
+    const defaultsBtn = U.button(t('Réinitialiser', 'Reset settings'), 'fsw-comp-btn', () => resetSettings());
+    defaultsBtn.id = 'fsw-comp-defaults';
+    defaultsBtn.title = t('Remettre le personnage, la taille et les bulles par défaut', 'Restore the default character, size and bubbles');
+    actionsRow.append(resetBtn, testBtn, defaultsBtn);
     settingsSection.append(sizeRow, bubblesRow, actionsRow);
 
     // Pied : crédit
@@ -544,6 +584,9 @@
       sizeValue,
       bubblesInput,
       resetBtn,
+      testBtn,
+      defaultsBtn,
+      renderChips,
       key: null,
     };
 
@@ -580,6 +623,8 @@
     dialog.sizeInput.disabled = !bridge();
     dialog.bubblesInput.disabled = !bridge();
     dialog.resetBtn.disabled = !bridge() || !on;
+    dialog.testBtn.disabled = !bridge() || !on;
+    dialog.defaultsBtn.disabled = !bridge();
     if (document.activeElement !== dialog.sizeInput) {
       dialog.sizeInput.value = String(comp.size);
     }

@@ -632,3 +632,186 @@ test('packageSkill échoue clairement si le SKILL.md est introuvable', async () 
   );
   await assert.rejects(M.packageSkill({}, {}), /Skill invalide/);
 });
+
+// --- Favoris, tri, filtre, cache, compteurs et catalogue (ajouts) -------------------------------
+
+function makeStorage(entries = {}) {
+  const map = new Map(Object.entries(entries));
+  return {
+    map,
+    getItem: (key) => (map.has(key) ? map.get(key) : null),
+    setItem: (key, value) => {
+      map.set(String(key), String(value));
+    },
+    removeItem: (key) => {
+      map.delete(key);
+    },
+    key: (index) => {
+      const keys = [...map.keys()];
+      return index >= 0 && index < keys.length ? keys[index] : null;
+    },
+    get length() {
+      return map.size;
+    },
+  };
+}
+
+test('le catalogue skills.js propose 15 skills complets et sans doublon', () => {
+  const source = readFileSync(new URL('../loader/src/work/skills.js', import.meta.url), 'utf8');
+  const box = { window: {} };
+  vm.runInNewContext(source, box);
+  const catalog = plain(box.window.fsWorkSkills.catalog);
+  assert.equal(catalog.length, 15);
+  const categories = new Set(['Révisions', 'Rédaction', 'Méthode', 'Langues', 'Sciences', 'Organisation']);
+  const ids = new Set();
+  for (const skill of catalog) {
+    assert.match(skill.id, /^[a-z0-9]+(?:-[a-z0-9]+)*$/, `id ${skill.id}`);
+    assert.ok(!ids.has(skill.id), `id en double : ${skill.id}`);
+    ids.add(skill.id);
+    assert.equal(typeof skill.name, 'string');
+    assert.ok(skill.name.length >= 3, `nom de ${skill.id}`);
+    assert.ok(skill.description.length >= 30, `description de ${skill.id}`);
+    assert.ok(categories.has(skill.category), `catégorie de ${skill.id}`);
+    assert.ok(skill.content.length >= 300, `méthode de ${skill.id}`);
+    assert.match(skill.content, /^# /);
+    assert.match(skill.content, /## Quand l'utiliser/);
+    assert.match(skill.content, /## Déroulé/);
+    assert.match(skill.content, /## Règles/);
+  }
+  for (const id of ['lettre-de-motivation', 'plan-d-expose', 'rapport-de-stage']) {
+    assert.ok(ids.has(id), `nouveau skill ${id}`);
+    const skill = catalog.find((item) => item.id === id);
+    assert.equal(M.slug(skill.name), id, `nouveau skill ${id} : id = slug(nom)`);
+  }
+});
+
+test('favoris : clés stables, ajout en tête, retrait et stockage fsp-work:mk:fav', () => {
+  assert.equal(M.FAV_KEY, 'fsp-work:mk:fav');
+  const alpha = { id: 'alpha', name: 'alpha', repo: 'Demo/Market', ref: null, dir: 'skills/alpha' };
+  const alphaRef = { ...alpha, ref: 'v2' };
+  const catalogSkill = { id: 'fiche-de-revision', name: 'Fiche de révision' };
+  assert.equal(M.favKey(alpha), 'demo/market@HEAD:skills/alpha');
+  assert.equal(M.favKey(alphaRef), 'demo/market@v2:skills/alpha');
+  assert.equal(M.favKey(catalogSkill), 'fiche-de-revision');
+  assert.equal(M.favKey('  une-cle  '), 'une-cle');
+  assert.equal(M.favKey(null), '');
+  assert.equal(M.favKey({}), '');
+
+  let favs = [];
+  assert.equal(M.isFav(favs, alpha), false);
+  favs = plain(M.toggleFav(favs, alpha));
+  eq(favs, ['demo/market@HEAD:skills/alpha']);
+  assert.equal(M.isFav(favs, alpha), true);
+  assert.equal(M.isFav(favs, alphaRef), false);
+  assert.equal(M.isFav(favs, null), false);
+  favs = plain(M.toggleFav(favs, catalogSkill));
+  eq(favs, ['fiche-de-revision', 'demo/market@HEAD:skills/alpha']);
+  const before = favs.slice();
+  favs = plain(M.toggleFav(favs, alpha));
+  eq(favs, ['fiche-de-revision']);
+  assert.equal(before.length, 2, 'la liste reçue n’est pas modifiée');
+  eq(M.toggleFav(favs, {}), ['fiche-de-revision'], 'clé vide ignorée');
+  eq(M.toggleFav(null, alpha), ['demo/market@HEAD:skills/alpha']);
+
+  const storage = makeStorage();
+  assert.equal(M.saveFavs(storage, ['b', 'a', 'b', '', 3, ' a ']), true);
+  assert.equal(storage.getItem('fsp-work:mk:fav'), '["b","a"]');
+  eq(M.readFavs(storage), ['b', 'a']);
+  storage.setItem('fsp-work:mk:fav', '{pas du json');
+  eq(M.readFavs(storage), []);
+  storage.setItem('fsp-work:mk:fav', '{"a":1}');
+  eq(M.readFavs(storage), []);
+  assert.equal(M.saveFavs(null, ['a']), false);
+  eq(M.readFavs(null), []);
+  eq(M.readFavs(), [], 'sans localStorage, aucun favori');
+});
+
+test('sortSkills : favoris en tête puis titre, plugin ou ordre d’origine', () => {
+  const skills = [
+    { id: 'zeta', title: 'Zeta', pluginTitle: 'Beta', plugin: 'beta' },
+    { id: 'alpha', title: 'Alpha', pluginTitle: 'Gamma', plugin: 'gamma' },
+    { id: 'ecrire', title: 'Écrire un texte', pluginTitle: 'Alpha', plugin: 'alpha' },
+    { id: 'beta', title: 'beta', pluginTitle: 'Gamma', plugin: 'gamma2' },
+  ];
+  const original = skills.map((item) => item.id);
+  const ids = (list) => plain(list.map((item) => item.id));
+
+  eq(ids(M.sortSkills(skills, 'name', ['zeta'])), ['zeta', 'alpha', 'beta', 'ecrire']);
+  eq(ids(M.sortSkills(skills, 'name', [])), ['alpha', 'beta', 'ecrire', 'zeta']);
+  eq(ids(M.sortSkills(skills, undefined, [])), ['alpha', 'beta', 'ecrire', 'zeta'], 'name par défaut');
+  eq(ids(M.sortSkills(skills, 'plugin', ['zeta'])), ['zeta', 'ecrire', 'alpha', 'beta']);
+  eq(ids(M.sortSkills(skills, 'fav', ['alpha'])), ['alpha', 'zeta', 'ecrire', 'beta']);
+  eq(ids(M.sortSkills(skills, 'name')), ['alpha', 'beta', 'ecrire', 'zeta'], 'sans favoris stockés');
+  eq(ids(M.sortSkills(skills, 'name', ['o/r@HEAD:skills/zeta'])), ['alpha', 'beta', 'ecrire', 'zeta']);
+  eq(skills.map((item) => item.id), original, 'la liste reçue n’est pas modifiée');
+  eq(M.sortSkills(null, 'name', []), []);
+});
+
+test('filterSkills : recherche sans accents, plugin et favoris seulement', () => {
+  const skills = [
+    { id: 'docx', title: 'DOCX', description: 'Créer et modifier des documents Word', plugin: 'docs', pluginTitle: 'Docs' },
+    { id: 'pdf', title: 'PDF', description: 'Lire et remplir un fichier PDF', plugin: 'docs', pluginTitle: 'Docs' },
+    { id: 'design', title: 'Frontend Design', description: 'Créer des interfaces web', plugin: 'web', pluginTitle: 'Web Tools', category: 'dev' },
+  ];
+  const favs = ['pdf'];
+  const ids = (list) => plain(list.map((item) => item.id));
+  eq(ids(M.filterSkills(skills, {}, favs)), ['docx', 'pdf', 'design']);
+  eq(ids(M.filterSkills(skills, { query: 'fichier pdf' }, favs)), ['pdf']);
+  eq(ids(M.filterSkills(skills, { query: 'CREER' }, favs)), ['docx', 'design']);
+  eq(ids(M.filterSkills(skills, { query: 'interface' }, favs)), ['design']);
+  eq(ids(M.filterSkills(skills, { query: 'word' }, favs)), ['docx']);
+  eq(ids(M.filterSkills(skills, { query: 'dev' }, favs)), ['design'], 'catégorie cherchée');
+  eq(ids(M.filterSkills(skills, { plugin: 'docs' }, favs)), ['docx', 'pdf']);
+  eq(ids(M.filterSkills(skills, { plugin: 'Web Tools' }, favs)), ['design']);
+  assert.equal(M.filterSkills(skills, { plugin: '*' }, favs).length, 3);
+  assert.equal(M.filterSkills(skills, { plugin: 'all' }, favs).length, 3);
+  assert.equal(M.filterSkills(skills, { plugin: '' }, favs).length, 3);
+  eq(ids(M.filterSkills(skills, { favOnly: true }, favs)), ['pdf']);
+  eq(ids(M.filterSkills(skills, { query: 'créer', favOnly: true }, favs)), []);
+  eq(M.filterSkills(skills, { plugin: 'inconnu' }, favs), []);
+  assert.equal(M.filterSkills(skills, null, favs).length, 3);
+  eq(M.filterSkills(null, { query: 'x' }), []);
+  const mixed = [
+    { id: 'a', title: 'é' },
+    { id: 'b', title: 'x', repo: 'o/r', dir: 'skills/b' },
+  ];
+  eq(ids(M.filterSkills(mixed, { favOnly: true }, ['o/r@HEAD:skills/b'])), ['b']);
+});
+
+test('clearCache efface listes et arbres sans toucher aux favoris ni au reste', () => {
+  const storage = makeStorage({
+    'fsp-work:mk:list:anthropics/skills@HEAD': '{"t":1,"v":{}}',
+    'fsp-work:mk:list:demo/market@main': '{"t":1,"v":{}}',
+    'fsp-work:mk:tree:anthropics/skills@HEAD': '{"t":1,"v":[]}',
+    'fsp-work:mk:fav': '["pdf"]',
+    'fsp-work:market': 'anthropic-skills',
+    'fsp-work:mk:other': 'x',
+    'fsp-colocs:chats': '[]',
+  });
+  assert.equal(M.clearCache(storage), 3);
+  assert.deepEqual([...storage.map.keys()], ['fsp-work:mk:fav', 'fsp-work:market', 'fsp-work:mk:other', 'fsp-colocs:chats']);
+  assert.equal(M.clearCache(storage), 0);
+  assert.equal(M.clearCache(null), 0);
+  assert.equal(M.clearCache({}), 0);
+  assert.equal(M.clearCache(), 0, 'sans localStorage, rien à effacer');
+});
+
+test('countSkills et repoUrl : compteurs uniques et liens GitHub propres', () => {
+  assert.equal(M.countSkills({ skills: [{ id: 'a' }, { id: 'b' }, { id: 'a' }, null, { name: 'C Skill' }, {}] }), 3);
+  assert.equal(M.countSkills([{ id: 'x' }, { id: 'x' }]), 1);
+  assert.equal(M.countSkills({}), 0);
+  assert.equal(M.countSkills(null), 0);
+  assert.equal(M.countSkills({ skills: [{ id: 'a' }, { id: 'b' }], ignored: 4 }), 2);
+
+  assert.equal(M.repoUrl({ repo: 'anthropics/skills', ref: 'main' }), 'https://github.com/anthropics/skills');
+  assert.equal(M.repoUrl('anthropics/skills'), 'https://github.com/anthropics/skills');
+  assert.equal(M.repoUrl('https://github.com/anthropics/skills.git'), 'https://github.com/anthropics/skills');
+  assert.equal(M.repoUrl('github.com/anthropics/skills/tree/dev'), 'https://github.com/anthropics/skills');
+  assert.equal(M.repoUrl({ repo: '' }), '');
+  assert.equal(M.repoUrl({ id: 'anthropic-skills', repo: 'anthropics/skills' }), 'https://github.com/anthropics/skills');
+  assert.equal(M.repoUrl({ repo: 'bad repo' }), '');
+  assert.equal(M.repoUrl({ repo: 'owner/..' }), '');
+  assert.equal(M.repoUrl('https://gitlab.com/owner/repo'), '');
+  assert.equal(M.repoUrl(null), '');
+  assert.equal(M.repoUrl(''), '');
+});

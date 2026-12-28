@@ -4,8 +4,10 @@
   const BACKUP_APP = 'fs-plus';
   const BACKUP_VERSION = 1;
   const BACKUP_PREFIXES = ['fsp-colocs:', 'fsp-plan:', 'fsp-work:', 'fsp-mcp:', 'fsp-extras:'];
-  // Cache des marketplaces (volumineux, rechargé tout seul) : jamais dans une sauvegarde.
-  const BACKUP_EXCLUDE = ['fsp-work:mk:'];
+  // Cache des marketplaces (volumineux, rechargé tout seul) et copie d'annulation d'une
+  // restauration : jamais dans une sauvegarde (la copie d'annulation est à part).
+  const UNDO_KEY = 'fsp-extras:undo-backup';
+  const BACKUP_EXCLUDE = ['fsp-work:mk:', UNDO_KEY];
   const ECO_KEY = 'fsp-work:eco';
 
   const isBackupKey = (key) => {
@@ -174,6 +176,104 @@
     return (((base + step) % length) + length) % length;
   };
 
+  // --- Palette : historique des commandes récentes ----------------------------------------------
+
+  const PALETTE_RECENT_KEY = 'fsp-extras:palette-recent';
+  const PALETTE_RECENT_MAX = 5;
+
+  /// Lit la liste des commandes récentes gardée dans le stockage : identifiants connus seulement,
+  /// sans doublon, 5 au plus.
+  const parseRecent = (raw, knownIds) => {
+    let data;
+    try {
+      data = JSON.parse(String(raw ?? ''));
+    } catch {
+      return [];
+    }
+    if (!Array.isArray(data)) return [];
+    const known = Array.isArray(knownIds) ? new Set(knownIds) : null;
+    const out = [];
+    for (const value of data) {
+      if (typeof value !== 'string' || !value) continue;
+      if (known && !known.has(value)) continue;
+      if (out.includes(value)) continue;
+      out.push(value);
+      if (out.length >= PALETTE_RECENT_MAX) break;
+    }
+    return out;
+  };
+
+  /// Ajoute une commande en tête de l'historique et renvoie le texte à stocker.
+  const pushRecent = (raw, id, knownIds) => {
+    if (typeof id !== 'string' || !id) return typeof raw === 'string' ? raw : '[]';
+    const list = parseRecent(raw, knownIds).filter((item) => item !== id);
+    list.unshift(id);
+    return JSON.stringify(list.slice(0, PALETTE_RECENT_MAX));
+  };
+
+  /// Commandes récentes retrouvées dans la liste des actions, dans l'ordre de l'historique.
+  const recentActions = (actions, recentIds) => {
+    const list = Array.isArray(actions) ? actions : [];
+    const ids = Array.isArray(recentIds) ? recentIds : [];
+    const out = [];
+    for (const id of ids) {
+      const action = list.find((item) => item && item.id === id);
+      if (action && !out.includes(action)) out.push(action);
+    }
+    return out;
+  };
+
+  // --- Aide : recherche dans les sections -------------------------------------------------------
+
+  /// Garde les sections dont le titre ou le texte contient tous les mots cherchés (sans accents ni
+  /// majuscules). Une recherche vide garde toutes les sections.
+  const filterHelp = (topics, query) => {
+    const list = Array.isArray(topics) ? topics : [];
+    const words = fold(query).trim().split(/\s+/).filter(Boolean);
+    if (!words.length) return list.slice();
+    return list.filter((topic) => {
+      if (!topic || typeof topic !== 'object') return false;
+      const hay = fold(`${topic.title ?? ''} ${topic.text ?? ''}`);
+      return words.every((word) => hay.includes(word));
+    });
+  };
+
+  // --- Annulation de la dernière restauration ---------------------------------------------------
+
+  /// Garde l'état actuel avant une restauration : il pourra être remis par « Annuler ».
+  const saveUndo = (storage, backup) => {
+    try {
+      storage.setItem(UNDO_KEY, JSON.stringify(backup));
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  /// Sauvegarde d'annulation encore valide (lue comme une sauvegarde), ou null.
+  const readUndo = (storage) => {
+    let raw = null;
+    try {
+      raw = storage.getItem(UNDO_KEY);
+    } catch {
+      return null;
+    }
+    if (!raw) return null;
+    const parsed = parseBackup(raw);
+    return parsed.ok ? parsed : null;
+  };
+
+  const hasUndo = (storage) => readUndo(storage) !== null;
+
+  const clearUndo = (storage) => {
+    try {
+      storage.removeItem(UNDO_KEY);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
   // --- Mode économie ----------------------------------------------------------------------------
 
   const ecoOn = (raw) => raw === 'true' || raw === '1' || raw === '"on"';
@@ -193,6 +293,9 @@
     BACKUP_VERSION,
     BACKUP_PREFIXES,
     BACKUP_EXCLUDE,
+    UNDO_KEY,
+    PALETTE_RECENT_KEY,
+    PALETTE_RECENT_MAX,
     ECO_KEY,
     isBackupKey,
     collectBackup,
@@ -204,6 +307,14 @@
     fold,
     filterActions,
     moveIndex,
+    parseRecent,
+    pushRecent,
+    recentActions,
+    filterHelp,
+    saveUndo,
+    readUndo,
+    hasUndo,
+    clearUndo,
     ecoOn,
     toggleEcoValue,
     companionMood,

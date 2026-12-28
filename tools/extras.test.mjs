@@ -231,3 +231,90 @@ test('Compagnon : humeur pour les fins de tâches Planifier et les réponses des
   assert.equal(C.companionMood('autre:event', { ok: true }), '');
   assert.equal(C.companionMood('', {}), '');
 });
+
+test('palette : commandes récentes lues, ajoutées en tête et retrouvées dans l’ordre', () => {
+  assert.equal(C.PALETTE_RECENT_KEY, 'fsp-extras:palette-recent');
+  assert.equal(C.PALETTE_RECENT_MAX, 5);
+  assert.deepEqual(plain(C.parseRecent(null)), []);
+  assert.deepEqual(plain(C.parseRecent('pas du json')), []);
+  assert.deepEqual(plain(C.parseRecent('{"a":1}')), []);
+  assert.deepEqual(plain(C.parseRecent('["chat","work",3,"","chat","x"]', ['chat', 'work'])), ['chat', 'work']);
+  assert.deepEqual(plain(C.parseRecent('["a","b","c","d","e","f","g"]')), ['a', 'b', 'c', 'd', 'e']);
+  assert.equal(C.pushRecent(null, 'chat', ['chat', 'work']), '["chat"]');
+  assert.equal(C.pushRecent('["chat","work"]', 'help', ['chat', 'work', 'help']), '["help","chat","work"]');
+  assert.equal(C.pushRecent('["chat","work"]', 'chat', ['chat', 'work']), '["chat","work"]');
+  assert.equal(C.pushRecent('["a","b","c","d","e"]', 'f'), '["f","a","b","c","d"]');
+  assert.equal(C.pushRecent('["chat"]', '', ['chat']), '["chat"]');
+  assert.equal(C.pushRecent(null, 12), '[]');
+  const actions = [
+    { id: 'chat', label: 'Chat' },
+    { id: 'work', label: 'Work' },
+    { id: 'plan', label: 'Planifier' },
+  ];
+  assert.deepEqual(
+    plain(C.recentActions(actions, ['plan', 'inconnu', 'chat']).map((a) => a.id)),
+    ['plan', 'chat'],
+  );
+  assert.deepEqual(plain(C.recentActions(actions, [])), []);
+  assert.deepEqual(plain(C.recentActions(null, ['chat'])), []);
+});
+
+test('aide : recherche dans les sections sans accents ni majuscules', () => {
+  const topics = [
+    { id: 'start', title: 'Bien démarrer', text: 'La palette de commandes et l’aide.' },
+    { id: 'plan', title: 'Planifier', text: 'Des tâches à une heure choisie, avec un modèle.' },
+    { id: 'backup', title: 'Sauvegarde et restauration', text: 'Annuler la dernière restauration.' },
+  ];
+  const ids = (list) => Array.from(list, (t) => t.id);
+  assert.deepEqual(ids(C.filterHelp(topics, '')), ['start', 'plan', 'backup']);
+  assert.deepEqual(ids(C.filterHelp(topics, 'RESTAURATION')), ['backup']);
+  assert.deepEqual(ids(C.filterHelp(topics, 'taches modele')), ['plan']);
+  assert.deepEqual(ids(C.filterHelp(topics, 'annuler restauration')), ['backup']);
+  assert.deepEqual(ids(C.filterHelp(topics, 'zzz')), []);
+  assert.deepEqual(ids(C.filterHelp(null, 'x')), []);
+  const copy = C.filterHelp(topics, '');
+  assert.notEqual(copy, topics);
+});
+
+test('annulation de restauration : copie gardée à part, jamais dans une sauvegarde', () => {
+  assert.equal(C.UNDO_KEY, 'fsp-extras:undo-backup');
+  assert.equal(C.isBackupKey(C.UNDO_KEY), false);
+  const storage = makeStorage({
+    'fsp-colocs:list': 'actuel',
+    'fsp-plan:tasks': 'actuel',
+    'fsp-work:winter': 'true',
+    theme: 'dark',
+  });
+  assert.equal(C.hasUndo(storage), false);
+  assert.equal(C.readUndo(storage), null);
+  const before = C.makeBackup(storage, 1000);
+  assert.equal(C.saveUndo(storage, before), true);
+  assert.equal(C.hasUndo(storage), true);
+  const undo = C.readUndo(storage);
+  assert.equal(undo.ok, true);
+  assert.deepEqual(Object.keys(undo.keys).sort(), ['fsp-colocs:list', 'fsp-plan:tasks', 'fsp-work:winter']);
+  assert.equal(storage.getItem(C.UNDO_KEY).includes('fsp-colocs:list'), true);
+
+  // Une sauvegarde faite après coup ne contient pas la copie d'annulation.
+  assert.equal(Object.keys(C.makeBackup(storage, 2000).keys).includes(C.UNDO_KEY), false);
+
+  // La restauration remplace les données mais laisse la copie d'annulation intacte…
+  const parsed = C.parseBackup(
+    JSON.stringify({ app: 'fs-plus', version: 1, keys: { 'fsp-colocs:list': 'restaure', 'fsp-plan:tasks': 'restaure' } }),
+  );
+  const restored = C.restoreBackup(storage, parsed);
+  assert.deepEqual(plain(restored), { ok: true, removed: 1, written: 2 });
+  assert.equal(storage.getItem('fsp-work:winter'), null);
+  assert.equal(storage.getItem(C.UNDO_KEY) !== null, true);
+  assert.equal(storage.getItem('fsp-colocs:list'), 'restaure');
+
+  // …puis « Annuler » remet l'état d'avant la restauration.
+  const undone = C.restoreBackup(storage, C.readUndo(storage));
+  assert.equal(undone.ok, true);
+  assert.equal(storage.getItem('fsp-colocs:list'), 'actuel');
+  assert.equal(storage.getItem('fsp-work:winter'), 'true');
+  assert.equal(storage.getItem(C.UNDO_KEY) !== null, true);
+
+  assert.equal(C.clearUndo(storage), true);
+  assert.equal(C.hasUndo(storage), false);
+});

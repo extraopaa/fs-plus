@@ -11,6 +11,9 @@
 
   const KEYS = {
     tasks: 'fsp-plan:tasks',
+    pinned: 'fsp-plan:pinned',
+    status: 'fsp-plan:status',
+    sort: 'fsp-plan:sort',
     legacyPlans: 'fsp-plan:plans',
     legacySelected: 'fsp-plan:selected',
   };
@@ -81,6 +84,10 @@
     stop: 'M6 6h12v12H6z',
     duplicate: 'M9 9h11v11H9zM5 15V4h11',
     download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
+    upload: 'M12 20V9M7 14l5-5 5 5M5 4h14',
+    pin: 'M9 4h6l1 8 3 2H5l3-2zM12 14v7',
+    copy: 'M8 8h12v12H8zM16 8V4H4v12h4',
+    search: 'M11 4a7 7 0 1 1 0 14 7 7 0 0 1 0-14zM20 20l-4-4',
   };
 
   function icon(name, className) {
@@ -131,6 +138,11 @@
     confirm: null,
     category: 'all',
     expandedRuns: new Set(),
+    query: '',
+    status: 'all',
+    sort: 'next',
+    pinned: [],
+    dayFilter: '',
   };
   const running = new Set();
   const controllers = new Map();
@@ -158,6 +170,14 @@
   function loadState() {
     const now = new Date();
     state.tasks = C.syncTasks(C.normalizeTasks(store.get(KEYS.tasks, []), now), now);
+    const pinned = store.get(KEYS.pinned, []);
+    state.pinned = (Array.isArray(pinned) ? pinned : []).filter(
+      (id) => typeof id === 'string' && state.tasks.some((task) => task.id === id),
+    );
+    const status = store.get(KEYS.status, 'all');
+    state.status = C.TASK_STATUSES.includes(status) ? status : 'all';
+    const sort = store.get(KEYS.sort, 'next');
+    state.sort = C.TASK_SORTS.includes(sort) ? sort : 'next';
     saveTasks();
     try {
       localStorage.removeItem(KEYS.legacyPlans);
@@ -207,27 +227,34 @@
 
   const isDoneOnce = (task) => Boolean(task && task.frequency === 'once' && !task.enabled && !task.nextAt);
 
+  // Tâches affichées dans la barre latérale : tri, puis épinglées en tête.
   function sortedTasks() {
-    const rank = (task) => {
-      if (running.has(task.id)) return 0;
-      if (task.enabled) return 1;
-      if (isDoneOnce(task)) return 3;
-      return 2;
-    };
-    return state.tasks
-      .map((task, index) => ({ task, index }))
-      .sort((a, b) => {
-        const ra = rank(a.task);
-        const rb = rank(b.task);
-        if (ra !== rb) return ra - rb;
-        if (ra === 1) {
-          const na = Number(a.task.nextAt) || Number.MAX_SAFE_INTEGER;
-          const nb = Number(b.task.nextAt) || Number.MAX_SAFE_INTEGER;
-          if (na !== nb) return na - nb;
-        }
-        return a.index - b.index;
-      })
-      .map((entry) => entry.task);
+    const list = C.sortTasks(state.tasks, state.sort, running);
+    if (!state.pinned.length) return list;
+    const pinned = [];
+    const rest = [];
+    for (const task of list) (state.pinned.includes(task.id) ? pinned : rest).push(task);
+    return pinned.concat(rest);
+  }
+
+  // Tâches visibles après recherche, filtre de statut et filtre de jour.
+  function visibleTasks() {
+    let list = sortedTasks();
+    list = C.searchTasks(list, state.query);
+    list = C.filterByStatus(list, state.status);
+    if (state.dayFilter) list = C.filterByDay(list, state.dayFilter);
+    return list;
+  }
+
+  function togglePin(taskId) {
+    if (!state.tasks.some((task) => task.id === taskId)) return;
+    const had = state.pinned.includes(taskId);
+    state.pinned = had
+      ? state.pinned.filter((id) => id !== taskId)
+      : [taskId, ...state.pinned.filter((id) => id !== taskId)];
+    store.set(KEYS.pinned, state.pinned);
+    renderAll();
+    toast(had ? t('Tâche désépinglée', 'Task unpinned') : t('Tâche épinglée en haut', 'Task pinned to top'), 'info');
   }
 
   function taskBadge(task) {
@@ -570,6 +597,16 @@
 
   function renderSide() {
     if (!sideEl) return;
+    const active = document.activeElement;
+    const keepSearch = Boolean(active && active.classList && active.classList.contains('fsw-pl-search-input'));
+    let caret = null;
+    if (keepSearch) {
+      try {
+        caret = [active.selectionStart, active.selectionEnd];
+      } catch {
+        caret = null;
+      }
+    }
     sideEl.replaceChildren();
 
     const head = el('div', 'fsw-pl-side-head');
@@ -600,28 +637,181 @@
     bulk.append(pauseAllBtn, resumeAllBtn);
     sideEl.append(bulk);
 
+    // Recherche, filtres de statut et tri.
+    const tools = el('div', 'fsw-pl-side-tools');
+    const search = el('div', 'fsw-pl-search');
+    const searchIco = el('span', 'fsw-pl-search-ico');
+    searchIco.append(icon('search'));
+    const searchInput = el('input', 'fsw-pl-search-input');
+    searchInput.type = 'search';
+    searchInput.placeholder = t('Rechercher une tâche…', 'Search a task…');
+    searchInput.value = state.query;
+    searchInput.setAttribute('aria-label', t('Rechercher une tâche', 'Search a task'));
+    searchInput.addEventListener('input', () => {
+      state.query = searchInput.value;
+      renderSide();
+    });
+    search.append(searchIco, searchInput);
+    tools.append(search);
+
+    const filters = el('div', 'fsw-pl-filters');
+    filters.setAttribute('role', 'group');
+    filters.setAttribute('aria-label', t('Filtrer par statut', 'Filter by status'));
+    const statuses = [
+      ['all', t('Toutes', 'All')],
+      ['active', t('Actives', 'Active')],
+      ['paused', t('En pause', 'Paused')],
+      ['done', t('Terminées', 'Done')],
+    ];
+    for (const [id, label] of statuses) {
+      const on = state.status === id;
+      const chip = button(
+        'fsw-pl-filter',
+        label,
+        () => {
+          state.status = id;
+          store.set(KEYS.status, id);
+          renderAll();
+        },
+        { dataset: { on: String(on) }, title: t(`Afficher : ${label}`, `Show: ${label}`) },
+      );
+      chip.setAttribute('aria-pressed', String(on));
+      filters.append(chip);
+    }
+    tools.append(filters);
+
+    const sortWrap = el('label', 'fsw-pl-sort');
+    sortWrap.append(el('span', 'fsw-pl-sort-label', t('Tri', 'Sort')));
+    const sortSelect = el('select', 'fsw-pl-sort-select');
+    for (const [id, label] of [
+      ['next', t('Prochaine exécution', 'Next run')],
+      ['name', t('Nom', 'Name')],
+      ['recent', t('Dernière activité', 'Last run')],
+    ]) {
+      const opt = el('option', '', label);
+      opt.value = id;
+      sortSelect.append(opt);
+    }
+    sortSelect.value = state.sort;
+    sortSelect.setAttribute('aria-label', t('Trier les tâches', 'Sort tasks'));
+    sortSelect.addEventListener('change', () => {
+      state.sort = C.TASK_SORTS.includes(sortSelect.value) ? sortSelect.value : 'next';
+      store.set(KEYS.sort, state.sort);
+      renderAll();
+    });
+    sortWrap.append(sortSelect);
+    tools.append(sortWrap);
+    sideEl.append(tools);
+
+    // Frise des 7 prochains jours : nombre de tâches dues, clic pour filtrer ce jour.
+    const week = el('div', 'fsw-pl-week');
+    week.setAttribute('role', 'group');
+    week.setAttribute('aria-label', t('Tâches des 7 prochains jours', 'Tasks for the next 7 days'));
+    for (const day of C.weekOverview(state.tasks, new Date())) {
+      const date = C.parseDay(day.key);
+      const selectedDay = state.dayFilter === day.key;
+      const cell = button(
+        'fsw-pl-day',
+        '',
+        () => {
+          state.dayFilter = state.dayFilter === day.key ? '' : day.key;
+          renderAll();
+        },
+        {
+          title: t(
+            `Tâches du ${C.weekdayLabel(day.weekday, FR)} ${date.getDate()} (${day.count})`,
+            `Tasks on ${C.weekdayLabel(day.weekday, FR)} ${date.getDate()} (${day.count})`,
+          ),
+          dataset: { on: String(selectedDay), today: String(day.today), empty: String(day.count === 0) },
+        },
+      );
+      cell.setAttribute('aria-pressed', String(selectedDay));
+      cell.append(
+        el('span', 'fsw-pl-day-name', C.weekdayLabel(day.weekday, FR, true).replace(/\./g, '')),
+        el('span', 'fsw-pl-day-num', String(date.getDate())),
+        el('span', 'fsw-pl-day-count', day.count ? String(day.count) : '·'),
+      );
+      week.append(cell);
+    }
+    sideEl.append(week);
+
+    if (state.dayFilter) {
+      const date = C.parseDay(state.dayFilter);
+      if (date) {
+        const banner = el('div', 'fsw-pl-dayfilter');
+        banner.append(
+          el(
+            'span',
+            'fsw-pl-dayfilter-text',
+            t(
+              `Dues le ${C.weekdayLabel(date.getDay(), FR).toLowerCase()} ${date.getDate()}`,
+              `Due on ${C.weekdayLabel(date.getDay(), FR, true)} ${date.getDate()}`,
+            ),
+          ),
+        );
+        const clear = button(
+          'fsw-pl-dayfilter-clear',
+          '',
+          () => {
+            state.dayFilter = '';
+            renderAll();
+          },
+          { title: t('Enlever le filtre de jour', 'Remove day filter') },
+        );
+        clear.append(icon('close'));
+        banner.append(clear);
+        sideEl.append(banner);
+      }
+    }
+
     const list = el('div', 'fsw-pl-list');
     list.setAttribute('role', 'listbox');
     list.setAttribute('aria-label', t('Tâches planifiées', 'Scheduled tasks'));
-    const tasks = sortedTasks();
+    const tasks = visibleTasks();
     if (!tasks.length) {
-      list.append(el('div', 'fsw-pl-empty-list', t('Aucune tâche planifiée pour le moment.', 'No scheduled task yet.')));
+      const filtered = state.tasks.length > 0;
+      const empty = el(
+        'div',
+        'fsw-pl-empty-list',
+        filtered
+          ? t('Aucune tâche ne correspond.', 'No matching task.')
+          : t('Aucune tâche planifiée pour le moment.', 'No scheduled task yet.'),
+      );
+      if (filtered) {
+        const reset = button('fsw-pl-empty-reset', t('Effacer les filtres', 'Clear filters'), () => {
+          state.query = '';
+          state.status = 'all';
+          state.dayFilter = '';
+          store.set(KEYS.status, 'all');
+          renderAll();
+        });
+        empty.append(reset);
+      }
+      list.append(empty);
     }
     for (const task of tasks) {
       const isRunning = running.has(task.id);
       const on = state.selected === task.id;
-      const item = button(
-        'fsw-pl-item',
-        '',
-        () => {
-          state.selected = task.id;
-          state.expandedRuns.clear();
-          renderAll();
-        },
-        { dataset: { on: String(on), state: isRunning ? 'running' : task.enabled ? 'on' : 'paused' } },
-      );
+      const pinned = state.pinned.includes(task.id);
+      const select = () => {
+        state.selected = task.id;
+        state.expandedRuns.clear();
+        renderAll();
+      };
+      const item = el('div', 'fsw-pl-item');
+      item.dataset.on = String(on);
+      item.dataset.state = isRunning ? 'running' : task.enabled ? 'on' : 'paused';
+      item.dataset.pinned = String(pinned);
       item.setAttribute('role', 'option');
       item.setAttribute('aria-selected', String(on));
+      item.tabIndex = 0;
+      item.addEventListener('click', select);
+      item.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          select();
+        }
+      });
       item.append(el('span', 'fsw-pl-item-emoji', task.emoji || '⏰'));
 
       const main = el('span', 'fsw-pl-item-main');
@@ -636,23 +826,89 @@
       const meta = el('span', 'fsw-pl-item-meta', C.shortSchedule(task, FR));
       main.append(top, meta);
       item.append(main);
+
+      const pinBtn = button(
+        'fsw-pl-pin',
+        '',
+        (e) => {
+          e.stopPropagation();
+          togglePin(task.id);
+        },
+        {
+          title: pinned ? t('Désépingler', 'Unpin') : t('Épingler en haut', 'Pin to top'),
+          dataset: { on: String(pinned) },
+        },
+      );
+      pinBtn.setAttribute('aria-pressed', String(pinned));
+      pinBtn.setAttribute('aria-label', pinned ? t('Désépingler', 'Unpin') : t('Épingler en haut', 'Pin to top'));
+      pinBtn.append(icon('pin'));
+      pinBtn.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') e.stopPropagation();
+      });
+      item.append(pinBtn);
       list.append(item);
     }
     sideEl.append(list);
 
+    // Export et import de toutes les tâches.
+    const transfer = el('div', 'fsw-pl-transfer');
+    const exportAll = button('fsw-pl-transfer-btn', '', () => exportAllTasks(), {
+      title: t('Exporter toutes les tâches en JSON', 'Export all tasks as JSON'),
+      dataset: { action: 'export' },
+    });
+    exportAll.append(icon('download'), el('span', '', t('Exporter', 'Export')));
+    const fileInput = el('input', 'fsw-pl-file');
+    fileInput.type = 'file';
+    fileInput.accept = 'application/json,.json';
+    fileInput.hidden = true;
+    fileInput.addEventListener('change', () => {
+      const file = fileInput.files && fileInput.files[0];
+      fileInput.value = '';
+      if (file) void importTasksFile(file);
+    });
+    const importAll = button('fsw-pl-transfer-btn', '', () => fileInput.click(), {
+      title: t('Importer des tâches depuis un fichier JSON', 'Import tasks from a JSON file'),
+      dataset: { action: 'import' },
+    });
+    importAll.append(icon('upload'), el('span', '', t('Importer', 'Import')));
+    transfer.append(exportAll, importAll, fileInput);
+    sideEl.append(transfer);
+
     const stats = C.taskStats(state.tasks);
+    const runs = C.runStats(state.tasks);
     const foot = el('div', 'fsw-pl-side-foot');
     const parts = [
       t(`${stats.active} active${stats.active > 1 ? 's' : ''}`, `${stats.active} active`),
       t(`${stats.paused} en pause`, `${stats.paused} paused`),
     ];
-    foot.textContent = parts.join(' · ');
+    foot.append(el('div', 'fsw-pl-side-counts', parts.join(' · ')));
+    foot.append(
+      el(
+        'div',
+        'fsw-pl-side-runs',
+        t(
+          `${runs.total} exécution${runs.total > 1 ? 's' : ''} · ${runs.ok} réussie${runs.ok > 1 ? 's' : ''} · ${runs.failed} échec${runs.failed > 1 ? 's' : ''}`,
+          `${runs.total} run${runs.total > 1 ? 's' : ''} · ${runs.ok} ok · ${runs.failed} failed`,
+        ),
+      ),
+    );
     const note = el(
       'div',
       'fsw-pl-side-note',
       t("Heure du PC · l'app doit être ouverte", 'PC time · the app must be open'),
     );
     sideEl.append(foot, note);
+
+    if (keepSearch) {
+      searchInput.focus();
+      if (caret) {
+        try {
+          searchInput.setSelectionRange(caret[0], caret[1]);
+        } catch {
+          // Champ sans sélection : rien à faire.
+        }
+      }
+    }
   }
 
   // --- Rendu : accueil et galerie de modèles ----------------------------------------------------
@@ -881,6 +1137,12 @@
     const badge = el('span', 'fsw-pl-run-badge', run.ok ? t('Terminé', 'Done') : t('Échec', 'Failed'));
     badge.dataset.kind = run.ok ? 'ok' : 'error';
     head.append(badge);
+    const copyBtn = button('fsw-pl-run-copy', '', () => void copyRun(run), {
+      title: t('Copier le résultat', 'Copy result'),
+    });
+    copyBtn.setAttribute('aria-label', t('Copier le résultat', 'Copy result'));
+    copyBtn.append(icon('copy'));
+    head.append(copyBtn);
     card.append(head);
 
     if (run.ok) {
@@ -926,6 +1188,15 @@
     const badgeEl = el('span', 'fsw-pl-badge', badge.label);
     badgeEl.dataset.state = badge.kind;
     head.append(badgeEl);
+    const pinned = state.pinned.includes(task.id);
+    const pinBtn = button('fsw-pl-card-pin', '', () => togglePin(task.id), {
+      title: pinned ? t('Désépingler', 'Unpin') : t('Épingler en haut', 'Pin to top'),
+      dataset: { on: String(pinned) },
+    });
+    pinBtn.setAttribute('aria-pressed', String(pinned));
+    pinBtn.setAttribute('aria-label', pinned ? t('Désépingler', 'Unpin') : t('Épingler en haut', 'Pin to top'));
+    pinBtn.append(icon('pin'));
+    head.append(pinBtn);
     card.append(head);
 
     const meta = el('dl', 'fsw-pl-meta-grid');
@@ -950,6 +1221,24 @@
       task.lastRunAt ? C.runTimeLabel(task.lastRunAt, FR) : t('Jamais', 'Never'),
     );
     card.append(meta);
+
+    // Report rapide : décale seulement la prochaine exécution (tâche active uniquement).
+    const canSnooze = task.enabled && Number(task.nextAt) > 0 && !isRunning;
+    const snooze = el('div', 'fsw-pl-snooze');
+    snooze.append(el('span', 'fsw-pl-snooze-label', t('Reporter la prochaine exécution', 'Snooze the next run')));
+    for (const [ms, label, title] of [
+      [3600000, '+1 h', t("Reporter d'une heure", 'Snooze for an hour')],
+      [86400000, '+1 jour', t("Reporter d'un jour", 'Snooze for a day')],
+    ]) {
+      const snoozeBtn = button('fsw-pl-btn is-soft is-snooze', '', () => snoozeTaskBy(task, ms), {
+        title,
+        disabled: !canSnooze,
+        dataset: { snooze: ms === 3600000 ? 'hour' : 'day' },
+      });
+      snoozeBtn.append(el('span', '', label));
+      snooze.append(snoozeBtn);
+    }
+    card.append(snooze);
 
     card.append(el('div', 'fsw-pl-prompt-label', t('Consignes données à Colocs', 'Instructions given to Colocs')));
     card.append(el('div', 'fsw-pl-prompt', task.prompt));
@@ -1103,14 +1392,13 @@
       .replace(/^-+|-+$/g, '')
       .slice(0, 40) || 'tache';
 
-  function exportTaskMarkdown(task) {
-    const markdown = C.taskToMarkdown ? C.taskToMarkdown(task, FR) : '';
-    if (!markdown) return;
-    const blob = new Blob([markdown], { type: 'text/markdown;charset=utf-8' });
+  // Télécharge un texte comme fichier, sans appel réseau.
+  function downloadText(text, filename, type) {
+    const blob = new Blob([text], { type });
     const url = URL.createObjectURL(blob);
     const link = el('a');
     link.href = url;
-    link.download = `tache-${slugText(task.name)}-${todayKey()}.md`;
+    link.download = filename;
     link.style.display = 'none';
     document.body.append(link);
     link.click();
@@ -1122,7 +1410,156 @@
         // Déjà nettoyé.
       }
     }, 1500);
+  }
+
+  function exportTaskMarkdown(task) {
+    const markdown = C.taskToMarkdown ? C.taskToMarkdown(task, FR) : '';
+    if (!markdown) return;
+    downloadText(markdown, `tache-${slugText(task.name)}-${todayKey()}.md`, 'text/markdown;charset=utf-8');
     toast(t('Tâche et historique exportés en Markdown', 'Task and history exported as Markdown'), 'ok');
+  }
+
+  // --- Échange JSON, report, copie et épingles --------------------------------------------------
+
+  function exportAllTasks() {
+    if (!state.tasks.length) {
+      toast(t('Aucune tâche à exporter.', 'No task to export.'), 'info');
+      return;
+    }
+    const json = C.tasksToJson(state.tasks, Date.now());
+    downloadText(json, C.planFilename(), 'application/json;charset=utf-8');
+    const n = state.tasks.length;
+    toast(t(`${n} tâche${n > 1 ? 's' : ''} exportée${n > 1 ? 's' : ''}`, `${n} task${n > 1 ? 's' : ''} exported`), 'ok');
+  }
+
+  async function importTasksFile(file) {
+    let text = '';
+    try {
+      text = await file.text();
+    } catch {
+      toast(t('Fichier illisible.', 'Unreadable file.'), 'error');
+      return;
+    }
+    const parsed = C.parseTasksFile(text, new Date());
+    if (!parsed.ok) {
+      const messages = {
+        'invalid-json': t("Ce fichier n'est pas un JSON valide.", 'This file is not valid JSON.'),
+        'invalid-format': t('Ce fichier ne contient pas une liste de tâches.', 'This file contains no task list.'),
+        'invalid-app': t("Ce fichier n'est pas une sauvegarde de tâches FS Plus.", 'This file is not an FS Plus task backup.'),
+        'invalid-version': t('Version de fichier non reconnue.', 'Unknown file version.'),
+        'too-recent': t("Ce fichier vient d'une version plus récente de FS Plus.", 'This file comes from a newer FS Plus version.'),
+        'invalid-tasks': t('Ce fichier ne contient pas de liste de tâches.', 'This file contains no task list.'),
+        empty: t('Aucune tâche valide dans ce fichier.', 'No valid task in this file.'),
+      };
+      toast(messages[parsed.error] || t('Fichier non reconnu.', 'Unrecognized file.'), 'error');
+      return;
+    }
+    state.modal = { kind: 'import', tasks: parsed.tasks };
+    state.confirm = state.modal;
+    renderModal();
+  }
+
+  function confirmImport() {
+    const imported = Array.isArray(state.modal?.tasks) ? state.modal.tasks : [];
+    const result = C.mergeTasks(state.tasks, imported, new Date());
+    state.tasks = result.tasks;
+    saveTasks();
+    closeModal();
+    renderAll();
+    if (result.added) {
+      const extra = result.skipped ? ` · ${result.skipped} ${t('ignorée', 'skipped')}${result.skipped > 1 ? 's' : ''}` : '';
+      toast(
+        t(
+          `${result.added} tâche${result.added > 1 ? 's' : ''} importée${result.added > 1 ? 's' : ''}${extra}`,
+          `${result.added} task${result.added > 1 ? 's' : ''} imported${extra}`,
+        ),
+        'ok',
+      );
+    } else {
+      toast(
+        t(
+          `Aucune nouvelle tâche (${result.skipped} ignorée${result.skipped > 1 ? 's' : ''}).`,
+          `No new task (${result.skipped} skipped).`,
+        ),
+        'info',
+      );
+    }
+  }
+
+  function buildImportDialog() {
+    const tasks = Array.isArray(state.modal?.tasks) ? state.modal.tasks : [];
+    const dialog = el('div', 'fsw-pl-dialog fsw-pl-confirm');
+    dialog.setAttribute('role', 'alertdialog');
+    dialog.setAttribute('aria-modal', 'true');
+    dialog.append(modalHead(t('Importer ces tâches ?', 'Import these tasks?'), closeModal));
+    dialog.append(
+      el(
+        'p',
+        'fsw-pl-confirm-text',
+        t(
+          `${tasks.length} tâche${tasks.length > 1 ? 's' : ''} trouvée${tasks.length > 1 ? 's' : ''}. Elles s'ajoutent à tes tâches actuelles ; les doublons et la limite de ${C.MAX_TASKS} tâches sont ignorés.`,
+          `${tasks.length} task${tasks.length > 1 ? 's' : ''} found. They are added to your current tasks; duplicates and the ${C.MAX_TASKS}-task limit are skipped.`,
+        ),
+      ),
+    );
+    const foot = el('div', 'fsw-pl-modal-foot');
+    foot.append(
+      button('fsw-pl-btn is-soft', t('Annuler', 'Cancel'), closeModal),
+      button('fsw-pl-btn is-primary', t('Importer', 'Import'), () => confirmImport()),
+    );
+    dialog.append(foot);
+    return dialog;
+  }
+
+  function snoozeTaskBy(task, ms) {
+    const result = C.snoozeTask(task, ms, new Date());
+    if (!result.ok) {
+      toast(
+        result.reason === 'inactive'
+          ? t('Tâche en pause ou terminée : réactive-la pour la reporter.', 'Paused or finished task: resume it to snooze it.')
+          : t('Impossible de reporter cette tâche.', 'Could not snooze this task.'),
+        'info',
+      );
+      return;
+    }
+    replaceTask(result.task);
+    renderAll();
+    toast(t(`Reportée : ${C.nextRunLabel(result.task.nextAt, FR)}`, `Snoozed: ${C.nextRunLabel(result.task.nextAt, FR)}`), 'ok');
+  }
+
+  async function copyText(text) {
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch {
+      // Repli ci-dessous.
+    }
+    try {
+      const area = el('textarea', 'fsw-pl-copy-area');
+      area.value = text;
+      area.setAttribute('readonly', '');
+      area.style.position = 'fixed';
+      area.style.opacity = '0';
+      document.body.append(area);
+      area.select();
+      const ok = document.execCommand('copy');
+      area.remove();
+      return Boolean(ok);
+    } catch {
+      return false;
+    }
+  }
+
+  async function copyRun(run) {
+    const body = String(run.ok ? run.text || '' : run.error || run.text || '').trim();
+    if (!body) {
+      toast(t('Rien à copier.', 'Nothing to copy.'), 'info');
+      return;
+    }
+    const ok = await copyText(body);
+    toast(ok ? t('Résultat copié', 'Result copied') : t('Copie impossible.', 'Copy failed.'), ok ? 'ok' : 'error');
   }
 
   // --- Actions sur les tâches -------------------------------------------------------------------
@@ -1197,6 +1634,10 @@
   function confirmDelete(taskId) {
     const task = state.tasks.find((item) => item.id === taskId);
     state.tasks = state.tasks.filter((item) => item.id !== taskId);
+    if (state.pinned.includes(taskId)) {
+      state.pinned = state.pinned.filter((id) => id !== taskId);
+      store.set(KEYS.pinned, state.pinned);
+    }
     saveTasks();
     if (state.selected === taskId) state.selected = '';
     closeModal();
@@ -1619,6 +2060,10 @@
     modalEl.hidden = false;
     if (state.modal.kind === 'confirm') {
       modalEl.append(buildConfirmDialog());
+      return;
+    }
+    if (state.modal.kind === 'import') {
+      modalEl.append(buildImportDialog());
       return;
     }
     modalEl.append(buildTaskForm());

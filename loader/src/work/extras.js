@@ -61,6 +61,32 @@
   // --- Notifications ----------------------------------------------------------------------------
 
   let toastHost = null;
+  let toastClear = null;
+  function syncToastClear() {
+    if (!toastHost) return;
+    const count = toastHost.querySelectorAll('.fsw-ex-toast').length;
+    if (count > 1 && !toastClear) {
+      toastClear = el('button', 'fsw-ex-toasts-clear', t('Tout fermer', 'Close all'));
+      toastClear.type = 'button';
+      toastClear.addEventListener('click', clearToasts);
+      toastHost.append(toastClear);
+    } else if (count <= 1 && toastClear) {
+      toastClear.remove();
+      toastClear = null;
+    }
+  }
+  function dropToast(node) {
+    try {
+      node.remove();
+    } catch {
+      // Déjà retiré.
+    }
+    syncToastClear();
+  }
+  function clearToasts() {
+    if (!toastHost) return;
+    for (const node of toastHost.querySelectorAll('.fsw-ex-toast')) dropToast(node);
+  }
   function notify(text, kind = 'ok') {
     if (!text) return;
     if (!toastHost || !toastHost.isConnected) {
@@ -68,17 +94,15 @@
       toastHost.id = 'fsw-ex-toasts';
       toastHost.setAttribute('aria-live', 'polite');
       document.body.append(toastHost);
+      toastClear = null;
     }
     const node = el('div', 'fsw-ex-toast', text);
     node.dataset.kind = kind === 'error' ? 'error' : 'ok';
     node.setAttribute('role', kind === 'error' ? 'alert' : 'status');
     toastHost.append(node);
+    syncToastClear();
     setTimeout(() => {
-      try {
-        node.remove();
-      } catch {
-        // Déjà retiré.
-      }
+      dropToast(node);
     }, kind === 'error' ? 5200 : 3500);
   }
 
@@ -213,6 +237,12 @@
         }
         const ok = await confirmRestore(parsed);
         if (!ok) return;
+        // Garde l'état actuel : « Annuler la dernière restauration » pourra le remettre.
+        try {
+          C.saveUndo(localStorage, C.makeBackup(localStorage, Date.now()));
+        } catch {
+          // L’annulation reste facultative.
+        }
         let result;
         try {
           result = C.restoreBackup(localStorage, parsed);
@@ -242,6 +272,62 @@
     } catch {
       // Sélecteur indisponible.
     }
+  }
+
+  // Annuler la dernière restauration : remet l'état gardé juste avant (UNDO_KEY) puis recharge.
+  function canUndoRestore() {
+    try {
+      return C.hasUndo(localStorage);
+    } catch {
+      return false;
+    }
+  }
+
+  function undoRestore() {
+    let parsed = null;
+    try {
+      parsed = C.readUndo(localStorage);
+    } catch {
+      parsed = null;
+    }
+    if (!parsed) {
+      try {
+        C.clearUndo(localStorage);
+      } catch {
+        // Rien à nettoyer.
+      }
+      notify(t('Aucune restauration à annuler.', 'No restore to undo.'), 'info');
+      return;
+    }
+    let result;
+    try {
+      result = C.restoreBackup(localStorage, parsed);
+    } catch {
+      result = { ok: false, written: 0 };
+    }
+    if (!result || !result.ok) {
+      notify(t('Impossible d’annuler la dernière restauration.', 'Could not undo the last restore.'), 'error');
+      return;
+    }
+    try {
+      C.clearUndo(localStorage);
+    } catch {
+      // Nettoyage facultatif.
+    }
+    notify(
+      t(
+        `Restauration annulée : ${result.written} donnée${result.written > 1 ? 's' : ''} remise${result.written > 1 ? 's' : ''}. Rechargement…`,
+        `Restore undone: ${result.written} item${result.written > 1 ? 's' : ''} put back. Reloading…`,
+      ),
+      'ok',
+    );
+    setTimeout(() => {
+      try {
+        location.reload();
+      } catch {
+        // Rechargement facultatif.
+      }
+    }, 900);
   }
 
   // --- Superpositions ---------------------------------------------------------------------------
@@ -284,6 +370,7 @@
       label: 'Aller à Work',
       labelEn: 'Go to Work',
       keywords: ['travail', 'projet', 'fichiers', 'code', 'agents'],
+      shortcut: 'Ctrl+Alt+W',
     },
     {
       id: 'colocs',
@@ -292,6 +379,7 @@
       label: 'Ouvrir les Colocs',
       labelEn: 'Open Colocs',
       keywords: ['agents', 'bot', 'chief', 'coloc'],
+      shortcut: 'Ctrl+Alt+C',
     },
     {
       id: 'plan',
@@ -300,6 +388,23 @@
       label: 'Ouvrir Planifier',
       labelEn: 'Open Planifier',
       keywords: ['taches', 'plan', 'schedule', 'automatique'],
+      shortcut: 'Ctrl+Alt+P',
+    },
+    {
+      id: 'skills',
+      group: 'Aller à',
+      groupEn: 'Go to',
+      label: 'Aller à Skills',
+      labelEn: 'Go to Skills',
+      keywords: ['competences', 'marketplace', 'skill', 'agents', 'bibliotheque'],
+    },
+    {
+      id: 'settings',
+      group: 'Aller à',
+      groupEn: 'Go to',
+      label: 'Ouvrir les paramètres',
+      labelEn: 'Open settings',
+      keywords: ['reglages', 'mcp', 'apparence', 'preferences', 'glasse', 'options'],
     },
     {
       id: 'export',
@@ -308,6 +413,14 @@
       label: 'Exporter la conversation en Markdown',
       labelEn: 'Export conversation as Markdown',
       keywords: ['markdown', 'md', 'telecharger', 'sauver'],
+    },
+    {
+      id: 'new',
+      group: 'Conversation',
+      groupEn: 'Conversation',
+      label: 'Nouvelle conversation',
+      labelEn: 'New conversation',
+      keywords: ['chat', 'nouveau', 'discussion', 'depart', 'new'],
     },
     {
       id: 'winter',
@@ -350,12 +463,21 @@
       keywords: ['import', 'sauvegarde', 'colocs', 'planifier', 'fichier'],
     },
     {
+      id: 'undoRestore',
+      group: 'Données',
+      groupEn: 'Data',
+      label: 'Annuler la dernière restauration',
+      labelEn: 'Undo the last restore',
+      keywords: ['annuler', 'retour', 'undo', 'restauration', 'remettre'],
+    },
+    {
       id: 'help',
       group: 'Aide',
       groupEn: 'Help',
       label: 'Ouvrir l’aide FS Plus',
       labelEn: 'Open FS Plus help',
       keywords: ['guide', 'raccourcis', 'documentation'],
+      shortcut: 'F1',
     },
   ];
 
@@ -421,30 +543,72 @@
     return layers.palette;
   }
 
+  const ACTION_IDS = ACTIONS.map((action) => action.id);
+
+  /// Commandes proposées maintenant : « Annuler la dernière restauration » n'apparaît que si une
+  /// copie d'annulation existe.
+  function availableActions() {
+    return ACTIONS.filter((action) => action.id !== 'undoRestore' || canUndoRestore());
+  }
+
+  function readRecent() {
+    try {
+      return C.parseRecent(localStorage.getItem(C.PALETTE_RECENT_KEY), ACTION_IDS);
+    } catch {
+      return [];
+    }
+  }
+
+  function rememberAction(id) {
+    if (!ACTION_IDS.includes(id)) return;
+    try {
+      localStorage.setItem(C.PALETTE_RECENT_KEY, C.pushRecent(localStorage.getItem(C.PALETTE_RECENT_KEY), id, ACTION_IDS));
+    } catch {
+      // Historique facultatif.
+    }
+  }
+
   function renderPalette() {
     ensurePalette();
     FR = !readLang().startsWith('en');
-    const list = C.filterActions(ACTIONS, paletteInput.value || '');
-    paletteActions = list;
-    paletteIndex = list.length ? C.moveIndex(paletteIndex, list.length, 0) : -1;
-    if (paletteIndex < 0 && list.length) paletteIndex = 0;
+    const actions = availableActions();
+    const query = paletteInput.value || '';
+    let entries;
+    if (query.trim()) {
+      entries = C.filterActions(actions, query).map((action) => ({ action, recent: false }));
+    } else {
+      // Sans recherche : les 5 dernières commandes utilisées d'abord (groupe « Récent »), puis le reste.
+      const recents = C.recentActions(actions, readRecent());
+      entries = recents
+        .map((action) => ({ action, recent: true }))
+        .concat(actions.filter((action) => !recents.includes(action)).map((action) => ({ action, recent: false })));
+    }
+    paletteActions = entries.map((entry) => entry.action);
+    paletteIndex = paletteActions.length ? C.moveIndex(paletteIndex, paletteActions.length, 0) : -1;
+    if (paletteIndex < 0 && paletteActions.length) paletteIndex = 0;
     paletteList.replaceChildren();
-    if (!list.length) {
+    if (!entries.length) {
       paletteList.append(el('div', 'fsw-ex-palette-empty', t('Aucune commande ne correspond.', 'No matching command.')));
       paletteInput.setAttribute('aria-activedescendant', '');
       return;
     }
-    list.forEach((action, index) => {
+    entries.forEach((entry, index) => {
+      const { action, recent } = entry;
       const item = el('button', 'fsw-ex-palette-item');
       item.type = 'button';
       item.id = `fsw-ex-action-${action.id}`;
       item.dataset.action = action.id;
+      if (recent) item.dataset.recent = 'true';
       item.dataset.active = String(index === paletteIndex);
       item.setAttribute('role', 'option');
       item.setAttribute('aria-selected', String(index === paletteIndex));
       const main = el('span', 'fsw-ex-item-main', FR ? action.label : action.labelEn);
-      const tag = el('span', 'fsw-ex-item-tag', FR ? action.group : action.groupEn || action.group);
-      item.append(main, tag);
+      const side = el('span', 'fsw-ex-item-side');
+      if (action.shortcut) side.append(el('kbd', 'fsw-ex-item-key', action.shortcut));
+      side.append(
+        el('span', 'fsw-ex-item-tag', recent ? t('Récent', 'Recent') : FR ? action.group : action.groupEn || action.group),
+      );
+      item.append(main, side);
       item.addEventListener('mousemove', () => {
         if (paletteIndex === index) return;
         paletteIndex = index;
@@ -525,6 +689,86 @@
     }
   };
 
+  /// Quitte les panneaux Colocs, Planifier et Work (retour au Chat) avant une navigation.
+  function leavePanels() {
+    try {
+      if (window.fsWorkNav?.chat) window.fsWorkNav.chat();
+      else click('#fsw-mode-chat');
+    } catch {
+      // Mode Chat indisponible.
+    }
+    try {
+      window.fsWorkColocs?.close?.({ silent: true });
+    } catch {
+      // Panneau déjà fermé.
+    }
+    try {
+      window.fsWorkPlan?.close?.({ silent: true });
+    } catch {
+      // Panneau déjà fermé.
+    }
+  }
+
+  /// Ouvre Paramètres : window.fsWorkNav si app.js l'expose, sinon le menu du compte (en bas à
+  /// gauche), dont l'entrée « Paramètres » est fournie par l'application.
+  function openSettings() {
+    const nav = window.fsWorkNav;
+    if (nav && typeof nav.settings === 'function') {
+      try {
+        nav.settings();
+        return;
+      } catch {
+        // Repli ci-dessous.
+      }
+    }
+    const entry = document.querySelector('[data-testid="user-nav-item-settings"]');
+    if (entry) {
+      entry.click();
+      return;
+    }
+    const trigger = document.querySelector('[data-testid="user-nav-button"]');
+    if (trigger) {
+      try {
+        trigger.click();
+      } catch {
+        // Menu du compte indisponible.
+      }
+      setTimeout(() => {
+        const item = document.querySelector('[data-testid="user-nav-item-settings"]');
+        if (item) item.click();
+        else notify(t('Ouvre Paramètres avec le menu du compte, en bas à gauche.', 'Open Settings from the account menu, bottom left.'), 'info');
+      }, 250);
+      return;
+    }
+    notify(t('Ouvre Paramètres avec le menu du compte, en bas à gauche.', 'Open Settings from the account menu, bottom left.'), 'info');
+  }
+
+  /// Bouton ou lien de la barre latérale dont le nom (aria-label, title ou texte) correspond.
+  function sidebarItem(pattern) {
+    const sidebar = document.querySelector('[data-sidebar="sidebar"]') || document.querySelector('[data-sidebar]');
+    if (!sidebar) return null;
+    for (const el of sidebar.querySelectorAll('button, a, [role="button"]')) {
+      const name = [el.getAttribute('aria-label'), el.getAttribute('title'), el.textContent]
+        .filter(Boolean)
+        .join(' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (pattern.test(name)) return el;
+    }
+    return null;
+  }
+
+  /// Navigation dans l'application sans rechargement (routeur de la page).
+  function pushRoute(path) {
+    try {
+      history.pushState({}, '', path);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   /// Navigation depuis la palette : window.fsWorkNav si app.js l'expose, sinon les API des
   /// panneaux et les boutons de la barre du haut.
   function navigate(mode) {
@@ -547,11 +791,55 @@
       else click('#fsw-mode-plan');
       return;
     }
-    try {
-      window.fsWorkColocs?.close?.({ silent: true });
-    } catch {
-      // Panneau déjà fermé.
+    if (mode === 'skills') {
+      leavePanels();
+      const link = document.querySelector('[data-sidebar=sidebar] a[href="/skills"]') || document.querySelector('a[href="/skills"]');
+      if (link) {
+        link.click();
+        return;
+      }
+      // La barre latérale de l'application utilise un bouton « Skills » (ou « Compétences »).
+      const item = sidebarItem(/^(skills|compétences|competences)$/i);
+      if (item) {
+        item.click();
+        return;
+      }
+      if (pushRoute('/skills')) return;
+      try {
+        location.assign('/skills');
+      } catch {
+        notify(t('Ouvre Skills depuis le menu de l’application.', 'Open Skills from the app menu.'), 'info');
+      }
+      return;
     }
+    if (mode === 'settings') {
+      openSettings();
+      return;
+    }
+    if (mode === 'new') {
+      leavePanels();
+      const button = sidebarItem(/^(nouvelle discussion|new chat|new conversation)$/i);
+      if (button) {
+        button.click();
+        return;
+      }
+      const sidebar = document.querySelector('[data-sidebar=sidebar]');
+      const link = sidebar?.querySelector('a[href="/new"]') || sidebar?.querySelector('a[href="/"]');
+      if (link) {
+        link.click();
+        return;
+      }
+      if (!/^\/(new)?$/.test(location.pathname || '/')) {
+        if (pushRoute('/')) return;
+        try {
+          location.assign('/new');
+        } catch {
+          // Navigation facultative.
+        }
+      }
+      return;
+    }
+    leavePanels();
     try {
       window.fsWorkPlan?.close?.({ silent: true });
     } catch {
@@ -580,9 +868,13 @@
 
   function runAction(id) {
     closeAll();
+    rememberAction(id);
     switch (id) {
       case 'chat':
       case 'work':
+      case 'skills':
+      case 'settings':
+      case 'new':
         navigate(id);
         break;
       case 'colocs':
@@ -590,6 +882,9 @@
         break;
       case 'plan':
         navigate('plan');
+        break;
+      case 'undoRestore':
+        undoRestore();
         break;
       case 'export': {
         const btn = document.querySelector('#fsw-export');
@@ -631,6 +926,7 @@
         body: [
           'La barre du haut réunit Chat, Work, Colocs et Planifier. Chat est la conversation FranceStudent IA d’origine ; les autres onglets sont ajoutés par FS Plus sans modifier l’application.',
           'La loupe ouvre la palette de commandes (Ctrl+K) : tape le début d’une action puis Entrée pour y aller. F1 ouvre cette aide.',
+          'La palette donne aussi accès à Skills, aux paramètres et à une nouvelle conversation ; les 5 dernières commandes utilisées restent en tête.',
         ],
       },
       en: {
@@ -638,6 +934,7 @@
         body: [
           'The top bar gathers Chat, Work, Colocs and Planifier. Chat is the original FranceStudent IA conversation; the other tabs are added by FS Plus without modifying the app.',
           'The magnifier opens the command palette (Ctrl+K): type the start of an action, then press Enter. F1 opens this help.',
+          'The palette also opens Skills, settings and a new conversation; the last 5 commands used stay at the top.',
         ],
       },
     },
@@ -754,6 +1051,7 @@
         body: [
           'Palette Ctrl+K > Sauvegarder mes données FS Plus crée un fichier JSON avec tes Colocs, tes tâches Planifier, le Compagnon, la photo de profil et les réglages de l’interface.',
           'Restaurer une sauvegarde remplace les données FS Plus par celles du fichier, puis recharge l’application. Les réglages natifs de Liquid Glass et les autorisations MCP ne sont pas inclus.',
+          'Si tu changes d’avis, la commande Annuler la dernière restauration, dans la palette (Ctrl+K), remet les données d’avant la restauration.',
         ],
       },
       en: {
@@ -761,6 +1059,7 @@
         body: [
           'Ctrl+K palette > Back up my FS Plus data creates a JSON file with your Colocs, Planifier tasks, Companion, profile photo and interface settings.',
           'Restore a backup replaces FS Plus data with the file content, then reloads the app. Native Liquid Glass settings and MCP authorizations are not included.',
+          'If you change your mind, the Undo the last restore command, in the palette (Ctrl+K), puts back your data from before the restore.',
         ],
       },
     },
@@ -770,6 +1069,9 @@
     { keys: ['Ctrl', 'K'], fr: 'Palette de commandes', en: 'Command palette' },
     { keys: ['F1'], fr: 'Aide FS Plus', en: 'FS Plus help' },
     { keys: ['Alt', 'W'], fr: 'Passer de Chat à Work', en: 'Switch between Chat and Work' },
+    { keys: ['Ctrl', 'Alt', 'W'], fr: 'Aller à Work', en: 'Go to Work' },
+    { keys: ['Ctrl', 'Alt', 'C'], fr: 'Ouvrir les Colocs', en: 'Open Colocs' },
+    { keys: ['Ctrl', 'Alt', 'P'], fr: 'Ouvrir Planifier', en: 'Open Planifier' },
     { keys: ['Ctrl', 'Alt', 'F'], fr: 'Montrer ou cacher l’application (réglage)', en: 'Show or hide the app (setting)' },
     { keys: ['Échap', 'Échap'], fr: 'Arrêter le contrôle du PC', en: 'Stop PC control' },
     { keys: ['Entrée'], fr: 'Envoyer le message', en: 'Send the message' },
@@ -797,41 +1099,87 @@
     close.append(icon('close'));
     close.addEventListener('click', closeAll);
     head.append(wrap, close);
+    const search = el('div', 'fsw-ex-help-search');
+    search.append(icon('search', 'fsw-ex-help-search-ico'));
+    const searchInput = el('input', 'fsw-ex-help-input');
+    searchInput.id = 'fsw-ex-help-input';
+    searchInput.type = 'text';
+    searchInput.autocomplete = 'off';
+    searchInput.spellcheck = false;
+    searchInput.placeholder = t('Rechercher dans l’aide…', 'Search the help…');
+    searchInput.setAttribute('aria-label', t('Rechercher dans l’aide', 'Search the help'));
+    searchInput.addEventListener('input', () => renderHelpSections());
+    const searchCount = el('span', 'fsw-ex-help-count', '');
+    searchCount.id = 'fsw-ex-help-count';
+    search.append(searchInput, searchCount);
     const body = el('div', 'fsw-ex-help-body');
     body.id = 'fsw-ex-help-body';
-    dialog.append(head, body);
+    dialog.append(head, search, body);
     overlay.append(dialog);
     document.body.append(overlay);
-    layers.help = { overlay, dialog, title, body };
+    layers.help = { overlay, dialog, title, body, searchInput, searchCount };
     return layers.help;
   }
 
-  function renderHelp() {
-    const layer = ensureHelp();
-    FR = !readLang().startsWith('en');
-    layer.title.textContent = t('Aide FS Plus', 'FS Plus help');
+  /// Sections de l'aide dans la langue affichée (titre, texte pour la recherche, lignes).
+  function helpTopics() {
+    const topics = HELP.map((topic) => {
+      const loc = FR ? topic.fr : topic.en;
+      return { id: topic.id, title: loc.title, text: loc.body.join('\n'), body: loc.body };
+    });
+    const shortcutLines = SHORTCUTS.map((item) => `${item.keys.join(' + ')} — ${FR ? item.fr : item.en}`);
+    topics.push({
+      id: 'shortcuts',
+      title: t('Raccourcis clavier', 'Keyboard shortcuts'),
+      text: shortcutLines.join('\n'),
+      body: shortcutLines,
+    });
+    return topics;
+  }
+
+  function renderHelpSections() {
+    const layer = layers.help;
+    if (!layer) return;
+    const query = (layer.searchInput && layer.searchInput.value) || '';
+    const topics = C.filterHelp(helpTopics(), query);
+    const total = HELP.length + 1;
+    layer.searchCount.textContent = query.trim() ? t(`${topics.length} sur ${total}`, `${topics.length} of ${total}`) : '';
     layer.body.replaceChildren();
-    for (const topic of HELP) {
+    if (!topics.length) {
+      const empty = el('div', 'fsw-ex-help-empty');
+      empty.append(
+        icon('search'),
+        el('span', '', t('Aucune section ne correspond à cette recherche.', 'No section matches this search.')),
+      );
+      layer.body.append(empty);
+      return;
+    }
+    for (const topic of topics) {
       const section = el('section', 'fsw-ex-help-section');
       section.dataset.topic = topic.id;
-      section.append(el('h3', '', FR ? topic.fr.title : topic.en.title));
-      for (const line of FR ? topic.fr.body : topic.en.body) section.append(el('p', '', line));
+      section.append(el('h3', '', topic.title));
+      for (const line of topic.body) section.append(el('p', '', line));
       layer.body.append(section);
     }
-    const shortcuts = el('section', 'fsw-ex-help-section');
-    shortcuts.dataset.topic = 'shortcuts';
-    shortcuts.append(el('h3', '', t('Raccourcis clavier', 'Keyboard shortcuts')));
-    for (const item of SHORTCUTS) {
-      const row = el('p', '', `${item.keys.join(' + ')} — ${FR ? item.fr : item.en}`);
-      shortcuts.append(row);
-    }
-    layer.body.append(shortcuts);
     const tip = el('div', 'fsw-ex-help-tip');
     tip.append(
       icon('info'),
       el('span', '', t('Astuce : Ctrl+K ouvre la palette de commandes depuis n’importe quel onglet.', 'Tip: Ctrl+K opens the command palette from any tab.')),
     );
     layer.body.append(tip);
+  }
+
+  function renderHelp() {
+    const layer = ensureHelp();
+    FR = !readLang().startsWith('en');
+    layer.title.textContent = t('Aide FS Plus', 'FS Plus help');
+    layer.dialog.setAttribute('aria-label', t('Aide FS Plus', 'FS Plus help'));
+    if (layer.searchInput) {
+      layer.searchInput.value = '';
+      layer.searchInput.placeholder = t('Rechercher dans l’aide…', 'Search the help…');
+      layer.searchInput.setAttribute('aria-label', t('Rechercher dans l’aide', 'Search the help'));
+    }
+    renderHelpSections();
   }
 
   function openHelp() {
@@ -967,6 +1315,21 @@
     (e) => {
       const mod = e.ctrlKey || e.metaKey;
       const key = String(e.key || '').toLowerCase();
+      // Ctrl+Alt+W / C / P : Work, Colocs, Planifier. AltGr (Ctrl+Alt sur certains claviers) est
+      // ignoré pour ne pas gêner la saisie des caractères spéciaux.
+      const altGraph = typeof e.getModifierState === 'function' && e.getModifierState('AltGraph');
+      if (e.ctrlKey && e.altKey && !e.metaKey && !e.shiftKey && !altGraph) {
+        const letter = { KeyW: 'w', KeyC: 'c', KeyP: 'p' }[e.code] || (/^[wcp]$/.test(key) ? key : '');
+        const mode = { w: 'work', c: 'colocs', p: 'plan' }[letter];
+        if (mode) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (layers.confirm && !layers.confirm.overlay.hidden) return;
+          closeAll();
+          navigate(mode);
+          return;
+        }
+      }
       if (mod && !e.altKey && !e.shiftKey && key === 'k') {
         e.preventDefault();
         e.stopPropagation();
@@ -1028,6 +1391,7 @@
     closeAll,
     exportBackup,
     pickBackup,
+    undoRestore,
     toggleEco,
     setEco,
     isEco,

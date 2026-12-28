@@ -19,7 +19,7 @@ const seq = (prefix) => {
   return (p) => `${p || prefix}-${++n}`;
 };
 
-test('constantes, catégories et 13 modèles de tâches IA cohérents', () => {
+test('constantes, catégories et 16 modèles de tâches IA cohérents', () => {
   assert.equal(P.MAX_TASKS, 50);
   assert.equal(P.MAX_NAME, 80);
   assert.equal(P.MAX_PROMPT, 4000);
@@ -43,15 +43,17 @@ test('constantes, catégories et 13 modèles de tâches IA cohérents', () => {
   );
   for (const c of P.CATEGORIES) assert.ok(c.label && c.en, c.id);
 
-  assert.equal(P.TEMPLATES.length, 13);
+  assert.equal(P.TEMPLATES.length, 16);
   eq(
     P.TEMPLATES.map((t) => t.id),
     [
       'veille-ia', 'veille-sujet', 'points-matin', 'plan-demain', 'motivation',
       'bilan-semaine', 'suivi-projet', 'idees-contenu', 'quiz-revision', 'point-budget',
       'revisions-espacees', 'suivi-notes', 'rappels-echeances',
+      'veille-bourses', 'plan-revisions-examen', 'bilan-mensuel',
     ],
   );
+  assert.equal(new Set(P.TEMPLATES.map((t) => t.id)).size, 16, 'ids uniques');
   const catIds = P.CATEGORIES.filter((c) => c.id !== 'all').map((c) => c.id);
   for (const tpl of P.TEMPLATES) {
     assert.ok(tpl.label && tpl.label.length <= P.MAX_NAME, tpl.id);
@@ -97,6 +99,23 @@ test('constantes, catégories et 13 modèles de tâches IA cohérents', () => {
   assert.equal(byId['rappels-echeances'].category, 'quotidien');
   assert.equal(byId['rappels-echeances'].frequency, 'daily');
   assert.match(byId['rappels-echeances'].prompt, /échéances/);
+  // Trois modèles ajoutés : bourses & concours, plan de révisions examen, bilan mensuel.
+  assert.equal(byId['veille-bourses'].category, 'veille');
+  assert.equal(byId['veille-bourses'].frequency, 'weekly');
+  assert.equal(byId['veille-bourses'].weekday, 2);
+  assert.equal(byId['veille-bourses'].time, '12:30');
+  assert.match(byId['veille-bourses'].label, /bourses/);
+  assert.match(byId['veille-bourses'].prompt, /bourses/);
+  assert.equal(byId['plan-revisions-examen'].category, 'etudes');
+  assert.equal(byId['plan-revisions-examen'].frequency, 'weekly');
+  assert.equal(byId['plan-revisions-examen'].weekday, 6);
+  assert.equal(byId['plan-revisions-examen'].time, '10:00');
+  assert.match(byId['plan-revisions-examen'].prompt, /révisions/);
+  assert.equal(byId['bilan-mensuel'].category, 'perso');
+  assert.equal(byId['bilan-mensuel'].frequency, 'monthly');
+  assert.equal(byId['bilan-mensuel'].day, 1);
+  assert.equal(byId['bilan-mensuel'].time, '18:00');
+  assert.match(byId['bilan-mensuel'].prompt, /bilan mensuel/i);
 });
 
 test('templateById, templatesIn et templateDraft', () => {
@@ -105,19 +124,19 @@ test('templateById, templatesIn et templateDraft', () => {
   assert.equal(P.templateById(''), null);
 
   const count = (id) => P.templatesIn(id).length;
-  assert.equal(count('all'), 13);
-  assert.equal(count(''), 13);
-  assert.equal(count(undefined), 13);
-  assert.equal(count('inconnue'), 13);
-  assert.equal(count('veille'), 2);
+  assert.equal(count('all'), 16);
+  assert.equal(count(''), 16);
+  assert.equal(count(undefined), 16);
+  assert.equal(count('inconnue'), 16);
+  assert.equal(count('veille'), 3);
   assert.equal(count('quotidien'), 3);
   assert.equal(count('travail'), 3);
-  assert.equal(count('perso'), 2);
-  assert.equal(count('etudes'), 3);
+  assert.equal(count('perso'), 3);
+  assert.equal(count('etudes'), 4);
 
   const copy = P.templatesIn('veille');
   copy.pop();
-  assert.equal(P.templatesIn('veille').length, 2, 'copie sans mutation');
+  assert.equal(P.templatesIn('veille').length, 3, 'copie sans mutation');
 
   const now = D(2026, 1, 15, 10, 0);
   const draft = P.templateDraft('veille-ia', now);
@@ -893,4 +912,263 @@ test('libellés : nextRunLabel, runTimeLabel, taskStats, nextTask', () => {
   assert.equal(P.nextTask(tasks).id, 'c');
   assert.equal(P.nextTask([{ id: 'b', enabled: false, nextAt: 10 }]), null);
   assert.equal(P.nextTask(null), null);
+});
+
+test('modèles ajoutés : brouillon et prochaine exécution', () => {
+  const now = D(2026, 1, 15, 10, 0); // jeudi 15 janvier 2026
+  const bourses = P.templateDraft('veille-bourses', now);
+  assert.equal(bourses.frequency, 'weekly');
+  eq(bourses.weekdays, [2]);
+  assert.equal(bourses.weekday, 2);
+  assert.equal(bourses.time, '12:30');
+  assert.equal(bourses.date, '');
+  assert.equal(bourses.name, 'Veille bourses & concours');
+  assert.equal(P.computeNextRun(bourses, now).getTime(), D(2026, 1, 20, 12, 30).getTime());
+  const exam = P.templateDraft('plan-revisions-examen', now);
+  eq(exam.weekdays, [6]);
+  assert.equal(exam.weekday, 6);
+  assert.equal(exam.time, '10:00');
+  assert.equal(P.computeNextRun(exam, now).getTime(), D(2026, 1, 17, 10, 0).getTime());
+  const monthly = P.templateDraft('bilan-mensuel', now);
+  assert.equal(monthly.frequency, 'monthly');
+  assert.equal(monthly.day, 1);
+  assert.equal(monthly.time, '18:00');
+  assert.equal(monthly.date, '');
+  assert.equal(P.computeNextRun(monthly, now).getTime(), D(2026, 2, 1, 18, 0).getTime());
+  // Création réelle depuis un modèle.
+  const task = P.makeTask(P.templateDraft('bilan-mensuel', now), now, seq('m'));
+  assert.equal(task.templateId, 'bilan-mensuel');
+  assert.equal(task.nextAt, D(2026, 2, 1, 18, 0).getTime());
+  assert.equal(task.enabled, true);
+});
+
+test('recherche : searchTasks sans accents ni casse, tous les mots exigés', () => {
+  const tasks = [
+    { id: 'a', name: 'Veille bourses', prompt: 'Trouve les bourses et concours' },
+    { id: 'b', name: 'Quiz de révision', prompt: 'Séance de révision active' },
+    { id: 'c', name: 'Bilan mensuel', prompt: 'Objectifs du mois' },
+    null,
+    'invalide',
+  ];
+  eq(P.searchTasks(tasks, '').map((t) => t.id), ['a', 'b', 'c']);
+  eq(P.searchTasks(tasks, '   ').map((t) => t.id), ['a', 'b', 'c']);
+  eq(P.searchTasks(null, 'x'), []);
+  eq(P.searchTasks(tasks, 'revision').map((t) => t.id), ['b']);
+  eq(P.searchTasks(tasks, 'RÉVISION').map((t) => t.id), ['b']);
+  eq(P.searchTasks(tasks, 'bourses concours').map((t) => t.id), ['a']);
+  eq(P.searchTasks(tasks, 'bourses revision'), []);
+  eq(P.searchTasks(tasks, 'mensuel').map((t) => t.id), ['c']);
+  eq(P.searchTasks(tasks, 'introuvable'), []);
+  // La recherche ne modifie pas la liste d'origine.
+  const copy = P.searchTasks(tasks, '');
+  copy.pop();
+  assert.equal(P.searchTasks(tasks, '').length, 3);
+  assert.equal(P.fold('Été À CÔTÉ'), 'ete a cote');
+});
+
+test('statuts et filtre par statut', () => {
+  const tasks = [
+    { id: 'a', enabled: true, nextAt: 100 },
+    { id: 'p', enabled: false, nextAt: 0, frequency: 'daily' },
+    { id: 'd', enabled: false, nextAt: 0, frequency: 'once' },
+    { id: 'x' },
+  ];
+  eq(P.TASK_STATUSES, ['all', 'active', 'paused', 'done']);
+  assert.equal(P.taskStatus(tasks[0]), 'active');
+  assert.equal(P.taskStatus(tasks[1]), 'paused');
+  assert.equal(P.taskStatus(tasks[2]), 'done');
+  assert.equal(P.taskStatus(null), 'paused');
+  assert.equal(P.taskStatus('nope'), 'paused');
+  eq(P.filterByStatus(tasks, 'active').map((t) => t.id), ['a']);
+  eq(P.filterByStatus(tasks, 'paused').map((t) => t.id), ['p', 'x']);
+  eq(P.filterByStatus(tasks, 'done').map((t) => t.id), ['d']);
+  eq(P.filterByStatus(tasks, 'all').map((t) => t.id), ['a', 'p', 'd', 'x']);
+  eq(P.filterByStatus(tasks, 'inconnu').map((t) => t.id), ['a', 'p', 'd', 'x']);
+  eq(P.filterByStatus(null, 'active'), []);
+});
+
+test('tri : sortTasks (prochaine exécution, nom, dernière activité, tâches en cours)', () => {
+  const t1 = { id: 'a', name: 'abeille', enabled: true, nextAt: 300, lastRunAt: 10 };
+  const t2 = { id: 'b', name: 'Zèbre', enabled: true, nextAt: 100, lastRunAt: 50 };
+  const t3 = { id: 'c', name: 'Miel', enabled: true, nextAt: 200, lastRunAt: 80 };
+  const t4 = { id: 'd', name: 'Pause', enabled: false, nextAt: 0, lastRunAt: 90 };
+  const t5 = { id: 'e', name: 'Fini', enabled: false, nextAt: 0, frequency: 'once', lastRunAt: 70 };
+  const run = { id: 'r', name: 'Run', enabled: true, nextAt: 400, lastRunAt: 1 };
+  const tasks = [t1, t2, t3, t4, t5, run, null];
+  eq(P.TASK_SORTS, ['next', 'name', 'recent']);
+  // Défaut : tâches en cours, puis actives par nextAt, puis en pause, puis terminées.
+  eq(P.sortTasks(tasks, 'next', [run.id]).map((t) => t.id), ['r', 'b', 'c', 'a', 'd', 'e']);
+  eq(P.sortTasks(tasks).map((t) => t.id), ['b', 'c', 'a', 'r', 'd', 'e']);
+  // Nom (sans accents ni casse) dans chaque groupe : abeille, Miel, Run, Zèbre.
+  eq(P.sortTasks(tasks, 'name').map((t) => t.id), ['a', 'c', 'r', 'b', 'd', 'e']);
+  // Dernière activité : la plus récente d'abord.
+  eq(P.sortTasks(tasks, 'recent').map((t) => t.id), ['c', 'b', 'a', 'r', 'd', 'e']);
+  // Mode inconnu : repli sur next.
+  eq(P.sortTasks(tasks, 'inconnu').map((t) => t.id), ['b', 'c', 'a', 'r', 'd', 'e']);
+  eq(P.sortTasks(null, 'name'), []);
+  eq(P.sortTasks([], 'recent'), []);
+  // Les tâches en pause passent aussi par le tri nom / activité.
+  const paused = [
+    { id: 'p1', name: 'Bravo', enabled: false, nextAt: 0, lastRunAt: 10 },
+    { id: 'p2', name: 'Alpha', enabled: false, nextAt: 0, lastRunAt: 40 },
+  ];
+  eq(P.sortTasks(paused, 'name').map((t) => t.id), ['p2', 'p1']);
+  eq(P.sortTasks(paused, 'recent').map((t) => t.id), ['p2', 'p1']);
+  // Sans mutation de la liste d'origine.
+  const order = tasks.map((t) => (t ? t.id : null));
+  P.sortTasks(tasks, 'name');
+  eq(tasks.map((t) => (t ? t.id : null)), order);
+});
+
+test('snoozeTask : report d’une tâche active, refus si en pause ou terminée', () => {
+  const now = D(2026, 1, 15, 10, 0);
+  const task = { id: 't', name: 'Veille', enabled: true, nextAt: D(2026, 1, 15, 12, 0).getTime(), frequency: 'daily', time: '12:00' };
+  const hour = P.snoozeTask(task, 3600000, now);
+  assert.equal(hour.ok, true);
+  assert.equal(hour.reason, '');
+  assert.equal(hour.task.nextAt, D(2026, 1, 15, 13, 0).getTime());
+  assert.equal(hour.task.time, '12:00', 'planification de base inchangée');
+  assert.equal(hour.task.frequency, 'daily');
+  assert.equal(task.nextAt, D(2026, 1, 15, 12, 0).getTime(), 'pas de mutation');
+  const day = P.snoozeTask(task, 86400000, now);
+  assert.equal(day.ok, true);
+  assert.equal(day.task.nextAt, D(2026, 1, 16, 12, 0).getTime());
+  // Date déjà passée : le report repart de maintenant.
+  const overdue = { ...task, nextAt: D(2026, 1, 15, 8, 0).getTime() };
+  assert.equal(P.snoozeTask(overdue, 3600000, now).task.nextAt, D(2026, 1, 15, 11, 0).getTime());
+  // En pause ou terminée : jamais décalée.
+  const paused = { ...task, enabled: false, nextAt: 0 };
+  const resPaused = P.snoozeTask(paused, 3600000, now);
+  assert.equal(resPaused.ok, false);
+  assert.equal(resPaused.reason, 'inactive');
+  assert.equal(resPaused.task.nextAt, 0);
+  const done = { ...task, frequency: 'once', enabled: false, nextAt: 0 };
+  assert.equal(P.snoozeTask(done, 3600000, now).reason, 'inactive');
+  // Active mais sans date : refusée.
+  assert.equal(P.snoozeTask({ ...task, nextAt: 0 }, 3600000, now).reason, 'inactive');
+  // Délai invalide.
+  for (const bad of [0, -5, NaN, 'abc', null]) {
+    assert.equal(P.snoozeTask(task, bad, now).reason, 'delay', String(bad));
+  }
+  assert.equal(P.snoozeTask(null, 3600000, now).reason, 'invalid');
+});
+
+test('frise des 7 jours : runsOnDay, weekOverview, filterByDay', () => {
+  // Jeudi 15 janvier 2026.
+  const now = D(2026, 1, 15, 10, 0);
+  const daily = { id: 'daily', enabled: true, nextAt: D(2026, 1, 15, 18, 0).getTime(), frequency: 'daily', time: '18:00' };
+  const weekly = { id: 'weekly', enabled: true, nextAt: D(2026, 1, 19, 8, 0).getTime(), frequency: 'weekly', weekday: 1, weekdays: [1], time: '08:00' };
+  const multi = { id: 'multi', enabled: true, nextAt: D(2026, 1, 15, 18, 0).getTime(), frequency: 'weekly', weekdays: [1, 4], time: '18:00' };
+  const monthly = { id: 'monthly', enabled: true, nextAt: D(2026, 1, 18, 18, 0).getTime(), frequency: 'monthly', day: 18, time: '18:00' };
+  const once = { id: 'once', enabled: true, nextAt: D(2026, 1, 17, 9, 0).getTime(), frequency: 'once', date: '2026-01-17', time: '09:00' };
+  const past = { id: 'past', enabled: false, nextAt: 0, frequency: 'daily' };
+  const tasks = [daily, weekly, multi, monthly, once, past];
+  const overview = P.weekOverview(tasks, now);
+  assert.equal(P.OVERVIEW_DAYS, 7);
+  assert.equal(overview.length, 7);
+  eq(overview.map((d) => d.key), ['2026-01-15', '2026-01-16', '2026-01-17', '2026-01-18', '2026-01-19', '2026-01-20', '2026-01-21']);
+  eq(overview.map((d) => d.weekday), [4, 5, 6, 0, 1, 2, 3]);
+  eq(overview.map((d) => d.today), [true, false, false, false, false, false, false]);
+  // Jeudi 15 : daily + multi. Vendredi 16 : daily. Samedi 17 : daily + once.
+  // Dimanche 18 : daily + monthly. Lundi 19 : daily + weekly + multi. Mardi 20 : daily. Mercredi 21 : daily.
+  eq(overview.map((d) => d.count), [2, 1, 2, 2, 3, 1, 1]);
+  assert.equal(P.runsOnDay(daily, '2026-01-14'), false, 'avant la prochaine exécution');
+  assert.equal(P.runsOnDay(daily, '2026-01-15'), true);
+  assert.equal(P.runsOnDay(daily, '2026-01-21'), true);
+  assert.equal(P.runsOnDay(weekly, '2026-01-15'), false);
+  assert.equal(P.runsOnDay(weekly, '2026-01-19'), true);
+  assert.equal(P.runsOnDay(weekly, '2026-01-26'), true);
+  assert.equal(P.runsOnDay(multi, '2026-01-15'), true, 'jeudi de la semaine en cours');
+  assert.equal(P.runsOnDay(multi, '2026-01-19'), true, 'lundi suivant');
+  assert.equal(P.runsOnDay(monthly, '2026-02-18'), false, 'mensuelle : seulement la prochaine');
+  assert.equal(P.runsOnDay(once, '2026-01-17'), true);
+  assert.equal(P.runsOnDay(past, '2026-01-15'), false);
+  assert.equal(P.runsOnDay(daily, 'pas-une-date'), false);
+  eq(P.filterByDay(tasks, '2026-01-19').map((t) => t.id), ['daily', 'weekly', 'multi']);
+  eq(P.filterByDay(tasks, '2026-01-16').map((t) => t.id), ['daily']);
+  eq(P.filterByDay(tasks, '2026-01-14'), []);
+  eq(P.filterByDay(tasks, 'invalide').map((t) => t.id), ['daily', 'weekly', 'multi', 'monthly', 'once', 'past']);
+  eq(P.filterByDay(null, '2026-01-15'), []);
+  // Frise bornée aux 7 jours, même sans tâche.
+  const empty = P.weekOverview([], now);
+  assert.equal(empty.length, 7);
+  assert.ok(empty.every((d) => d.count === 0));
+  assert.equal(P.weekOverview(null, now).length, 7);
+});
+
+test('export / import JSON des tâches : tasksToJson, parseTasksFile, mergeTasks', () => {
+  const now = D(2026, 1, 15, 10, 0);
+  const makeId = seq('t');
+  const tasks = [
+    P.makeTask({ prompt: 'Fais une veille', name: 'Veille', frequency: 'weekly', weekday: 1, time: '08:00' }, now, makeId),
+    P.makeTask({ prompt: 'Bilan du soir', name: 'Bilan', frequency: 'daily', time: '21:00', enabled: false }, now, makeId),
+  ];
+  assert.equal(P.PLAN_FILE_APP, 'fs-plus-plan');
+  assert.equal(P.planFilename(now.getTime()), 'fs-plus-planifier-2026-01-15.json');
+  assert.match(P.planFilename(), /^fs-plus-planifier-\d{4}-\d{2}-\d{2}\.json$/);
+  const json = P.tasksToJson(tasks, now.getTime());
+  assert.ok(json.endsWith('\n'));
+  const data = JSON.parse(json);
+  assert.equal(data.app, 'fs-plus-plan');
+  assert.equal(data.version, 1);
+  assert.equal(data.at, now.toISOString());
+  assert.equal(data.tasks.length, 2);
+  assert.equal(data.tasks[0].name, 'Veille');
+  // Aller-retour : le fichier exporté se relit.
+  const parsed = P.parseTasksFile(json, now);
+  assert.equal(parsed.ok, true);
+  assert.equal(parsed.error, '');
+  eq(parsed.tasks.map((t) => t.name), ['Veille', 'Bilan']);
+  eq(parsed.tasks.map((t) => t.id), data.tasks.map((t) => t.id));
+  assert.equal(parsed.tasks[0].nextAt, D(2026, 1, 19, 8, 0).getTime());
+  assert.equal(parsed.tasks[1].enabled, false);
+  // Fichiers refusés.
+  assert.equal(P.parseTasksFile('{pas du json', now).error, 'invalid-json');
+  assert.equal(P.parseTasksFile('', now).error, 'invalid-json');
+  assert.equal(P.parseTasksFile('[]', now).error, 'invalid-format');
+  assert.equal(P.parseTasksFile('"texte"', now).error, 'invalid-format');
+  assert.equal(P.parseTasksFile(JSON.stringify({ app: 'autre', version: 1, tasks: [] }), now).error, 'invalid-app');
+  assert.equal(P.parseTasksFile(JSON.stringify({ app: 'fs-plus-plan', version: 0, tasks: [] }), now).error, 'invalid-version');
+  assert.equal(P.parseTasksFile(JSON.stringify({ app: 'fs-plus-plan', version: 2, tasks: [] }), now).error, 'too-recent');
+  assert.equal(P.parseTasksFile(JSON.stringify({ app: 'fs-plus-plan', version: 1, tasks: 'non' }), now).error, 'invalid-tasks');
+  assert.equal(P.parseTasksFile(JSON.stringify({ app: 'fs-plus-plan', version: 1, tasks: [{ id: 'x', prompt: '  ' }] }), now).error, 'empty');
+  assert.equal(P.parseTasksFile(JSON.stringify({ app: 'fs-plus-plan', version: 1, tasks: [] }), now).error, 'empty');
+  // Fusion : les nouvelles tâches s'ajoutent, les doublons d'id sont ignorés.
+  const existing = [P.makeTask({ prompt: 'Existante', name: 'Existante' }, now, () => 'same-id')];
+  const imported = [
+    { id: 'same-id', prompt: 'Doublon', name: 'Doublon', frequency: 'daily', time: '09:00' },
+    { id: 'new-1', prompt: 'Nouvelle tâche', name: 'Nouvelle', frequency: 'daily', time: '09:00' },
+    { id: 'new-2', prompt: 'Autre nouvelle', name: 'Autre', frequency: 'once', date: '2026-03-01', time: '10:00' },
+    { id: '', prompt: 'Sans id' },
+  ];
+  const merged = P.mergeTasks(existing, imported, now);
+  assert.equal(merged.added, 2);
+  assert.equal(merged.skipped, 1);
+  eq(merged.tasks.map((t) => t.id), ['same-id', 'new-1', 'new-2']);
+  assert.equal(merged.tasks[0].name, 'Existante', 'la tâche existante reste intacte');
+  assert.equal(merged.tasks[2].nextAt, D(2026, 3, 1, 10, 0).getTime());
+  assert.equal(existing.length, 1, 'pas de mutation');
+  // Limite de 50 tâches respectée.
+  const many = Array.from({ length: P.MAX_TASKS - 1 }, (_, i) => ({ id: `old-${i}`, prompt: `Tâche ${i}` }));
+  const capped = P.mergeTasks(many, [{ id: 'n1', prompt: 'Une' }, { id: 'n2', prompt: 'Deux' }], now);
+  assert.equal(capped.tasks.length, P.MAX_TASKS);
+  assert.equal(capped.added, 1);
+  assert.equal(capped.skipped, 1);
+  // Entrées invalides.
+  eq(P.mergeTasks(null, null, now), { tasks: [], added: 0, skipped: 0 });
+});
+
+test('runStats : total, réussies et échecs de toutes les tâches', () => {
+  const tasks = [
+    { id: 'a', runs: [{ ok: true }, { ok: false }, { ok: true }] },
+    { id: 'b', runs: [{ ok: false }] },
+    { id: 'c', runs: [] },
+    { id: 'd' },
+    null,
+    'x',
+  ];
+  eq(P.runStats(tasks), { total: 4, ok: 2, failed: 2 });
+  eq(P.runStats([]), { total: 0, ok: 0, failed: 0 });
+  eq(P.runStats(null), { total: 0, ok: 0, failed: 0 });
+  eq(P.runStats([{ id: 'z', runs: [null, 'non', { ok: true }] }]), { total: 1, ok: 1, failed: 0 });
 });

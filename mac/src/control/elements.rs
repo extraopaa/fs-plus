@@ -310,22 +310,45 @@ fn window_title(pid: i32, app_name: &str) -> String {
         .unwrap_or_else(|| app_name.to_string())
 }
 
-pub fn list(view: &View) -> std::result::Result<String, String> {
+/// Boutons, champs et liens de l'application au premier plan, dont le nom contient `needle`
+/// (sans tenir compte de la casse ni des accents). Sans `needle`, toute la liste.
+pub fn list_matching(view: &View, needle: &str) -> std::result::Result<String, String> {
     let (pid, app_name, tree) = scan()?;
     let title = window_title(pid, &app_name);
-    let mut lines = vec![format!("Window: {title}")];
+    let query = fold(needle.trim());
+    let mut lines = vec![if query.is_empty() {
+        format!("Window: {title}")
+    } else {
+        format!("Window: {title} — elements matching \"{}\":", needle.trim())
+    }];
+    let mut matched = 0usize;
+    let mut more = false;
     for item in &tree.elements {
+        if !query.is_empty() && !fold(&item.name).contains(&query) {
+            continue;
+        }
         let Some((x, y)) = view.inside(item.point) else {
             continue;
         };
         if lines.len() > MAX {
-            lines.push("… more elements not listed".into());
+            more = true;
             break;
         }
+        matched += 1;
         lines.push(format!("{}{}", short(item, Some((x, y))), disabled(item)));
     }
-    if lines.len() == 1 {
-        return Ok("Nothing readable in this window: use the screenshot.".into());
+    if matched == 0 {
+        return Ok(if query.is_empty() {
+            "Nothing readable in this window: use the screenshot.".into()
+        } else {
+            format!(
+                "No element in \"{title}\" matches \"{}\". Use fsplus elements for the full list.",
+                needle.trim()
+            )
+        });
+    }
+    if more {
+        lines.push("… more elements not listed".into());
     }
     Ok(lines.join("\n"))
 }

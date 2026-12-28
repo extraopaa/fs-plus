@@ -8,8 +8,13 @@
   const MAX_PROMPT = 4000;
   const MAX_RUNS = 8;
   const MAX_RUN_TEXT = 12000;
+  const PLAN_FILE_APP = 'fs-plus-plan';
+  const PLAN_FILE_VERSION = 1;
+  const OVERVIEW_DAYS = 7;
 
   const FREQUENCIES = ['once', 'daily', 'weekly', 'monthly'];
+  const TASK_STATUSES = ['all', 'active', 'paused', 'done'];
+  const TASK_SORTS = ['next', 'name', 'recent'];
 
   // Numéros JS getDay : 0 = dimanche. Ordre d'affichage : lundi → dimanche.
   const WEEKDAYS = [
@@ -201,6 +206,48 @@
         'Rappelle-moi les échéances importantes des prochains jours (devoirs, contrôles, projets, ' +
         "rendez-vous) et propose un ordre de priorité avec une seule action à faire aujourd'hui. " +
         "Si je ne t'ai rien précisé, donne-moi une méthode simple pour suivre mes échéances.",
+    },
+    {
+      id: 'veille-bourses',
+      label: 'Veille bourses & concours',
+      emoji: '🎓',
+      category: 'veille',
+      hint: 'Les bourses et concours à ne pas rater cette semaine.',
+      frequency: 'weekly',
+      weekday: 2,
+      time: '12:30',
+      prompt:
+        "Fais une veille sur les bourses d'études, aides et concours qui peuvent me concerner : " +
+        'sélectionne les 3 opportunités les plus utiles de la semaine, avec pour chacune la date limite, ' +
+        "l'organisme et une phrase pour savoir si je peux candidater.",
+    },
+    {
+      id: 'plan-revisions-examen',
+      label: 'Plan de révisions examen',
+      emoji: '📝',
+      category: 'etudes',
+      hint: 'Un plan de révision jour par jour avant un examen.',
+      frequency: 'weekly',
+      weekday: 6,
+      time: '10:00',
+      prompt:
+        'Construis mon plan de révisions pour un examen à venir : demande-moi la matière et la date ' +
+        "(ou choisis une matière scolaire utile), découpe le programme en séances courtes jour par jour " +
+        'avec des rappels actifs, un jour de pause et une révision générale la veille.',
+    },
+    {
+      id: 'bilan-mensuel',
+      label: 'Bilan mensuel',
+      emoji: '🗓️',
+      category: 'perso',
+      hint: 'Relire son mois et fixer un objectif pour le suivant.',
+      frequency: 'monthly',
+      day: 1,
+      time: '18:00',
+      prompt:
+        "Fais mon bilan mensuel : liste ce que j'ai accompli, ce qui a été difficile et ce que j'ai appris " +
+        "ce mois-ci, puis propose 3 objectifs simples et réalistes pour le mois prochain et une seule " +
+        'habitude à tester.',
     },
   ];
 
@@ -726,6 +773,208 @@
     return out;
   };
 
+  // --- Recherche, filtres, tri, report, échange et statistiques ----------------------------------
+
+  // Texte sans accents ni majuscules, pour comparer et chercher.
+  const fold = (value) =>
+    String(value ?? '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase();
+
+  /// Tâches dont le nom ou la consigne contient tous les mots cherchés (sans accents ni casse).
+  const searchTasks = (tasks, query) => {
+    const list = Array.isArray(tasks) ? tasks.filter((t) => t && typeof t === 'object') : [];
+    const words = fold(query).trim().split(/\s+/).filter(Boolean);
+    if (!words.length) return list.slice();
+    return list.filter((task) => {
+      const hay = fold(`${task.name ?? ''} ${task.prompt ?? ''}`);
+      return words.every((word) => hay.includes(word));
+    });
+  };
+
+  /// Statut d'une tâche : « active » (planifiée), « done » (une seule fois terminée) ou « paused ».
+  const taskStatus = (task) => {
+    if (!task || typeof task !== 'object') return 'paused';
+    if (task.enabled === true) return 'active';
+    if (task.frequency === 'once' && !(Number(task.nextAt) > 0)) return 'done';
+    return 'paused';
+  };
+
+  const filterByStatus = (tasks, status) => {
+    const list = Array.isArray(tasks) ? tasks.filter((t) => t && typeof t === 'object') : [];
+    const wanted = TASK_STATUSES.includes(status) ? status : 'all';
+    if (wanted === 'all') return list.slice();
+    return list.filter((task) => taskStatus(task) === wanted);
+  };
+
+  /// Tri des tâches : les tâches en cours d'abord (identifiants `running`), puis les actives,
+  /// les tâches en pause et les tâches terminées. Dans chaque groupe : `next` (prochaine
+  /// exécution, défaut), `name` (nom A→Z) ou `recent` (dernière exécution, la plus récente d'abord).
+  const sortTasks = (tasks, mode = 'next', running = []) => {
+    const list = Array.isArray(tasks) ? tasks.filter((t) => t && typeof t === 'object') : [];
+    const sort = TASK_SORTS.includes(mode) ? mode : 'next';
+    const busy =
+      running && typeof running.has === 'function'
+        ? running
+        : new Set(Array.isArray(running) ? running : []);
+    const rank = (task) =>
+      busy.has(task.id) ? 0 : task.enabled === true ? 1 : taskStatus(task) === 'done' ? 3 : 2;
+    return list
+      .map((task, index) => ({ task, index }))
+      .sort((a, b) => {
+        const ra = rank(a.task);
+        const rb = rank(b.task);
+        if (ra !== rb) return ra - rb;
+        if (sort === 'name') {
+          const cmp = fold(a.task.name).localeCompare(fold(b.task.name));
+          if (cmp) return cmp;
+        } else if (sort === 'recent') {
+          const la = Number(a.task.lastRunAt) || 0;
+          const lb = Number(b.task.lastRunAt) || 0;
+          if (la !== lb) return lb - la;
+        } else if (ra === 1) {
+          const na = Number(a.task.nextAt) || Number.MAX_SAFE_INTEGER;
+          const nb = Number(b.task.nextAt) || Number.MAX_SAFE_INTEGER;
+          if (na !== nb) return na - nb;
+        }
+        return a.index - b.index;
+      })
+      .map((entry) => entry.task);
+  };
+
+  /// Décale la prochaine exécution d'une tâche active de `ms` millisecondes, sans changer sa
+  /// planification de base (fréquence, heure, jours). Une tâche en pause ou terminée n'est
+  /// jamais décalée : `{ ok: false, reason: 'inactive', task }`. Une date déjà passée repart de
+  /// maintenant.
+  const snoozeTask = (task, ms, now = new Date()) => {
+    if (!task || typeof task !== 'object' || Array.isArray(task)) {
+      return { ok: false, reason: 'invalid', task: null };
+    }
+    const base = asDate(now) || new Date();
+    if (task.enabled !== true || !(Number(task.nextAt) > 0)) {
+      return { ok: false, reason: 'inactive', task };
+    }
+    const step = Number(ms);
+    if (!Number.isFinite(step) || step <= 0) return { ok: false, reason: 'delay', task };
+    const from = Math.max(Number(task.nextAt), base.getTime());
+    return { ok: true, reason: '', task: { ...task, nextAt: from + Math.trunc(step) } };
+  };
+
+  /// Vrai si la tâche active tourne le jour `key` (AAAA-MM-JJ) : chaque jour dès sa prochaine
+  /// exécution pour une tâche quotidienne, les jours choisis pour une hebdomadaire, et seulement
+  /// le jour de sa prochaine exécution pour une tâche mensuelle ou unique.
+  const runsOnDay = (task, key) => {
+    if (!task || typeof task !== 'object' || task.enabled !== true || !isDayKey(key)) return false;
+    const next = Number(task.nextAt);
+    if (!(next > 0)) return false;
+    const first = dayKey(new Date(next));
+    if (!first || key < first) return false;
+    if (task.frequency === 'daily') return true;
+    if (task.frequency === 'weekly') {
+      const date = parseDay(key);
+      return Boolean(date) && readWeekdays(task).includes(date.getDay());
+    }
+    return key === first;
+  };
+
+  const filterByDay = (tasks, key) => {
+    const list = Array.isArray(tasks) ? tasks.filter((t) => t && typeof t === 'object') : [];
+    if (!isDayKey(key)) return list.slice();
+    return list.filter((task) => runsOnDay(task, key));
+  };
+
+  /// Aperçu des 7 prochains jours à partir d'aujourd'hui : `{ key, weekday, today, count }`,
+  /// avec le nombre de tâches actives qui tournent chaque jour.
+  const weekOverview = (tasks, now = new Date()) => {
+    const base = asDate(now) || new Date();
+    const today = dayKey(base);
+    const out = [];
+    for (let i = 0; i < OVERVIEW_DAYS; i++) {
+      const key = addDays(today, i);
+      const date = parseDay(key);
+      const count = Array.isArray(tasks) ? tasks.filter((task) => runsOnDay(task, key)).length : 0;
+      out.push({ key, weekday: date.getDay(), today: i === 0, count });
+    }
+    return out;
+  };
+
+  /// Bilan des exécutions de toutes les tâches : total, réussies et échecs.
+  const runStats = (tasks) => {
+    const list = Array.isArray(tasks) ? tasks.filter((t) => t && typeof t === 'object') : [];
+    let ok = 0;
+    let failed = 0;
+    for (const task of list) {
+      const runs = Array.isArray(task.runs) ? task.runs : [];
+      for (const run of runs) {
+        if (!run || typeof run !== 'object') continue;
+        if (run.ok) ok++;
+        else failed++;
+      }
+    }
+    return { total: ok + failed, ok, failed };
+  };
+
+  /// Contenu du fichier JSON d'export de toutes les tâches (`fs-plus-plan`, version 1).
+  const tasksToJson = (tasks, now = Date.now()) => {
+    const base = asDate(now) || new Date();
+    const list = normalizeTasks(Array.isArray(tasks) ? tasks : [], base);
+    return `${JSON.stringify(
+      { app: PLAN_FILE_APP, version: PLAN_FILE_VERSION, at: base.toISOString(), tasks: list },
+      null,
+      2,
+    )}\n`;
+  };
+
+  /// Lit et valide un fichier JSON de tâches. Ne touche à rien.
+  /// Erreurs : invalid-json, invalid-format, invalid-app, invalid-version, too-recent,
+  /// invalid-tasks, empty.
+  const parseTasksFile = (text, now = new Date()) => {
+    const fail = (error) => ({ ok: false, error, tasks: [] });
+    let data;
+    try {
+      data = JSON.parse(String(text ?? ''));
+    } catch {
+      return fail('invalid-json');
+    }
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return fail('invalid-format');
+    if (data.app !== PLAN_FILE_APP) return fail('invalid-app');
+    const version = Number(data.version);
+    if (!Number.isFinite(version) || version < 1) return fail('invalid-version');
+    if (version > PLAN_FILE_VERSION) return fail('too-recent');
+    if (!Array.isArray(data.tasks)) return fail('invalid-tasks');
+    const tasks = normalizeTasks(data.tasks, now);
+    if (!tasks.length) return fail('empty');
+    return { ok: true, error: '', tasks };
+  };
+
+  const planFilename = (now = Date.now()) => {
+    const base = asDate(now) || new Date();
+    return `fs-plus-planifier-${dayKey(base)}.json`;
+  };
+
+  /// Ajoute des tâches importées aux tâches existantes, sans rien écraser : un identifiant déjà
+  /// présent et les tâches au-delà de MAX_TASKS sont ignorés (comptés dans `skipped`).
+  const mergeTasks = (existing, imported, now = new Date()) => {
+    const base = asDate(now) || new Date();
+    const out = normalizeTasks(Array.isArray(existing) ? existing : [], base);
+    const used = new Set(out.map((task) => task.id));
+    let added = 0;
+    let skipped = 0;
+    for (const raw of Array.isArray(imported) ? imported : []) {
+      const task = normalizeTask(raw, base);
+      if (!task) continue;
+      if (used.has(task.id) || out.length >= MAX_TASKS) {
+        skipped++;
+        continue;
+      }
+      used.add(task.id);
+      out.push(task);
+      added++;
+    }
+    return { tasks: out, added, skipped };
+  };
+
   // --- Libellés ----------------------------------------------------------------------------------
 
   const formatWith = (locale, options, date) => {
@@ -889,7 +1138,12 @@
     MAX_PROMPT,
     MAX_RUNS,
     MAX_RUN_TEXT,
+    PLAN_FILE_APP,
+    PLAN_FILE_VERSION,
+    OVERVIEW_DAYS,
     FREQUENCIES,
+    TASK_STATUSES,
+    TASK_SORTS,
     WEEKDAYS,
     CATEGORIES,
     TEMPLATES,
@@ -922,6 +1176,20 @@
     readWeekdays,
     duplicateTask,
     setAllEnabled,
+    fold,
+    searchTasks,
+    taskStatus,
+    filterByStatus,
+    sortTasks,
+    snoozeTask,
+    runsOnDay,
+    filterByDay,
+    weekOverview,
+    runStats,
+    tasksToJson,
+    parseTasksFile,
+    planFilename,
+    mergeTasks,
     weekdaysLabel,
     taskToMarkdown,
     templateDraft,
