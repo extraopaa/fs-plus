@@ -4993,6 +4993,10 @@
     dialog: null, // dialogue « Ajouter un serveur local »
     observer: null,
     timer: 0,
+    roblox: null, // carte Roblox Studio : { installed, configured, connected, ready, studios, detail }
+    robloxBusy: '', // '' | 'check' | 'connect'
+    robloxTimer: 0, // sondage de la connexion tant que les réglages MCP sont ouverts
+    robloxSeq: 0, // change quand Roblox Studio est retiré : ignore un ancien sondage
   };
 
   // Section officielle « Serveurs personnalisés » du panneau MCP (libellé français ou anglais).
@@ -5027,6 +5031,12 @@
     }
     if (low.includes('is required')) return t('Indique la commande du serveur.', 'Enter the server command.');
     if (low.includes('no local server')) return t("Ce serveur local n'existe plus.", 'This local server no longer exists.');
+    if (low.includes('roblox studio not found') || low.includes('mcp.bat or studiomcp')) {
+      return t(
+        'Roblox Studio est introuvable. Installe-le ou mets-le à jour, puis rouvre-le.',
+        'Roblox Studio was not found. Install or update it, then open it again.'
+      );
+    }
     if (low.includes('fs plus folder')) return t('Dossier FS Plus introuvable.', 'FS Plus folder not found.');
     if (low.includes('internal error')) return t('Erreur interne de FS Plus.', 'Internal FS Plus error.');
     if (low.includes('mcp.json')) {
@@ -5037,6 +5047,18 @@
 
   function mcpCfgSetServers(value) {
     if (value && Array.isArray(value.servers)) mcpCfg.servers = value.servers;
+    if (mcpCfg.servers && mcpCfg.roblox) {
+      const present = mcpCfg.servers.some((server) => server && server.name === ROBLOX_SERVER);
+      if (!present) {
+        mcpCfg.roblox.configured = false;
+        mcpCfg.roblox.connected = false;
+        mcpCfg.roblox.ready = false;
+        mcpCfg.roblox.studios = [];
+        mcpCfg.roblox.detail = '';
+        mcpCfg.robloxSeq += 1;
+        if (mcpCfg.confirm === ROBLOX_SERVER) mcpCfgConfirmClear();
+      }
+    }
     mcpCfgRender();
     ghReload();
     oaReload();
@@ -5077,6 +5099,281 @@
       .filter(Boolean)
       .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
       .join(' ');
+  }
+
+  // --- Roblox Studio : carte de connexion simplifiée -------------------------------------------
+  // Roblox Studio expose son propre serveur MCP local (mcp.bat sous Windows, StudioMCP sous macOS,
+  // entrée « Roblox_Studio » de mcp.json). La carte remplace la fiche technique : un bouton
+  // Connecter enregistre le serveur, puis l'état est vérifié en direct avec l'outil
+  // list_roblox_studios (connecté avec le nom du projet, Studio ouvert sans projet, en attente).
+
+  const ROBLOX_SERVER = 'Roblox_Studio';
+
+  function mcpCfgRobloxVisible() {
+    const r = mcpCfg.roblox;
+    return Boolean(r && (r.installed || r.configured));
+  }
+
+  function mcpCfgRobloxSet(value) {
+    const before = mcpCfgRobloxVisible();
+    if (value && typeof value === 'object' && typeof value.configured === 'boolean') {
+      mcpCfg.roblox = {
+        installed: Boolean(value.installed),
+        configured: Boolean(value.configured),
+        connected: Boolean(value.connected),
+        ready: Boolean(value.ready),
+        studios: Array.isArray(value.studios) ? value.studios.filter((s) => s && typeof s === 'object') : [],
+        detail: String(value.detail || ''),
+      };
+    } else if (!mcpCfg.roblox) {
+      mcpCfg.roblox = { installed: false, configured: false, connected: false, ready: false, studios: [], detail: '' };
+    }
+    // La liste des autres serveurs n'est refaite que si la carte Roblox apparaît ou disparaît.
+    if (mcpCfg.node && mcpCfgRobloxVisible() !== before) mcpCfgRender();
+    else mcpCfgRobloxPaint();
+  }
+
+  function mcpCfgRobloxCheck() {
+    if (mcpCfg.robloxBusy || !hasBridge()) return;
+    mcpCfg.robloxBusy = 'check';
+    const seq = mcpCfg.robloxSeq;
+    native('roblox_check', {}, 'mcpcfg', null, 30000)
+      .then((value) => {
+        if (seq === mcpCfg.robloxSeq && value && value.roblox) mcpCfgRobloxSet(value.roblox);
+      })
+      .catch(() => {
+        if (seq === mcpCfg.robloxSeq && !mcpCfg.roblox) mcpCfgRobloxSet(null);
+      })
+      .finally(() => {
+        if (mcpCfg.robloxBusy === 'check') mcpCfg.robloxBusy = '';
+      });
+  }
+
+  // Sondage pendant que le panneau MCP est ouvert : 3 s en attente, 8 s une fois connecté.
+  function mcpCfgRobloxWatch() {
+    if (mcpCfg.robloxTimer) return;
+    const tick = () => {
+      mcpCfg.robloxTimer = 0;
+      if (!mcpCfg.node || !mcpCfg.node.isConnected) return;
+      mcpCfgRobloxCheck();
+      mcpCfg.robloxTimer = setTimeout(tick, mcpCfg.roblox?.ready ? 8000 : 3000);
+    };
+    mcpCfg.robloxTimer = setTimeout(tick, 3000);
+  }
+
+  function mcpCfgRobloxStop() {
+    if (mcpCfg.robloxTimer) clearTimeout(mcpCfg.robloxTimer);
+    mcpCfg.robloxTimer = 0;
+  }
+
+  function mcpCfgRobloxConnect() {
+    if (mcpCfg.robloxBusy || !hasBridge()) return;
+    mcpCfg.robloxBusy = 'connect';
+    mcpCfgRobloxPaint();
+    native('roblox_connect', {}, 'mcpcfg', null, 60000)
+      .then((value) => {
+        mcpCfg.robloxBusy = '';
+        if (value && Array.isArray(value.servers)) mcpCfg.servers = value.servers;
+        if (value && value.roblox) mcpCfgRobloxSet(value.roblox);
+        else mcpCfgRobloxSet(null);
+        mcpCfgRender();
+        const r = mcpCfg.roblox;
+        if (r?.ready) toast(t('Roblox Studio connecté.', 'Roblox Studio connected.'), 'ok');
+        else if (r?.connected) {
+          toast(
+            t('Roblox Studio connecté. Ouvre un projet dans Studio.', 'Roblox Studio connected. Open a place in Studio.'),
+            'ok'
+          );
+        } else {
+          toast(
+            t('Roblox Studio enregistré. Termine la connexion dans Studio.', 'Roblox Studio set up. Finish the connection in Studio.'),
+            'ok'
+          );
+        }
+      })
+      .catch((e) => {
+        mcpCfg.robloxBusy = '';
+        toast(mcpCfgError(e?.message || ''), 'error');
+        mcpCfgRobloxCheck();
+        mcpCfgRobloxPaint();
+      });
+  }
+
+  // Carte Roblox Studio : état, explications et boutons (Connecter, Retirer avec confirmation).
+  function mcpCfgRobloxCard() {
+    const card = U.el('div', 'fsw-mcp-roblox');
+    card.setAttribute('data-fsw-roblox-card', '');
+    card.hidden = true;
+    return card;
+  }
+
+  function mcpCfgRobloxPaint() {
+    if (!mcpCfg.node) return;
+    const card = mcpCfg.node.querySelector('[data-fsw-roblox-card]');
+    if (!card) return;
+    const r = mcpCfg.roblox;
+    const show = mcpCfgRobloxVisible();
+    card.hidden = !show;
+    if (!show) {
+      card.dataset.key = '';
+      return;
+    }
+    const confirm = mcpCfg.confirm === ROBLOX_SERVER;
+    const busy = mcpCfg.robloxBusy === 'connect';
+    const names = (r.studios || [])
+      .filter(
+        (s) =>
+          s &&
+          s.name &&
+          !/not open/i.test(String(s.state || '')) &&
+          !/unavailable/i.test(String(s.mode || ''))
+      )
+      .map((s) => String(s.name).trim())
+      .filter(Boolean);
+    const key = [r.installed, r.configured, r.connected, r.ready, r.detail, names.join(','), confirm, busy].join('|');
+    if (card.dataset.key === key) return;
+    card.dataset.key = key;
+
+    let mode = 'off';
+    if (!r.configured) mode = r.installed ? 'new' : 'off';
+    else if (!r.installed) mode = 'missing';
+    else if (r.ready) mode = 'on';
+    else if (r.connected) mode = 'open';
+    else mode = 'wait';
+    card.dataset.mode = mode;
+    card.textContent = '';
+
+    const main = U.el('div', 'fsw-mcp-roblox-main');
+    const top = U.el('div', 'fsw-mcp-top');
+    top.append(U.el('span', 'fsw-mcp-name', 'Roblox Studio'), U.el('span', 'fsw-mcp-tag', 'FS PLUS'));
+    const state = U.el('span', 'fsw-mcp-roblox-state');
+    state.setAttribute('data-state', mode);
+    const stateText =
+      mode === 'on'
+        ? t('Connecté', 'Connected') + (names.length ? ` · ${names[0]}` : '')
+        : mode === 'open'
+          ? t('Studio ouvert · aucun projet', 'Studio open · no place')
+          : mode === 'wait'
+            ? t('En attente de Roblox Studio', 'Waiting for Roblox Studio')
+            : mode === 'missing'
+              ? t('Roblox Studio introuvable', 'Roblox Studio not found')
+              : t('Pas encore connecté', 'Not connected yet');
+    if (mode === 'on') state.append(U.icon('check', 'size-3'));
+    state.append(U.el('span', '', stateText));
+    top.append(state);
+    main.append(
+      top,
+      U.el(
+        'p',
+        'fsw-mcp-roblox-desc',
+        t("L'IA lit et modifie le projet ouvert dans Roblox Studio.", 'The AI reads and edits the place open in Roblox Studio.')
+      )
+    );
+    if (mode === 'new') {
+      main.append(
+        U.el(
+          'p',
+          'fsw-mcp-roblox-hint',
+          t("Clique sur Connecter pour relier Roblox Studio à l'IA.", 'Click Connect to link Roblox Studio to the AI.')
+        )
+      );
+    } else if (mode === 'open') {
+      main.append(
+        U.el(
+          'p',
+          'fsw-mcp-roblox-hint',
+          t(
+            "Ouvre un projet dans Studio, ou demande à l'IA d'en ouvrir un.",
+            'Open a place in Studio, or ask the AI to open one.'
+          )
+        )
+      );
+    } else if (mode === 'missing') {
+      main.append(
+        U.el(
+          'p',
+          'fsw-mcp-roblox-hint',
+          t(
+            'Le serveur MCP de Roblox Studio est introuvable (mcp.bat). Mets à jour Roblox Studio, puis rouvre-le.',
+            "Roblox Studio's MCP server (mcp.bat) is missing. Update Roblox Studio, then open it again."
+          )
+        )
+      );
+    } else if (mode === 'wait') {
+      const steps = U.el('ol', 'fsw-mcp-roblox-steps');
+      steps.append(
+        U.el('li', '', t('Ouvre Roblox Studio.', 'Open Roblox Studio.')),
+        U.el(
+          'li',
+          '',
+          t(
+            'En haut à droite, clique sur Assistant, puis sur … > Manage MCP Servers (ou Settings > MCP Servers).',
+            'At the top right, click Assistant, then … > Manage MCP Servers (or Settings > MCP Servers).'
+          )
+        ),
+        U.el('li', '', t('Active « Enable Studio as MCP server ».', 'Turn on “Enable Studio as MCP server”.'))
+      );
+      main.append(
+        steps,
+        U.el(
+          'p',
+          'fsw-mcp-roblox-hint',
+          t("FS Plus se connecte tout seul dès que c'est activé.", 'FS Plus connects by itself as soon as it is on.')
+        )
+      );
+    }
+    if (r.detail && (mode === 'wait' || mode === 'missing')) {
+      const detail = U.el('p', 'fsw-mcp-roblox-detail', r.detail);
+      detail.title = r.detail;
+      main.append(detail);
+    }
+
+    const actions = U.el('div', 'fsw-mcp-roblox-actions');
+    if (confirm) {
+      const ask = U.el('div', 'fsw-mcp-confirm');
+      ask.append(U.el('span', 'fsw-mcp-ask', t('Retirer ce serveur ?', 'Remove this server?')));
+      const cancel = U.el('button', 'fsw-mcp-mini', t('Annuler', 'Cancel'));
+      cancel.type = 'button';
+      cancel.addEventListener('click', () => {
+        mcpCfgConfirmClear();
+        mcpCfgRobloxPaint();
+      });
+      const yes = U.el('button', 'fsw-mcp-mini fsw-mcp-danger', t('Retirer', 'Remove'));
+      yes.type = 'button';
+      yes.addEventListener('click', () => mcpCfgRemove(ROBLOX_SERVER));
+      ask.append(cancel, yes);
+      actions.append(ask);
+    } else {
+      if (r.installed && !r.connected) {
+        const connect = U.el(
+          'button',
+          'fsw-mcp-roblox-btn fsw-mcp-roblox-primary',
+          busy ? t('Connexion…', 'Connecting…') : t('Connecter', 'Connect')
+        );
+        connect.type = 'button';
+        connect.disabled = busy;
+        connect.addEventListener('click', () => mcpCfgRobloxConnect());
+        actions.append(connect);
+      }
+      if (r.configured) {
+        const remove = U.el('button', 'fsw-mcp-roblox-btn', t('Retirer', 'Remove'));
+        remove.type = 'button';
+        remove.addEventListener('click', () => {
+          mcpCfgConfirmClear();
+          mcpCfg.confirm = ROBLOX_SERVER;
+          mcpCfg.confirmTimer = setTimeout(() => {
+            mcpCfg.confirmTimer = 0;
+            if (mcpCfg.confirm === ROBLOX_SERVER) {
+              mcpCfg.confirm = '';
+              mcpCfgRobloxPaint();
+            }
+          }, 4000);
+          mcpCfgRobloxPaint();
+        });
+        actions.append(remove);
+      }
+    }
+    card.append(main, actions);
   }
 
   // Carte d'un serveur local : nom lisible, type, badge éventuel, détail (commande ou URL), retrait.
@@ -5230,6 +5527,7 @@
   function mcpCfgRender() {
     if (!mcpCfg.node) return;
     mcpCfgRenderJournal();
+    mcpCfgRobloxPaint();
     const list = mcpCfg.node.querySelector('[data-fsw-mcp-list]');
     if (!list) return;
     list.textContent = '';
@@ -5240,23 +5538,27 @@
       list.append(box);
       return;
     }
-    if (!servers.length) {
-      const box = U.el('div', 'border-border rounded-lg border border-dashed px-4 py-6 text-center');
-      box.append(
-        U.el(
-          'p',
-          'text-muted-foreground text-sm',
-          t(
-            'Aucun serveur local. Ajoute un serveur MCP installé sur cet ordinateur (Blender, Roblox Studio, etc.).',
-            'No local server. Add an MCP server installed on this computer (Blender, Roblox Studio, etc.).'
+    // Roblox Studio a sa propre carte au-dessus de la liste : les autres serveurs restent ici.
+    const others = servers.filter((server) => server && server.name !== ROBLOX_SERVER);
+    if (!others.length) {
+      if (!mcpCfgRobloxVisible()) {
+        const box = U.el('div', 'border-border rounded-lg border border-dashed px-4 py-6 text-center');
+        box.append(
+          U.el(
+            'p',
+            'text-muted-foreground text-sm',
+            t(
+              'Aucun serveur local. Ajoute un serveur MCP installé sur cet ordinateur (Blender, Roblox Studio, etc.).',
+              'No local server. Add an MCP server installed on this computer (Blender, Roblox Studio, etc.).'
+            )
           )
-        )
-      );
-      list.append(box);
+        );
+        list.append(box);
+      }
       return;
     }
     const cards = U.el('div', 'fsw-mcp-cards');
-    for (const server of servers) cards.append(mcpCfgCard(server));
+    for (const server of others) cards.append(mcpCfgCard(server));
     list.append(cards);
   }
 
@@ -5265,6 +5567,7 @@
     native('remove', { name }, 'mcpcfg')
       .then((value) => {
         mcpCfgSetServers(value);
+        mcpCfgRobloxCheck();
         toast(t('Serveur local retiré.', 'Local server removed.'), 'ok');
       })
       .catch((e) => {
@@ -5303,7 +5606,8 @@
     list.setAttribute('data-fsw-mcp-list', '');
     const journal = U.el('div', 'fsw-mcp-journal');
     journal.setAttribute('data-fsw-mcp-journal', '');
-    section.append(head, list, journal);
+    const roblox = mcpCfgRobloxCard();
+    section.append(head, roblox, list, journal);
     mcpCfgRenderJournal();
     return section;
   }
@@ -5313,6 +5617,7 @@
     if (!official) {
       // Réglages fermés (ou autre onglet) : retire le bloc et le dialogue éventuel.
       if (mcpCfg.dialog) mcpCfgDialogClose();
+      mcpCfgRobloxStop();
       if (mcpCfg.node) {
         const node = mcpCfg.node;
         mcpCfg.node = null;
@@ -5325,6 +5630,8 @@
     official.insertAdjacentElement('afterend', mcpCfg.node);
     mcpCfgRender();
     mcpCfgLoad();
+    mcpCfgRobloxCheck();
+    mcpCfgRobloxWatch();
   }
 
   function mcpCfgSchedule() {

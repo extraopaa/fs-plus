@@ -41,8 +41,10 @@ Tout est dans `work-core/src/mcp.rs` (partagé Windows/macOS). FS Plus est auton
 uniquement son propre fichier `<données FS Plus>/mcp.json` (format `mcpServers` : `command`,
 `args`, `env`, `cwd`, `url`, `headers`, `disabled`, `timeout`). Au premier lancement,
 `ensure_config` le crée avec `discover` : Roblox Studio si `%LOCALAPPDATA%\Roblox\mcp.bat` existe
-(Windows) et Blender si `<données FS Plus>/mcp/blender/Scripts/blender-mcp.exe` (Windows) ou
-`bin/blender-mcp` (macOS) existe ; ce dossier contient le serveur MCP de Blender propre à FS Plus
+(Windows), ou `StudioMCP` dans `/Applications/RobloxStudio.app/Contents/MacOS` ou
+`~/Applications/RobloxStudio.app/Contents/MacOS` (macOS, via `roblox_command`), et Blender si
+`<données FS Plus>/mcp/blender/Scripts/blender-mcp.exe` (Windows) ou `bin/blender-mcp` (macOS)
+existe ; ce dossier contient le serveur MCP de Blender propre à FS Plus
 (paquet `blender-mcp`, avec `mcp` 1.x). Un fichier existant n'est jamais réécrit. Sessions MCP
 gardées ouvertes (relancées si la config change ou si le serveur tombe), transport stdio
 (processus enfant sans fenêtre ; `.cmd`/`.bat` et commandes du PATH par `cmd.exe` ; `${VAR}`
@@ -69,6 +71,30 @@ appelle `fsmcp tools <serveur>`) et le bloc **Journal des appels** (`data-fsw-mc
 liste) montre les 30 derniers appels `fsmcp` gardés dans `fsp-mcp:journal` par `loader/src/mcp.js`
 (heure, OK ou Échec, commande courte, début de sortie, jamais l'argument complet ni la réponse
 entière), avec le bouton **Vider** ; l'événement `fsw-mcp:journal` le met à jour en direct.
+
+Carte **Roblox Studio** (connexion simplifiée) : dans le bloc « Serveurs locaux », la carte
+technique de `Roblox_Studio` est remplacée par une carte dédiée (styles `.fsw-mcp-roblox*`,
+attribut `data-fsw-roblox-card`, état `mcpCfg.roblox` dans `loader/src/work/app.js`), affichée en
+tête dès que Roblox Studio est installé (`mcp.bat` sur Windows, `StudioMCP` du paquet Roblox
+Studio sur macOS) ou que l'entrée existe déjà ; le nom `Roblox_Studio` est retiré de la liste des
+cartes compactes. Elle montre l'état en direct : **Connecté · <projet>** (vert), **Studio ouvert ·
+aucun projet**, **En attente de Roblox Studio** ou **Roblox Studio introuvable**, avec les étapes à
+faire dans Studio (Assistant > … > Manage MCP Servers > Enable Studio as MCP server), et deux
+actions : **Connecter** et **Retirer** (confirmation). Côté natif, `work_core::mcp` expose
+`ROBLOX_SERVER` (`Roblox_Studio`), `roblox_command()` (commande de lancement détectée),
+`roblox_status(data_dir)` (état `installed`, `configured`, `server`, `connected`, `ready`,
+`studios`, `detail`) et `roblox_connect(data_dir)` (écrit ou remplace l'entrée `Roblox_Studio`
+dans `mcp.json`, ferme l'ancienne session puis attend jusqu'à 10 s que Studio rejoigne le proxy
+MCP). Le pont `mcpcfg` accepte deux opérations de plus : `roblox_check` ->
+`{ "roblox": {...} }` et `roblox_connect` -> `{ "servers": [...], "roblox": {...} }`
+(`loader/src/mcp.rs` et `mac/src/mcp.rs`). La page interroge `roblox_check` toutes les 3 s (8 s une
+fois connecté) tant que le panneau MCP est ouvert ; la carte n'est redessinée que quand son état
+change (`mcpCfgRobloxPaint`). `loader/src/mcp.js` ajoute aussi à la consigne des serveurs locaux,
+quand `Roblox_Studio` est présent, de commencer par `fsmcp call Roblox_Studio list_roblox_studios
+'{}'`, de passer l'`id` du Studio en `studio_id` à chaque outil Roblox et d'ouvrir un projet
+(`list_place` puis `open_place`) si `state` vaut « Place is not open ». Tests :
+`cargo test --manifest-path work-core/Cargo.toml` (écriture/remplacement de l'entrée
+`Roblox_Studio`, lecture de `list_roblox_studios`, Studio sur la page d'accueil ou avec un projet).
 
 La ligne **GitHub** de la section Apps du panneau MCP est reprise par FS Plus : le badge
 « Prochainement » et le bouton officiel désactivé sont masqués (`data-fsw-gh-hide`) et remplacés
@@ -965,7 +991,7 @@ Sur macOS :
 
 1. Augmenter la version dans `loader/Cargo.toml`, `setup/Cargo.toml` et `mac/Cargo.toml` (ainsi que
    `loader/Cargo.lock` et `setup/Cargo.lock`). La version actuelle est une **release candidate** :
-   `1.0.0-rc.1`, avec le tag `v1.0.0-rc.1`. L'ordre est `1.0.0-rc.1`, puis `1.0.0-rc.2`, puis la
+   `1.0.0-rc.2`, avec le tag `v1.0.0-rc.2`. L'ordre est `1.0.0-rc.1`, puis `1.0.0-rc.2`, puis la
    version finale `1.0.0` (`number()` dans `loader/src/update.rs` et `mac/src/update.rs` classe les
    pré-versions avant la finale : `0.3.0-alpha.53` < `1.0.0-rc.1` < `1.0.0-rc.2` < `1.0.0`).
 2. Placer `fsplus.dylib` (et la version macOS) dans `dist\`, puis lancer `.\release.ps1` : il signe

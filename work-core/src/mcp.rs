@@ -209,18 +209,8 @@ fn parse_server(name: &str, raw: &Value) -> Result<Option<Server>, String> {
 /// de FS Plus, `<données FS Plus>/mcp/blender`).
 fn discover(data_dir: &Path) -> Value {
     let mut servers = serde_json::Map::new();
-    #[cfg(windows)]
-    if let Some(local) = std::env::var_os("LOCALAPPDATA") {
-        let bat = PathBuf::from(local).join("Roblox").join("mcp.bat");
-        if bat.is_file() {
-            servers.insert(
-                "Roblox_Studio".into(),
-                json!({
-                    "command": "cmd.exe",
-                    "args": ["/c", bat.to_string_lossy()]
-                }),
-            );
-        }
+    if let Some((command, args)) = roblox_command() {
+        servers.insert(ROBLOX_SERVER.into(), roblox_entry(&command, &args));
     }
     let blender = if cfg!(windows) {
         data_dir
@@ -543,6 +533,197 @@ pub fn remove_server(data_dir: &Path, name: &str) -> Result<(), String> {
     write_root(&file, &root)?;
     drop_session(name);
     Ok(())
+}
+
+// --- Roblox Studio (serveur MCP officiel intégré à Studio, enregistré par FS Plus) --------------
+
+/// Nom du serveur Roblox Studio dans `mcp.json` (nom officiel de Roblox).
+pub const ROBLOX_SERVER: &str = "Roblox_Studio";
+
+/// Commande qui lance le serveur MCP intégré à Roblox Studio, si Roblox Studio est installé :
+/// `%LOCALAPPDATA%\Roblox\mcp.bat` (lancé par `cmd.exe`) sur Windows, le binaire `StudioMCP` de
+/// l'application sur macOS.
+pub fn roblox_command() -> Option<(String, Vec<String>)> {
+    #[cfg(windows)]
+    if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+        let bat = PathBuf::from(local).join("Roblox").join("mcp.bat");
+        if bat.is_file() {
+            return Some((
+                "cmd.exe".into(),
+                vec!["/c".into(), bat.to_string_lossy().into_owned()],
+            ));
+        }
+    }
+    #[cfg(not(windows))]
+    if let Some(home) = std::env::var_os("HOME") {
+        let home = PathBuf::from(home);
+        for folder in [PathBuf::from("/Applications"), home.join("Applications")] {
+            let binary = folder
+                .join("RobloxStudio.app")
+                .join("Contents")
+                .join("MacOS")
+                .join("StudioMCP");
+            if binary.is_file() {
+                return Some((binary.to_string_lossy().into_owned(), Vec::new()));
+            }
+        }
+    }
+    None
+}
+
+/// Entrée `mcp.json` de Roblox Studio à partir de sa commande.
+fn roblox_entry(command: &str, args: &[String]) -> Value {
+    if args.is_empty() {
+        json!({ "command": command })
+    } else {
+        json!({ "command": command, "args": args })
+    }
+}
+
+/// Écrit ou remplace un serveur dans `mcp.json` (clé `mcpServers` ou `servers` existante) et
+/// ferme sa session ouverte : elle se rouvrira au prochain appel.
+fn put_server(data_dir: &Path, name: &str, entry: &Value) -> Result<(), String> {
+    ensure_config(data_dir);
+    let file = data_dir.join("mcp.json");
+    let mut root = read_root(&file)?;
+    let existing = {
+        let obj = root.as_object().ok_or("mcp.json must be a JSON object")?;
+        if obj.get("mcpServers").is_some_and(|v| !v.is_object()) {
+            return Err("mcpServers in mcp.json is not an object".into());
+        }
+        server_key(&root)
+    };
+    let key = match existing {
+        Some(key) => key,
+        None => {
+            root.as_object_mut()
+                .expect("root is an object")
+                .insert("mcpServers".into(), json!({}));
+            "mcpServers"
+        }
+    };
+    let servers = root
+        .get_mut(key)
+        .and_then(Value::as_object_mut)
+        .ok_or("mcp.json is not valid JSON")?;
+    servers.insert(name.to_owned(), entry.clone());
+    write_root(&file, &root)?;
+    drop_session(name);
+    Ok(())
+}
+
+/// Liste des Studio renvoyée par l'outil `list_roblox_studios` (`{"studios": [...]}`), ou None si
+/// le texte n'est pas ce JSON. Chaque Studio est réduit à `{id, name, placeId, mode, state}`.
+fn parse_roblox_studios(text: &str) -> Option<Vec<Value>> {
+    let trimmed = text.trim();
+    let start = trimmed.find('{')?;
+    let end = trimmed.rfind('}')?;
+    if end <= start {
+        return None;
+    }
+    let value: Value = serde_json::from_str(&trimmed[start..=end]).ok()?;
+    let studios = value.get("studios")?.as_array()?;
+    Some(
+        studios
+            .iter()
+            .filter(|studio| studio.is_object())
+            .map(|studio| {
+                json!({
+                    "id": studio.get("id").cloned().unwrap_or(Value::Null),
+                    "name": studio.get("name").cloned().unwrap_or(Value::Null),
+                    "placeId": studio.get("placeId").cloned().unwrap_or(Value::Null),
+                    "mode": studio.get("mode").cloned().unwrap_or(Value::Null),
+                    "state": studio.get("state").cloned().unwrap_or(Value::Null),
+                })
+            })
+            .collect(),
+    )
+}
+
+/// Vrai si ce Studio a un projet ouvert : nom non vide, mode disponible et état sans « not open »
+/// (sur la page d'accueil : `mode: "Unavailable"`, `name: null`, `state: "Place is not open"`).
+fn roblox_place_open(studio: &Value) -> bool {
+    let name = studio
+        .get("name")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .unwrap_or("");
+    if name.is_empty() {
+        return false;
+    }
+    let mode = studio.get("mode").and_then(Value::as_str).unwrap_or("");
+    if mode.eq_ignore_ascii_case("unavailable") {
+        return false;
+    }
+    let state = studio
+        .get("state")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    !state.contains("not open")
+}
+
+/// État de la connexion à Roblox Studio pour la page : `{ "installed", "configured", "server",
+/// "connected", "ready", "studios", "detail" }`. `configured` : entrée `Roblox_Studio` active dans
+/// `mcp.json`. `connected` : le serveur MCP de Studio répond et liste au moins un Studio.
+/// `ready` : au moins un Studio a un projet ouvert. `detail` : erreur courte du serveur, sinon "".
+pub fn roblox_status(data_dir: &Path) -> Value {
+    let installed = roblox_command().is_some();
+    let configured = settings(data_dir).iter().any(|setting| {
+        setting.name == ROBLOX_SERVER
+            && !setting.disabled
+            && !(setting.command.is_empty() && setting.url.is_empty())
+    });
+    let mut studios: Vec<Value> = Vec::new();
+    let mut detail = String::new();
+    let mut connected = false;
+    let mut ready = false;
+    if configured {
+        let answer = run(
+            &format!("fsmcp call {ROBLOX_SERVER} list_roblox_studios '{{}}'"),
+            data_dir,
+        );
+        if let Some(list) = parse_roblox_studios(&answer.text) {
+            connected = !list.is_empty();
+            ready = list.iter().any(roblox_place_open);
+            studios = list;
+        } else if !answer.text.trim().is_empty()
+            && !answer.text.to_ascii_lowercase().contains("no roblox studio")
+        {
+            detail = one_line(&answer.text, 300);
+        }
+    }
+    json!({
+        "installed": installed,
+        "configured": configured,
+        "server": ROBLOX_SERVER,
+        "connected": connected,
+        "ready": ready,
+        "studios": studios,
+        "detail": detail,
+    })
+}
+
+/// Enregistre (ou répète) le serveur Roblox Studio dans `mcp.json` avec la commande détectée,
+/// puis attend jusqu'à 10 s que Studio rejoigne le serveur MCP (il s'y branche quelques secondes
+/// après son démarrage). Renvoie l'état final (`roblox_status`).
+pub fn roblox_connect(data_dir: &Path) -> Result<Value, String> {
+    let Some((command, args)) = roblox_command() else {
+        return Err(
+            "Roblox Studio not found: its MCP server (mcp.bat or StudioMCP) is missing. Update Roblox Studio, then open it once."
+                .into(),
+        );
+    };
+    put_server(data_dir, ROBLOX_SERVER, &roblox_entry(&command, &args))?;
+    let mut status = roblox_status(data_dir);
+    for _ in 0..10 {
+        if status["connected"] == json!(true) {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(1000));
+        status = roblox_status(data_dir);
+    }
+    Ok(status)
 }
 
 // --- GitHub (serveur MCP officiel, installe et lance par FS Plus) ------------------------------
@@ -2337,6 +2518,93 @@ mod tests {
             std::fs::read_to_string(base.join("mcp.json")).unwrap(),
             "{\"mcpServers\": {}}"
         );
+        std::fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
+    fn parses_roblox_studios() {
+        assert_eq!(parse_roblox_studios("{\"studios\":[]}").unwrap().len(), 0);
+        // Page d'accueil de Studio : aucun projet ouvert.
+        let home = parse_roblox_studios(
+            "{\"studios\":[{\"id\":\"abc\",\"mode\":\"Unavailable\",\"name\":null,\"state\":\"Place is not open\"}]}",
+        )
+        .unwrap();
+        assert_eq!(home.len(), 1);
+        assert_eq!(home[0]["id"], json!("abc"));
+        assert!(!roblox_place_open(&home[0]));
+        // Projet ouvert, avec du texte autour du JSON.
+        let place = parse_roblox_studios(
+            "Texte avant {\"studios\":[{\"id\":\"def\",\"name\":\"Baseplate\",\"placeId\":123,\"mode\":\"Edit\"}]} texte après",
+        )
+        .unwrap();
+        assert_eq!(place.len(), 1);
+        assert_eq!(place[0]["name"], json!("Baseplate"));
+        assert_eq!(place[0]["placeId"], json!(123));
+        assert_eq!(place[0]["state"], Value::Null);
+        assert!(roblox_place_open(&place[0]));
+        // Un Studio sans nom, en mode indisponible ou dont le projet n'est pas ouvert : pas prêt.
+        assert!(!roblox_place_open(&json!({"name": " ", "mode": "Edit"})));
+        assert!(!roblox_place_open(&json!({"name": "Place", "mode": "Unavailable"})));
+        assert!(!roblox_place_open(&json!({"name": "Place", "mode": "Edit", "state": "place is not open"})));
+        assert!(parse_roblox_studios("No Roblox Studio instances are connected").is_none());
+        assert!(parse_roblox_studios("{\"studios\": 3}").is_none());
+        assert!(parse_roblox_studios("{bad}").is_none());
+    }
+
+    #[test]
+    fn writes_roblox_server_entry() {
+        let base = temp_dir("roblox-put");
+        std::fs::write(
+            base.join("mcp.json"),
+            r#"{"mcpServers": {"blender": {"command": "b.exe"}, "Roblox_Studio": {"command": "old.exe", "disabled": true}}}"#,
+        )
+        .unwrap();
+        let args = vec!["/c".to_owned(), "C:\\Roblox\\mcp.bat".to_owned()];
+        put_server(&base, ROBLOX_SERVER, &roblox_entry("cmd.exe", &args)).unwrap();
+        let root: Value =
+            serde_json::from_str(&std::fs::read_to_string(base.join("mcp.json")).unwrap()).unwrap();
+        assert_eq!(root["mcpServers"]["Roblox_Studio"]["command"], json!("cmd.exe"));
+        assert_eq!(
+            root["mcpServers"]["Roblox_Studio"]["args"],
+            json!(["/c", "C:\\Roblox\\mcp.bat"])
+        );
+        assert!(root["mcpServers"]["Roblox_Studio"].get("disabled").is_none());
+        assert_eq!(root["mcpServers"]["blender"]["command"], json!("b.exe"));
+        // Fichier au format VS Code (`servers`) : la clé existante est gardée.
+        let other = temp_dir("roblox-vscode");
+        std::fs::write(other.join("mcp.json"), r#"{"servers": {"a": {"command": "a.exe"}}}"#).unwrap();
+        put_server(&other, ROBLOX_SERVER, &roblox_entry("/Applications/StudioMCP", &[])).unwrap();
+        let root: Value =
+            serde_json::from_str(&std::fs::read_to_string(other.join("mcp.json")).unwrap()).unwrap();
+        assert!(root.get("mcpServers").is_none());
+        assert_eq!(
+            root["servers"]["Roblox_Studio"]["command"],
+            json!("/Applications/StudioMCP")
+        );
+        assert!(root["servers"]["Roblox_Studio"].get("args").is_none());
+        assert_eq!(root["servers"]["a"]["command"], json!("a.exe"));
+        // JSON invalide : erreur claire, fichier non modifié.
+        let bad = temp_dir("roblox-bad");
+        std::fs::write(bad.join("mcp.json"), "{pas du json").unwrap();
+        let error = put_server(&bad, ROBLOX_SERVER, &roblox_entry("x", &[])).unwrap_err();
+        assert_eq!(error, "mcp.json is not valid JSON");
+        assert_eq!(std::fs::read_to_string(bad.join("mcp.json")).unwrap(), "{pas du json");
+        std::fs::remove_dir_all(base).unwrap();
+        std::fs::remove_dir_all(other).unwrap();
+        std::fs::remove_dir_all(bad).unwrap();
+    }
+
+    #[test]
+    fn roblox_status_without_server() {
+        let base = temp_dir("roblox-status");
+        std::fs::write(base.join("mcp.json"), "{\"mcpServers\": {}}").unwrap();
+        let status = roblox_status(&base);
+        assert_eq!(status["configured"], json!(false));
+        assert_eq!(status["connected"], json!(false));
+        assert_eq!(status["ready"], json!(false));
+        assert_eq!(status["studios"], json!([]));
+        assert_eq!(status["detail"], json!(""));
+        assert_eq!(status["server"], json!(ROBLOX_SERVER));
         std::fs::remove_dir_all(base).unwrap();
     }
 

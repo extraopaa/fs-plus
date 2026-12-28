@@ -159,6 +159,8 @@
         const able = ready && servers.length > 0 && body.clientTools?.includes('run_command');
         if (!able || told.has(chat) || !body[field]) return options;
         told.add(chat);
+        // Consigne propre au serveur Roblox Studio, ajoutée seulement s'il est configuré.
+        const roblox = servers.some((name) => /^roblox_studio$/i.test(String(name)));
         body[field] +=
           '\n\n(Des serveurs MCP locaux sont installés sur mon PC et branchés dans FS Plus : ' +
           servers.join(', ') +
@@ -168,7 +170,11 @@
           'texte ou code (par exemple execute_blender_code), ne mets pas de JSON : écris ' +
           '`fsmcp call blender execute_blender_code` suivi du code directement, même sur plusieurs ' +
           'lignes. Lance toujours la commande fsmcp telle quelle, sans python ni heredoc. ' +
-          'Utilise-les quand ma demande en a besoin ; si un appel échoue, dis-le simplement.)';
+          'Utilise-les quand ma demande en a besoin ; si un appel échoue, dis-le simplement.' +
+          (roblox
+            ? " Pour Roblox Studio : commence par `fsmcp call Roblox_Studio list_roblox_studios '{}'` (pas d'autre argument), puis passe l'`id` du Studio dans `studio_id` à chaque autre outil Roblox. Si la liste est vide, dis à l'utilisateur d'ouvrir Roblox Studio et d'activer « Enable Studio as MCP server » dans Assistant > … > Manage MCP Servers (ou Settings > MCP Servers). Si un Studio indique `state: \"Place is not open\"`, ouvre un projet avec `list_place` puis `open_place`, ou demande à l'utilisateur d'en ouvrir un."
+            : '') +
+          ')';
       }
       return { ...options, body: JSON.stringify(body) };
     };

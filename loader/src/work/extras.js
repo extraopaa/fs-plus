@@ -701,6 +701,7 @@
         body: [
           'FS Plus branche les serveurs MCP locaux (Blender, Roblox Studio...) et les apps connectées (GitHub, Notion, Canva, Figma, Stripe...) dans les outils de l’IA.',
           'Dans Paramètres > MCP, ajoute un serveur local, connecte une app en un clic, consulte le journal des appels ou teste un serveur.',
+          'Pour Roblox Studio, la carte **Roblox Studio** de **Serveurs locaux** a un bouton **Connecter** : FS Plus l’enregistre, affiche l’état en direct (connecté, aucun projet ouvert, en attente) et les étapes à faire dans Studio.',
         ],
       },
       en: {
@@ -708,6 +709,7 @@
         body: [
           'FS Plus plugs local MCP servers (Blender, Roblox Studio...) and connected apps (GitHub, Notion, Canva, Figma, Stripe...) into the AI tools.',
           'In Settings > MCP, add a local server, connect an app in one click, check the call log or test a server.',
+          'For Roblox Studio, the **Roblox Studio** card in **Local servers** has a **Connect** button: FS Plus registers it, shows the live status (connected, no place open, waiting) and the steps to do in Studio.',
         ],
       },
     },

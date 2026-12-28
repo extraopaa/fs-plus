@@ -3,8 +3,8 @@
 </p>
 
 <p align="center">
-  <b><a href="../../releases/download/v1.0.0-rc.1/FS-Plus-Setup.exe">⬇️ Télécharger la release candidate pour Windows</a></b>
-  &nbsp;·&nbsp; <b><a href="../../releases/download/v1.0.0-rc.1/FS-Plus-macOS.dmg">🍎 Télécharger la release candidate pour macOS</a></b>
+  <b><a href="../../releases/download/v1.0.0-rc.2/FS-Plus-Setup.exe">⬇️ Télécharger la release candidate pour Windows</a></b>
+  &nbsp;·&nbsp; <b><a href="../../releases/download/v1.0.0-rc.2/FS-Plus-macOS.dmg">🍎 Télécharger la release candidate pour macOS</a></b>
   &nbsp;·&nbsp; <a href="../../releases">Nouveautés</a>
   &nbsp;·&nbsp; <a href="../../issues/new/choose">Signaler un problème</a>
 </p>
@@ -20,7 +20,7 @@ retire quand tu veux.
 
 ### Version 1.0 release candidate
 
-Cette version est une **release candidate** (`1.0.0-rc.1`) : c'est toujours une **pré-version**, en
+Cette version est une **release candidate** (`1.0.0-rc.2`) : c'est toujours une **pré-version**, en
 phase de test. Les fonctions peuvent encore changer avant la version finale `1.0.0`. Les retours et
 les corrections sont bienvenus avant cette finale.
 
@@ -30,7 +30,7 @@ les corrections sont bienvenus avant cette finale.
 |---|---|
 | 🫧 **Liquid Glass** | L'interface devient du verre et déforme en direct ce qui se trouve derrière. Six styles (Regular, Frosted, Dome, Clair, Océan, Discret), 11 réglages et une apparence automatique (suivre Windows ou la nuit). Sur Windows, le verre en direct reprend aussi un fond d'écran animé (Wallpaper Engine, Lively...) à la place du fond fixe ; sans fond animé, rien ne change. Sur Mac, le verre en direct réfracte aussi ce qui se trouve derrière la fenêtre ; sans l'autorisation d'enregistrement de l'écran, il utilise une photo du fond d'écran. Les onglets **Colocs** et **Planifier** suivent aussi le verre : leurs panneaux et leurs fenêtres deviennent du verre dépoli teinté (bleu pour Colocs, ambré pour Planifier). |
 | 🖱️ **Contrôle du PC** | Demande à l'IA d'agir sur ton PC : elle voit l'écran, bouge la souris et tape au clavier. Elle peut cliquer par nom, zoomer sur une zone, coller du texte par le presse-papiers, survoler, attendre un élément ou que l'écran soit stable, lire le texte d'une fenêtre, lister les fenêtres ou n'en voir qu'une seule, choisir l'écran et consulter le journal de ses actions. Un bandeau avec **Arrêter** suit le travail, et une option demande ton accord avant chaque clic. Pendant qu'elle travaille, ses étapes sont réunies dans une seule carte « N actions sur ton ordinateur » dans la conversation. Désactivé par défaut. Sur Mac, autorise FS Plus dans **Réglages Système > Confidentialité et sécurité** (Accessibilité et Enregistrement de l'écran). |
-| 🧩 **MCP locaux** | L'IA utilise les serveurs MCP installés sur ton PC (Blender, Roblox Studio...) avec ses outils habituels, sans serveur public ni tunnel. FS Plus a son propre fichier de serveurs, `mcp.json` dans son dossier : il est créé au premier lancement avec Blender et Roblox Studio s'ils sont détectés sur le PC. Dans **Paramètres > MCP**, le bloc **Serveurs locaux** les présente en cartes compactes (nom lisible et type **Commande** ou **URL**) et permet d'en ajouter ou d'en retirer un à la main (commande ou URL locale). La section **Apps** est une grille compacte de cartes avec une barre **Rechercher une app…**, des filtres (**Toutes**, **Connectées**, **Travail**, **Développement**, **Création**, **Finance & web**) et les apps connectées en premier. La ligne **GitHub** de la section Apps a un bouton **Connecter** propre à FS Plus : il installe le serveur MCP GitHub officiel et branche ton compte GitHub dans tes conversations par une autorisation dans le navigateur, sans jeton à créer. Les lignes **Canva, Notion, Figma, Sentry, Stripe, Atlassian, GitLab, Cloudflare...** (32 apps, liste ci-dessous) de la section Apps ont aussi leur bouton **Connecter** : une autorisation dans le navigateur et l'IA utilise l'app avec `fsmcp`, sans jeton à créer. Chaque serveur local a un bouton **Tester** et un journal des 30 derniers appels. |
+| 🧩 **MCP locaux** | L'IA utilise les serveurs MCP installés sur ton PC (Blender, Roblox Studio...) avec ses outils habituels, sans serveur public ni tunnel. FS Plus a son propre fichier de serveurs, `mcp.json` dans son dossier : il est créé au premier lancement avec Blender et Roblox Studio s'ils sont détectés sur le PC. Dans **Paramètres > MCP**, le bloc **Serveurs locaux** les présente en cartes compactes (nom lisible et type **Commande** ou **URL**) et permet d'en ajouter ou d'en retirer un à la main (commande ou URL locale). La section **Apps** est une grille compacte de cartes avec une barre **Rechercher une app…**, des filtres (**Toutes**, **Connectées**, **Travail**, **Développement**, **Création**, **Finance & web**) et les apps connectées en premier. La ligne **GitHub** de la section Apps a un bouton **Connecter** propre à FS Plus : il installe le serveur MCP GitHub officiel et branche ton compte GitHub dans tes conversations par une autorisation dans le navigateur, sans jeton à créer. Les lignes **Canva, Notion, Figma, Sentry, Stripe, Atlassian, GitLab, Cloudflare...** (32 apps, liste ci-dessous) de la section Apps ont aussi leur bouton **Connecter** : une autorisation dans le navigateur et l'IA utilise l'app avec `fsmcp`, sans jeton à créer. La carte **Roblox Studio** est simplifiée : elle n'apparaît que si Roblox Studio est installé ou configuré, un bouton **Connecter** enregistre le serveur, et la carte affiche l'état en direct (**Connecté · nom du projet**, **Studio ouvert · aucun projet**, **En attente de Roblox Studio**, **Roblox Studio introuvable**) avec les étapes à faire dans Studio si besoin. Chaque autre serveur local a un bouton **Tester** et un journal des 30 derniers appels. |
 | 🎓 **Marketplace de skills** | Dans **Skills**, un bloc **Marketplace** (badge FS PLUS) propose 12 skills prêts à l'emploi : fiche de révision, quiz d'entraînement, tuteur maths, plan de devoirs, dissertation, explication simple, correction de devoir, vocabulaire de langue, Grand oral, résumé de livre, recherche fiable, prise de notes. Le bouton **Ajouter** enregistre vraiment le skill dans ton compte FranceStudent : il arrive dans **Mes skills**, devient actif dans le chat et s'appelle avec `$Nom-du-skill`. Filtres par catégorie, bouton **Masquer** et mention **Ajouté** pour les skills déjà dans ton compte. Des pastilles donnent aussi accès aux marketplaces Anthropic (**Anthropic Skills**, **Anthropic Travail**, **Anthropic Plugins**) et **+ Ajouter** accepte un marketplace personnalisé par son dépôt GitHub : **Ajouter** installe le skill avec ses fichiers annexes. |
 | 🐾 **Compagnon** | Un compagnon de bureau (Windows) : une petite fenêtre transparente, toujours au-dessus des autres fenêtres, affiche le personnage de ton choix parmi les 60 pets de FranceStudent IA (Ours, Lapin, Chat, Dinosaure, Renard, Pingouin, Chevalier, Robot facteur...). Il suit l'activité réelle de l'IA : au repos il cligne des yeux et regarde vers la souris, quand l'IA réfléchit puis travaille il s'anime avec une bulle « Réfléchit… » puis « Au travail… », à la fin d'une réponse il rebondit avec « Prêt », en cas d'erreur il secoue la tête avec « Bloqué ». Clique dessus pour une petite réaction, glisse-le où tu veux (sa place est retenue), clic droit pour le menu (choisir un personnage, masquer, projet d'origine). Le bouton patte dans la barre du haut règle tout : personnage, taille, bulles. Adapté du projet open source [Compagnon France Student IA (non officiel)](https://github.com/leo51500/Compagnon-France-Student-IA-Non-Officiel) de **leo51500**. |
 | 🧪 **Mode Work (ultra expérimental)** | Un espace de travail intégré à l'application : agents (Plan, Build, Équipe, Codeur, Reviewer, Testeur), fil d'activité en direct avec chrono et sous-agents, fichiers modifiés avec Git (**Commit**, **Push**, **Créer une PR**), fichiers du projet, actions de l'IA avec annulation (**Tout annuler**), terminal et sessions. La barre supérieure et le panneau de droite prennent leur place sans rien recouvrir. Détails ci-dessous. |
@@ -51,7 +51,7 @@ les corrections sont bienvenus avant cette finale.
 ## Installer
 
 1. Installe d'abord **FranceStudent IA**. Si tu as encore **FranceStudent GPT**, son ancien nom, mets-la à jour.
-2. Télécharge [**FS-Plus-Setup.exe**](../../releases/download/v1.0.0-rc.1/FS-Plus-Setup.exe) et lance-le.
+2. Télécharge [**FS-Plus-Setup.exe**](../../releases/download/v1.0.0-rc.2/FS-Plus-Setup.exe) et lance-le.
 3. Ferme l'application, puis rouvre-la.
 
 Les réglages sont dans **Paramètres > Apparence**.
@@ -61,7 +61,7 @@ Les réglages sont dans **Paramètres > Apparence**.
 ### Sur macOS (alpha)
 
 1. Installe d'abord **FranceStudent IA**, puis ferme-la.
-2. Télécharge [**FS-Plus-macOS.dmg**](../../releases/download/v1.0.0-rc.1/FS-Plus-macOS.dmg), ouvre-le et glisse **FS Plus** dans Applications.
+2. Télécharge [**FS-Plus-macOS.dmg**](../../releases/download/v1.0.0-rc.2/FS-Plus-macOS.dmg), ouvre-le et glisse **FS Plus** dans Applications.
 3. Au premier lancement, fais un clic droit sur **FS Plus** puis **Ouvrir** (l'application n'est pas notariée). Si macOS refuse : **Réglages Système > Confidentialité et sécurité > Ouvrir quand même**.
 4. Ouvre ensuite **FS Plus** : il lance une copie de FranceStudent IA avec l'addon, sans modifier l'application installée.
 
@@ -337,12 +337,32 @@ public ni tunnel. Il faut que les outils de l'ordinateur soient activés dans l'
 
 FS Plus a son propre fichier de serveurs : `%LOCALAPPDATA%\FS Plus\mcp.json` sur Windows
 (`~/Library/Application Support/FS Plus/mcp.json` sur Mac). Il est créé au premier lancement avec
-les serveurs détectés : **Roblox Studio** (son fichier `mcp.bat`, installé avec Roblox Studio) et
-**Blender** (le serveur MCP de Blender installé dans `%LOCALAPPDATA%\FS Plus\mcp\blender`).
+les serveurs détectés : **Roblox Studio** (son fichier `mcp.bat` sur Windows, `StudioMCP` sur Mac,
+installé avec Roblox Studio) et **Blender** (le serveur MCP de Blender installé dans
+`%LOCALAPPDATA%\FS Plus\mcp\blender`).
+
+**Roblox Studio :** dans **Paramètres > MCP**, le bloc **Serveurs locaux** commence par une carte
+**Roblox Studio** (badge FS PLUS) dédiée. Si Roblox Studio est installé, le bouton **Connecter**
+enregistre tout seul le serveur dans `mcp.json` et vérifie la connexion. La carte montre l'état en
+direct, mis à jour tant que les réglages sont ouverts :
+
+- **Connecté · nom du projet** (vert) : l'IA peut travailler dans le projet ouvert.
+- **Studio ouvert · aucun projet** : Roblox Studio est joint, mais sur la page d'accueil. Ouvre un
+  projet, ou demande à l'IA d'en ouvrir un (`open_place`).
+- **En attente de Roblox Studio** : la carte donne les étapes. Ouvre Roblox Studio, clique en haut à
+  droite sur **Assistant**, puis sur **… > Manage MCP Servers** (ou **Settings > MCP Servers**), et
+  active **Enable Studio as MCP server**. FS Plus se connecte tout seul dès que c'est activé.
+- **Roblox Studio introuvable** : le serveur MCP de Roblox Studio manque (`mcp.bat` sur Windows,
+  `StudioMCP` sur Mac). Mets Roblox Studio à jour, puis rouvre-le.
+
+Le bouton **Retirer** (avec confirmation) enlève `Roblox_Studio` de `mcp.json`. Dans une
+conversation, l'IA commence par `fsmcp call Roblox_Studio list_roblox_studios '{}'`, puis passe
+l'`id` du Studio dans `studio_id` à chaque outil Roblox ; si aucun Studio n'est listé, elle te dit
+quoi activer dans Studio.
 
 Pour ajouter ou retirer un serveur sans ouvrir le fichier, va dans **Paramètres > MCP** : le bloc
 **Serveurs locaux** présente les serveurs du fichier en cartes compactes, avec un nom lisible
-(Roblox Studio, Blender, GitHub...) et une étiquette **Commande** ou **URL**. Le bouton **+** ouvre
+(Blender, GitHub...) et une étiquette **Commande** ou **URL**. Le bouton **+** ouvre
 un formulaire (nom, commande et arguments un par ligne, ou URL locale). Un serveur se retire avec son bouton corbeille,
 qui demande confirmation. Tu peux aussi ajouter d'autres serveurs dans ce fichier à la main :
 
@@ -364,7 +384,9 @@ affiche le code directement après `fsmcp call`, sans JSON). Rien n'est exposé 
 MCP GitHub (voir ci-dessous).
 
 Chaque carte de serveur local a un bouton **Tester** : il lance `fsmcp tools <serveur>` et affiche
-le résultat (serveur prêt ou erreur). Sous les serveurs, le **Journal des appels** montre les 30
+le résultat (serveur prêt ou erreur). La carte **Roblox Studio** n'a pas ce bouton : elle affiche
+l'état de la connexion en direct et ses boutons **Connecter** et **Retirer** (voir la FAQ plus bas).
+Sous les serveurs, le **Journal des appels** montre les 30
 derniers appels `fsmcp` (heure, OK ou Échec, commande, début de la sortie) ; **Vider** l'efface. Le
 journal reste sur le PC (`fsp-mcp:journal`), sans argument complet ni réponse entière.
 

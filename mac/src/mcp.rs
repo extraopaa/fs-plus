@@ -47,7 +47,8 @@ pub fn run(message: &str) {
     });
 }
 
-/// Demande du menu des réglages MCP : `{"id": 1, "op": "list" | "add" | "remove", ...}`.
+/// Demande du menu des réglages MCP : `{"id": 1, "op": "list" | "add" | "remove" |
+/// "roblox_check" | "roblox_connect", ...}`.
 pub fn config_run(message: &str) {
     let Ok(request) = serde_json::from_str::<Value>(message) else {
         return;
@@ -97,6 +98,17 @@ fn config_perform(request: &Value) -> Result<Value, String> {
         "remove" => {
             let name = request["name"].as_str().unwrap_or("");
             work_core::mcp::remove_server(&dir, name)?;
+        }
+        "roblox_check" => {
+            return Ok(json!({ "roblox": work_core::mcp::roblox_status(&dir) }));
+        }
+        "roblox_connect" => {
+            let roblox = work_core::mcp::roblox_connect(&dir)?;
+            let servers: Vec<Value> = work_core::mcp::settings(&dir)
+                .iter()
+                .map(|setting| setting.to_json())
+                .collect();
+            return Ok(json!({ "servers": servers, "roblox": roblox }));
         }
         other => return Err(format!("Unknown MCP settings command \"{other}\".")),
     }
