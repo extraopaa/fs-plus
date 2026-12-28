@@ -1,15 +1,23 @@
-// Onglet Planifier : tâches du quotidien, modèles de base et plans enregistrés sur le PC.
-// S'appuie sur la logique pure de plan-core.js (window.fsPlanCore). Aucun HTML dynamique :
-// tout est construit avec createElement / textContent.
+// Onglet Planifier : tâches planifiées de l'IA, séparées des bots.
+// Chaque tâche envoie une consigne à l'IA à une heure choisie (une fois, chaque jour,
+// chaque semaine ou chaque mois). Le planificateur tourne tant que l'application est ouverte.
+// S'appuie sur la logique pure de plan-core.js (window.fsPlanCore) et appelle l'API
+// FranceStudent IA directement. Aucun HTML dynamique : createElement/textContent.
 (() => {
   if (window.top !== window || window.__fspPlan) return;
   window.__fspPlan = true;
   const C = window.fsPlanCore;
   if (!C) return;
 
-  const KEYS = { plans: 'fsp-plan:plans', selected: 'fsp-plan:selected' };
-  const GROUPS = ['overdue', 'today', 'tomorrow', 'upcoming', 'someday', 'done'];
-  const SHOW_TASKS = 3;
+  const KEYS = {
+    tasks: 'fsp-plan:tasks',
+    legacyPlans: 'fsp-plan:plans',
+    legacySelected: 'fsp-plan:selected',
+  };
+  const API = 'https://api.francestudent.org';
+  const DEFAULT_MODEL = -1002;
+  const TICK_MS = 15000;
+  const RUN_PREVIEW = 600;
 
   // --- Langue et petits utilitaires -------------------------------------------------------------
 
@@ -26,7 +34,13 @@
     FR = !readLang().startsWith('en');
   };
   const t = (fr, en) => (FR ? fr : en);
-  const todayKey = () => C.dayKey(new Date());
+
+  const pad2 = (n) => String(n).padStart(2, '0');
+  const todayKey = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  };
+  const isDateKey = (value) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
 
   const el = (tag, className, text) => {
     const node = document.createElement(tag);
@@ -42,17 +56,28 @@
       node.title = options.title;
       node.setAttribute('aria-label', options.title);
     }
+    if (options.disabled) node.disabled = true;
+    if (options.dataset) {
+      for (const [key, value] of Object.entries(options.dataset)) node.dataset[key] = String(value);
+    }
     if (action) node.addEventListener('click', action);
     return node;
   }
 
   const ICONS = {
-    calendar: 'M4 6h16v14H4zM8 3v4M16 3v4M4 10h16',
+    clock: 'M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z',
     plus: 'M12 5v14M5 12h14',
     edit: 'M4 20h4L19 9l-4-4L4 16v4zM13 6l4 4',
     trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',
     check: 'M5 12l5 5 9-10',
     close: 'M6 6l12 12M18 6L6 18',
+    play: 'M8 5v14l11-7z',
+    pause: 'M8 5v14M16 5v14',
+    arrowLeft: 'M19 12H5M11 6l-6 6 6 6',
+    arrowRight: 'M5 12h14M13 6l6 6-6 6',
+    calendar: 'M4 6h16v14H4zM8 3v4M16 3v4M4 10h16',
+    bolt: 'M13 2L4 14h6l-1 8 9-12h-6z',
+    refresh: 'M4 12a8 8 0 0 1 14-5l2 2M20 4v5h-5M20 12a8 8 0 0 1-14 5l-2-2M4 20v-5h5',
   };
 
   function icon(name, className) {
@@ -72,12 +97,6 @@
     return svg;
   }
 
-  function iconButton(className, iconName, title, action) {
-    const node = button(className, '', action, { title });
-    node.append(icon(iconName));
-    return node;
-  }
-
   // --- Stockage local ---------------------------------------------------------------------------
 
   const store = {
@@ -93,7 +112,7 @@
       try {
         localStorage.setItem(key, JSON.stringify(value));
       } catch {
-        // Stockage plein ou absent : les plans continuent sans être gardés.
+        // Stockage plein ou absent : les tâches continuent sans être gardées.
       }
     },
   };
@@ -103,61 +122,46 @@
   const state = {
     open: false,
     loaded: false,
-    plans: [],
+    tasks: [],
     selected: '',
-    view: 'gallery',
-    category: 'all',
     modal: null,
     confirm: null,
-    addDate: '',
-    addTime: '',
-    galleryScroll: 0,
-    sectionsScroll: 0,
+    category: 'all',
+    expandedRuns: new Set(),
   };
+  const running = new Set();
 
   let root = null;
   let sideEl = null;
   let mainEl = null;
   let modalEl = null;
   let toastsEl = null;
+  let lastMainKey = '';
+
+  function saveTasks() {
+    store.set(KEYS.tasks, state.tasks);
+  }
+
+  function replaceTask(task) {
+    if (!task || !task.id) return;
+    const index = state.tasks.findIndex((item) => item.id === task.id);
+    if (index >= 0) state.tasks[index] = task;
+    else state.tasks.unshift(task);
+    saveTasks();
+  }
 
   function loadState() {
-    const today = todayKey();
-    state.plans = C.normalizePlans(store.get(KEYS.plans, []), today);
-    const saved = store.get(KEYS.selected, null);
-    if (!state.plans.length) {
-      state.selected = '';
-      state.view = 'gallery';
-    } else if (saved === '') {
-      state.selected = '';
-      state.view = 'gallery';
-    } else if (typeof saved === 'string' && state.plans.some((p) => p.id === saved)) {
-      state.selected = saved;
-      state.view = 'plan';
-    } else {
-      state.selected = state.plans[0].id;
-      state.view = 'plan';
+    const now = new Date();
+    state.tasks = C.syncTasks(C.normalizeTasks(store.get(KEYS.tasks, []), now), now);
+    saveTasks();
+    try {
+      localStorage.removeItem(KEYS.legacyPlans);
+      localStorage.removeItem(KEYS.legacySelected);
+    } catch {
+      // Anciennes clés déjà absentes.
     }
-    state.modal = null;
-    state.confirm = null;
-    state.addDate = today;
-    state.addTime = '';
-    state.galleryScroll = 0;
-    state.sectionsScroll = 0;
+    if (state.selected && !state.tasks.some((task) => task.id === state.selected)) state.selected = '';
     state.loaded = true;
-  }
-
-  function savePlans() {
-    store.set(KEYS.plans, state.plans);
-  }
-
-  function saveSelected() {
-    store.set(KEYS.selected, state.view === 'gallery' ? '' : state.selected);
-  }
-
-  function currentPlan() {
-    if (!state.selected) return null;
-    return state.plans.find((p) => p.id === state.selected) || null;
   }
 
   // --- Toasts internes --------------------------------------------------------------------------
@@ -173,15 +177,12 @@
     setTimeout(() => node.remove(), 3200);
   }
 
-  // --- Garde anti-verre (data-lg) ---------------------------------------------------------------
+  // --- Garde anti-verre -------------------------------------------------------------------------
+  // Ne retire QUE le backdrop-filter url( du moteur de verre. Ne jamais toucher aux attributs
+  // data-lg* : le scan du verre les réutilise et une boucle infinie figerait la page.
 
   function stripGlass(node) {
     if (!node || node.nodeType !== 1) return;
-    if (node.hasAttribute('data-lg') || node.hasAttribute('data-lg-id') || node.hasAttribute('data-lg-key')) {
-      node.removeAttribute('data-lg');
-      node.removeAttribute('data-lg-id');
-      node.removeAttribute('data-lg-key');
-    }
     if (node.style && node.style.backdropFilter && node.style.backdropFilter.includes('url(')) {
       node.style.removeProperty('backdrop-filter');
       node.style.removeProperty('-webkit-backdrop-filter');
@@ -190,8 +191,8 @@
   }
 
   function guardGlass(elNode) {
-    if (!elNode || elNode.__fspPlanGuard) return;
-    elNode.__fspPlanGuard = true;
+    if (!elNode || elNode.__fswPlanGuard) return;
+    elNode.__fswPlanGuard = true;
     stripGlass(elNode);
     const obs = new MutationObserver((records) => {
       for (const rec of records) {
@@ -201,7 +202,7 @@
           for (const n of rec.addedNodes || []) {
             if (n.nodeType !== 1) continue;
             stripGlass(n);
-            for (const c of n.querySelectorAll('[data-lg],[data-lg-id],[data-lg-key], [style*="backdrop-filter"]')) stripGlass(c);
+            for (const c of n.querySelectorAll('[style*="backdrop-filter"]')) stripGlass(c);
           }
         }
       }
@@ -210,97 +211,256 @@
       subtree: true,
       childList: true,
       attributes: true,
-      attributeFilter: ['data-lg', 'data-lg-id', 'data-lg-key', 'style'],
+      attributeFilter: ['style'],
     });
   }
 
-  // --- Formats ----------------------------------------------------------------------------------
+  // --- Tri et états -----------------------------------------------------------------------------
 
-  const joinParts = (parts) => parts.filter(Boolean).join(' · ');
+  const isDoneOnce = (task) => Boolean(task && task.frequency === 'once' && !task.enabled && !task.nextAt);
 
-  function shortDate(key) {
-    const date = C.parseDay(key);
-    if (!date) return '';
+  function sortedTasks() {
+    const rank = (task) => {
+      if (running.has(task.id)) return 0;
+      if (task.enabled) return 1;
+      if (isDoneOnce(task)) return 3;
+      return 2;
+    };
+    return state.tasks
+      .map((task, index) => ({ task, index }))
+      .sort((a, b) => {
+        const ra = rank(a.task);
+        const rb = rank(b.task);
+        if (ra !== rb) return ra - rb;
+        if (ra === 1) {
+          const na = Number(a.task.nextAt) || Number.MAX_SAFE_INTEGER;
+          const nb = Number(b.task.nextAt) || Number.MAX_SAFE_INTEGER;
+          if (na !== nb) return na - nb;
+        }
+        return a.index - b.index;
+      })
+      .map((entry) => entry.task);
+  }
+
+  function taskBadge(task) {
+    if (running.has(task.id)) return { kind: 'running', label: t('En cours…', 'Running…') };
+    if (!task.enabled) {
+      if (isDoneOnce(task)) return { kind: 'done', label: t('Terminée', 'Done') };
+      return { kind: 'paused', label: t('En pause', 'Paused') };
+    }
+    return { kind: 'on', label: t('Planifiée', 'Scheduled') };
+  }
+
+  // --- Appel direct à l'IA (indépendant des bots) -----------------------------------------------
+
+  function appModelId() {
     try {
-      return new Intl.DateTimeFormat(FR ? 'fr-FR' : 'en-US', {
-        weekday: 'short',
-        day: 'numeric',
-        month: 'short',
-      }).format(date);
-    } catch {
-      return key;
-    }
-  }
-
-  function whenLabel(task, kind) {
-    if (task.done || kind === 'done') {
-      if (task.date) return joinParts([shortDate(task.date), task.time]);
-      return t('Terminée', 'Done');
-    }
-    if (kind === 'overdue') return joinParts([t('En retard', 'Overdue'), task.date ? shortDate(task.date) : '', task.time]);
-    if (kind === 'today') return joinParts([t("Aujourd'hui", 'Today'), task.time]);
-    if (kind === 'tomorrow') return joinParts([t('Demain', 'Tomorrow'), task.time]);
-    if (kind === 'someday') return t('Sans date', 'No date');
-    return joinParts([task.date ? shortDate(task.date) : '', task.time]);
-  }
-
-  function groupLabel(kind) {
-    switch (kind) {
-      case 'overdue':
-        return t('En retard', 'Overdue');
-      case 'today':
-        return t("Aujourd'hui", 'Today');
-      case 'tomorrow':
-        return t('Demain', 'Tomorrow');
-      case 'upcoming':
-        return t('À venir', 'Upcoming');
-      case 'someday':
-        return t('Sans date', 'No date');
-      default:
-        return t('Terminées', 'Done');
-    }
-  }
-
-  function categoryLabel(id) {
-    const cat = C.CATEGORIES.find((c) => c.id === id);
-    if (!cat) return id || '';
-    return FR ? cat.label : cat.en || cat.label;
-  }
-
-  function taskCountLabel(count) {
-    return `${count} ${count > 1 ? t('tâches', 'tasks') : t('tâche', 'task')}`;
-  }
-
-  // --- Scroll et focus --------------------------------------------------------------------------
-
-  function rememberScroll() {
-    if (!root) return;
-    const sec = root.querySelector('.fsw-pl-sections');
-    if (sec) state.sectionsScroll = sec.scrollTop;
-    const gal = root.querySelector('.fsw-pl-gallery');
-    if (gal) state.galleryScroll = gal.scrollTop;
-  }
-
-  function focusAdd() {
-    requestAnimationFrame(() => {
-      if (!state.open || state.view !== 'plan' || state.modal || state.confirm) return;
-      const input = root?.querySelector('.fsw-pl-add-input');
-      if (input) input.focus({ preventScroll: true });
-    });
-  }
-
-  function focusModalField() {
-    requestAnimationFrame(() => {
-      const input = modalEl?.querySelector('.fsw-pl-m-title');
-      if (!input) return;
-      input.focus();
-      try {
-        const len = input.value.length;
-        input.setSelectionRange(len, len);
-      } catch {
-        // Champ sans sélection : rien à faire.
+      const value = Number(localStorage.getItem('fs.agentId'));
+      const core = window.fsColocsCore;
+      if (core && typeof core.modelById === 'function') {
+        return core.modelById(value) ? value : DEFAULT_MODEL;
       }
-    });
+      if (Number.isInteger(value) && value < 0) return value;
+    } catch {
+      // Stockage indisponible : modèle par défaut.
+    }
+    return DEFAULT_MODEL;
+  }
+
+  async function runAiTask(task) {
+    const session = await window.__TAURI_INTERNALS__?.invoke?.('desktop_session');
+    if (!session?.accessToken) {
+      throw new Error(t('Session expirée : reconnecte-toi.', 'Session expired: sign in again.'));
+    }
+    const headers = {
+      authorization: `Bearer ${session.accessToken}`,
+      'content-type': 'application/json',
+      accept: 'text/event-stream',
+      'francestudent-client-platform': 'web_fs_ai',
+    };
+    try {
+      const device = localStorage.getItem('francestudent-device-id');
+      if (device) headers['francestudent-device-id'] = device;
+    } catch {
+      // En-tête facultatif.
+    }
+    const chatId = crypto.randomUUID();
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 180000);
+    const prompt =
+      'Scheduled task requested by the user, running automatically in the background. ' +
+      "Reply in the user's language with the finished result, ready to read. " +
+      'Do not ask the user questions; if information is missing, make reasonable assumptions and state them briefly.\n\n' +
+      `Task:\n${task.prompt}`;
+    try {
+      const res = await window.fetch(`${API}/chats/stream`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          agentId: appModelId(),
+          chatId,
+          enableCanvas: false,
+          enableWebSearch: false,
+          initialContent: prompt,
+          isIncognito: false,
+          isPrivate: true,
+        }),
+        signal: controller.signal,
+      });
+      if (!res.ok) {
+        let detail = '';
+        try {
+          detail = (await res.text()).replace(/\s+/g, ' ').slice(0, 180);
+        } catch {
+          // Corps illisible.
+        }
+        throw new Error(`API ${res.status}${detail ? ` : ${detail}` : ''}`);
+      }
+      let buffer = '';
+      let text = '';
+      let finalContent = '';
+      let failure = '';
+      const handle = (block) => {
+        let data = '';
+        for (const line of block.split('\n')) {
+          const trimmed = line.trim();
+          if (trimmed.startsWith('data:')) data += trimmed.slice(5).trim();
+        }
+        if (!data || data === '[DONE]') return;
+        let ev;
+        try {
+          ev = JSON.parse(data);
+        } catch {
+          return;
+        }
+        const type = ev?.type || '';
+        if (type === 'response.output_text.delta' && typeof ev.delta === 'string') {
+          text += ev.delta;
+        } else if (type === 'completed' && ev.message) {
+          if (typeof ev.message.content === 'string' && ev.message.content.trim()) {
+            finalContent = ev.message.content;
+          }
+        } else if (
+          type === 'error' ||
+          type === 'failed' ||
+          type === 'response.failed' ||
+          type === 'response.error'
+        ) {
+          failure = ev.message || ev.error?.message || 'API error';
+        }
+      };
+      const reader = res.body?.getReader?.();
+      if (!reader) {
+        buffer = (await res.text()).replace(/\r\n/g, '\n');
+        for (const block of buffer.split('\n\n')) handle(block);
+      } else {
+        const decoder = new TextDecoder();
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer = (buffer + decoder.decode(value, { stream: true })).replace(/\r\n/g, '\n');
+          let cut;
+          while ((cut = buffer.indexOf('\n\n')) >= 0) {
+            handle(buffer.slice(0, cut));
+            buffer = buffer.slice(cut + 2);
+          }
+        }
+        buffer = (buffer + decoder.decode()).replace(/\r\n/g, '\n');
+        if (buffer.trim()) handle(buffer);
+      }
+      if (failure) throw new Error(failure);
+      const content = String(finalContent || text || '').trim();
+      if (!content) throw new Error(t('Réponse vide.', 'Empty answer.'));
+      return content;
+    } catch (e) {
+      if (e?.name === 'AbortError') throw new Error(t('Délai dépassé.', 'Timed out.'));
+      throw e;
+    } finally {
+      clearTimeout(timer);
+      try {
+        await window.fetch(`${API}/chats/${chatId}`, {
+          method: 'DELETE',
+          headers: { authorization: `Bearer ${session.accessToken}`, accept: 'application/json' },
+        });
+      } catch {
+        // Nettoyage silencieux du chat serveur.
+      }
+    }
+  }
+
+  // --- Planificateur ----------------------------------------------------------------------------
+
+  async function executeTask(taskInput, { auto } = {}) {
+    if (!taskInput || !taskInput.id || running.has(taskInput.id)) return null;
+    let task = state.tasks.find((item) => item.id === taskInput.id) || taskInput;
+    running.add(task.id);
+    if (auto || task.frequency === 'once') {
+      task = C.advanceAfterRun(task, new Date());
+      replaceTask(task);
+    }
+    if (state.open) renderAll();
+    let run;
+    try {
+      const text = await runAiTask(task);
+      run = { id: C.newId('run'), at: Date.now(), ok: true, text, error: '' };
+    } catch (e) {
+      run = {
+        id: C.newId('run'),
+        at: Date.now(),
+        ok: false,
+        text: '',
+        error: String(e?.message || e || 'Erreur'),
+      };
+    }
+    const current = state.tasks.find((item) => item.id === task.id);
+    if (current) replaceTask(C.addRun(current, run));
+    running.delete(task.id);
+    if (state.open) {
+      renderAll();
+      if (run.ok) toast(t(`Tâche terminée : ${task.name}`, `Task done: ${task.name}`), 'ok');
+      else toast(t(`Échec de la tâche : ${task.name}`, `Task failed: ${task.name}`), 'error');
+    }
+    if (auto) {
+      try {
+        const body = run.ok
+          ? C.clipText(String(run.text || '').replace(/\s+/g, ' ').trim(), 160)
+          : C.clipText(String(run.error || '').replace(/\s+/g, ' ').trim(), 160);
+        const title = run.ok
+          ? `${task.emoji || '⏰'} ${task.name}`
+          : t(`Échec : ${task.name}`, `Failed: ${task.name}`);
+        const pending = window.__TAURI_INTERNALS__?.invoke?.('desktop_notify', { title, body });
+        if (pending && typeof pending.catch === 'function') pending.catch(() => {});
+      } catch {
+        // Notification native facultative : un échec ne change rien à la tâche.
+      }
+    }
+    try {
+      window.dispatchEvent(new CustomEvent('fsw-plan:run', { detail: { taskId: task.id, ok: run.ok } }));
+    } catch {
+      // Événement facultatif.
+    }
+    return run;
+  }
+
+  async function tick() {
+    const now = new Date();
+    const synced = C.syncTasks(state.tasks, now);
+    let changed = synced.length !== state.tasks.length;
+    if (!changed) {
+      for (let i = 0; i < state.tasks.length; i++) {
+        if (synced[i].nextAt !== state.tasks[i].nextAt) {
+          changed = true;
+          break;
+        }
+      }
+    }
+    if (changed) {
+      state.tasks = synced;
+      saveTasks();
+      if (state.open) renderAll();
+    }
+    const due = C.dueTasks(state.tasks, now.getTime());
+    for (const task of due) void executeTask(task, { auto: true });
   }
 
   // --- Rendu : barre latérale -------------------------------------------------------------------
@@ -311,781 +471,848 @@
 
     const head = el('div', 'fsw-pl-side-head');
     const logo = el('span', 'fsw-pl-logo');
-    logo.append(icon('calendar'));
-    const brand = button('fsw-pl-brand', '', () => goGallery({ reset: false }), {
-      title: t('Voir les modèles', 'Browse templates'),
+    logo.append(icon('clock'));
+    const brand = button('fsw-pl-brand', '', () => goHome(), {
+      title: t('Voir toutes les tâches', 'View all tasks'),
     });
-    brand.setAttribute('aria-label', t('Planifier : voir les modèles', 'Plan: browse templates'));
-    brand.append(el('b', '', 'Planifier'), el('small', '', t('Tes tâches du quotidien', 'Your daily tasks')));
-    const newBtn = button('fsw-pl-new', '', () => goGallery({ reset: true }), { title: t('Nouveau plan', 'New plan') });
-    newBtn.append(icon('plus'), el('span', '', t('Nouveau', 'New')));
+    brand.setAttribute('aria-label', t('Planifier : toutes les tâches', 'Plan: all tasks'));
+    brand.append(el('b', '', 'Planifier'), el('small', '', t("Tâches de l'IA", 'AI tasks')));
+    const newBtn = button('fsw-pl-new', '', () => openTaskModal(null, null), {
+      title: t('Planifier une tâche', 'Schedule a task'),
+    });
+    newBtn.append(icon('plus'), el('span', '', t('Nouvelle', 'New')));
     head.append(logo, brand, newBtn);
+    sideEl.append(head);
 
     const list = el('div', 'fsw-pl-list');
     list.setAttribute('role', 'listbox');
-    list.setAttribute('aria-label', t('Mes plans', 'My plans'));
-    const today = todayKey();
-
-    if (!state.plans.length) {
-      list.append(el('div', 'fsw-pl-empty-list', t('Aucun plan pour le moment.', 'No plan yet.')));
+    list.setAttribute('aria-label', t('Tâches planifiées', 'Scheduled tasks'));
+    const tasks = sortedTasks();
+    if (!tasks.length) {
+      list.append(el('div', 'fsw-pl-empty-list', t('Aucune tâche planifiée pour le moment.', 'No scheduled task yet.')));
     }
-
-    let totalDone = 0;
-    let totalTasks = 0;
-    for (const plan of state.plans) {
-      const stats = C.planStats(plan, today);
-      totalDone += stats.done;
-      totalTasks += stats.total;
-      const on = state.view === 'plan' && plan.id === state.selected;
-      const item = button('fsw-pl-item', '', () => selectPlan(plan.id));
-      item.dataset.tone = plan.tone || 'teal';
-      item.dataset.on = String(on);
+    for (const task of tasks) {
+      const isRunning = running.has(task.id);
+      const on = state.selected === task.id;
+      const item = button(
+        'fsw-pl-item',
+        '',
+        () => {
+          state.selected = task.id;
+          state.expandedRuns.clear();
+          renderAll();
+        },
+        { dataset: { on: String(on), state: isRunning ? 'running' : task.enabled ? 'on' : 'paused' } },
+      );
       item.setAttribute('role', 'option');
       item.setAttribute('aria-selected', String(on));
-      item.append(el('span', 'fsw-pl-item-emoji', plan.emoji || '📝'));
+      item.append(el('span', 'fsw-pl-item-emoji', task.emoji || '⏰'));
 
       const main = el('span', 'fsw-pl-item-main');
       const top = el('span', 'fsw-pl-item-top');
-      top.append(el('b', 'fsw-pl-item-name', plan.title));
-      if (stats.overdue > 0) {
-        const badge = el('span', 'fsw-pl-item-badge', t(`${stats.overdue} en retard`, `${stats.overdue} overdue`));
-        badge.dataset.kind = 'overdue';
-        top.append(badge);
-      } else if (stats.today > 0) {
-        const badge = el('span', 'fsw-pl-item-badge', t("Aujourd'hui", 'Today'));
-        badge.dataset.kind = 'today';
-        top.append(badge);
+      top.append(el('b', 'fsw-pl-item-name', task.name));
+      const badge = taskBadge(task);
+      if (badge.kind !== 'on') {
+        const badgeEl = el('span', 'fsw-pl-item-badge', badge.label);
+        badgeEl.dataset.state = badge.kind;
+        top.append(badgeEl);
       }
-      const meta = el(
-        'span',
-        'fsw-pl-item-meta',
-        t(`${stats.done} / ${stats.total} tâche${stats.total > 1 ? 's' : ''}`, `${stats.done} / ${stats.total} task${stats.total > 1 ? 's' : ''}`),
-      );
-      const bar = el('span', 'fsw-pl-item-bar');
-      const fill = el('i');
-      fill.style.width = `${stats.percent}%`;
-      bar.append(fill);
-      main.append(top, meta, bar);
+      const meta = el('span', 'fsw-pl-item-meta', C.shortSchedule(task, FR));
+      main.append(top, meta);
       item.append(main);
       list.append(item);
     }
+    sideEl.append(list);
 
+    const stats = C.taskStats(state.tasks);
     const foot = el('div', 'fsw-pl-side-foot');
-    const count = state.plans.length;
-    const parts = [`${count} ${count > 1 ? t('plans', 'plans') : t('plan', 'plan')}`];
-    if (totalTasks > 0) parts.push(t(`${totalDone} / ${totalTasks} tâches faites`, `${totalDone} / ${totalTasks} tasks done`));
+    const parts = [
+      t(`${stats.active} active${stats.active > 1 ? 's' : ''}`, `${stats.active} active`),
+      t(`${stats.paused} en pause`, `${stats.paused} paused`),
+    ];
     foot.textContent = parts.join(' · ');
-
-    sideEl.append(head, list, foot);
+    const note = el(
+      'div',
+      'fsw-pl-side-note',
+      t("Heure du PC · l'app doit être ouverte", 'PC time · the app must be open'),
+    );
+    sideEl.append(foot, note);
   }
 
-  // --- Rendu : galerie des modèles --------------------------------------------------------------
+  // --- Rendu : accueil et galerie de modèles ----------------------------------------------------
 
-  function templateCard(tpl) {
-    const card = button('fsw-pl-tpl', '', () => useTemplate(tpl.id));
-    card.dataset.tone = tpl.tone || 'teal';
-    card.append(el('span', 'fsw-pl-tpl-emoji', tpl.emoji || '📝'));
-    card.append(el('b', 'fsw-pl-tpl-title', tpl.label));
-    card.append(el('span', 'fsw-pl-tpl-hint', tpl.hint || ''));
-    const cat = categoryLabel(tpl.category);
-    card.append(el('span', 'fsw-pl-tpl-meta', joinParts([taskCountLabel(tpl.tasks.length), cat])));
-    const tasks = el('span', 'fsw-pl-tpl-tasks');
-    for (const task of tpl.tasks.slice(0, SHOW_TASKS)) {
-      tasks.append(el('span', 'fsw-pl-tpl-task', task.title));
-    }
-    if (tpl.tasks.length > SHOW_TASKS) {
-      const more = tpl.tasks.length - SHOW_TASKS;
-      tasks.append(
-        el('span', 'fsw-pl-tpl-more', t(`+ ${more} autre${more > 1 ? 's' : ''}`, `+ ${more} more`)),
-      );
-    }
-    card.append(tasks);
-    const use = el('span', 'fsw-pl-tpl-use');
-    use.append(icon('plus'), el('span', '', t('Utiliser ce modèle', 'Use this template')));
-    card.append(use);
-    return card;
-  }
+  function renderHome() {
+    const wrap = el('div', 'fsw-pl-main-inner fsw-pl-home');
 
-  function blankCard() {
-    const card = button('fsw-pl-tpl fsw-pl-tpl-blank', '', () => createEmpty());
-    card.append(el('span', 'fsw-pl-tpl-emoji', '📝'));
-    card.append(el('b', 'fsw-pl-tpl-title', t('Plan vide', 'Blank plan')));
-    card.append(el('span', 'fsw-pl-tpl-hint', t('Ajoute tes propres tâches.', 'Add your own tasks.')));
-    const use = el('span', 'fsw-pl-tpl-use');
-    use.append(icon('plus'), el('span', '', t('Créer un plan vide', 'Create blank plan')));
-    card.append(use);
-    return card;
-  }
-
-  function renderGallery() {
-    const wrap = el('div', 'fsw-pl-gallery');
-    const head = el('div', 'fsw-pl-gallery-head');
-    head.append(
-      el('h2', 'fsw-pl-gallery-title', t('Que veux-tu planifier ?', 'What do you want to plan?')),
+    const hero = el('section', 'fsw-pl-hero');
+    const heroMain = el('div', 'fsw-pl-hero-main');
+    heroMain.append(
+      el('h1', 'fsw-pl-hero-title', t("Planifie ce que l'IA fait pour toi", 'Schedule what the AI does for you')),
       el(
         'p',
-        'fsw-pl-gallery-sub',
+        'fsw-pl-hero-text',
         t(
-          'Choisis un modèle de base, puis coche tes tâches au fil des jours.',
-          'Pick a base template, then check off your tasks day after day.',
+          'Choisis une tâche et un rythme. L’IA s’en charge automatiquement, même sans message de ta part, et chaque résultat t’attend dans l’historique.',
+          'Pick a task and a rhythm. The AI handles it automatically, even without a message from you, and each result waits for you in the history.',
         ),
       ),
     );
+    const heroActions = el('div', 'fsw-pl-hero-actions');
+    const primary = button(
+      'fsw-pl-btn is-primary',
+      '',
+      () => openTaskModal(null, null),
+      {},
+    );
+    primary.append(icon('plus'), el('span', '', t('Planifier une tâche', 'Schedule a task')));
+    heroActions.append(primary);
+    heroMain.append(heroActions);
+    const heroArt = el('div', 'fsw-pl-hero-art');
+    heroArt.append(el('span', 'fsw-pl-hero-orb', '⏰'), el('span', 'fsw-pl-hero-orb is-small', '✨'));
+    hero.append(heroMain, heroArt);
+    wrap.append(hero);
+
+    const note = el('div', 'fsw-pl-note');
+    note.append(icon('bolt'));
+    note.append(
+      el(
+        'span',
+        '',
+        t(
+          "L'IA utilise le modèle choisi dans l'application. L'application FranceStudent IA doit être ouverte à l'heure prévue. Une tâche manquée démarre au prochain lancement, puis reprend son rythme.",
+          'The AI uses the model selected in the app. The FranceStudent IA app must be open at the scheduled time. A missed task starts at the next launch, then keeps its rhythm.',
+        ),
+      ),
+    );
+    wrap.append(note);
+
+    const section = el('section', 'fsw-pl-tpl-section');
+    const sectionHead = el('div', 'fsw-pl-tpl-head');
+    sectionHead.append(el('h2', 'fsw-pl-tpl-title', t('Idées prêtes à planifier', 'Ready-made ideas to schedule')));
     const cats = el('div', 'fsw-pl-cats');
-    cats.setAttribute('role', 'group');
-    cats.setAttribute('aria-label', t('Catégories de modèles', 'Template categories'));
+    cats.setAttribute('role', 'tablist');
     for (const cat of C.CATEGORIES) {
-      const chip = button('fsw-pl-cat', FR ? cat.label : cat.en || cat.label, () => {
-        state.category = cat.id;
-        rememberScroll();
-        renderMain();
-        const gallery = mainEl?.querySelector('.fsw-pl-gallery');
-        if (gallery) gallery.scrollTop = state.galleryScroll;
-      });
-      chip.dataset.on = String(cat.id === state.category);
-      chip.dataset.category = cat.id;
+      const chip = button(
+        'fsw-pl-cat',
+        FR ? cat.label : cat.en || cat.label,
+        () => {
+          state.category = cat.id;
+          renderMain();
+        },
+        { dataset: { on: String(state.category === cat.id) } },
+      );
+      chip.setAttribute('role', 'tab');
+      chip.setAttribute('aria-selected', String(state.category === cat.id));
       cats.append(chip);
     }
-    head.append(cats);
-    wrap.append(head);
+    sectionHead.append(cats);
+    section.append(sectionHead);
 
-    const grid = el('div', 'fsw-pl-grid');
-    for (const tpl of C.templatesIn(state.category)) grid.append(templateCard(tpl));
-    grid.append(blankCard());
-    wrap.append(grid);
+    const grid = el('div', 'fsw-pl-tpl-grid');
+    const templates = C.templatesIn(state.category);
+    for (const tpl of templates) {
+      const draft = C.templateDraft(tpl.id, new Date());
+      const card = button('fsw-pl-tpl', '', () => openTaskModal(null, C.templateDraft(tpl.id, new Date())));
+      card.append(el('span', 'fsw-pl-tpl-emoji', tpl.emoji || '⏰'));
+      card.append(el('b', 'fsw-pl-tpl-name', tpl.label));
+      card.append(el('span', 'fsw-pl-tpl-hint', tpl.hint || ''));
+      const schedule = draft ? C.scheduleLabel(draft, FR) : '';
+      card.append(el('span', 'fsw-pl-tpl-meta', schedule));
+      card.append(el('span', 'fsw-pl-tpl-prompt', tpl.prompt || ''));
+      const use = el('span', 'fsw-pl-tpl-use');
+      use.append(icon('plus'), el('span', '', t('Planifier cette tâche', 'Schedule this task')));
+      card.append(use);
+      grid.append(card);
+    }
+    if (!templates.length) {
+      grid.append(el('div', 'fsw-pl-tpl-empty', t('Aucun modèle dans cette catégorie.', 'No template in this category.')));
+    }
+    section.append(grid);
+    wrap.append(section);
 
-    mainEl.replaceChildren(wrap);
-    wrap.scrollTop = state.galleryScroll || 0;
+    return wrap;
   }
 
-  // --- Rendu : un plan --------------------------------------------------------------------------
+  // --- Rendu : détail d'une tâche ---------------------------------------------------------------
 
-  function buildTaskRow(plan, task, kind) {
-    const row = el('div', 'fsw-pl-task');
-    row.dataset.done = String(Boolean(task.done));
-    row.dataset.kind = kind;
-    row.dataset.id = task.id;
-    if (kind === 'overdue') row.dataset.overdue = 'true';
-
-    const checkLabel = task.done ? t('Marquer comme à faire', 'Mark as to do') : t('Marquer comme terminée', 'Mark as done');
-    const check = button('fsw-pl-check', '', () => toggleTask(plan.id, task.id), { title: checkLabel });
-    check.dataset.on = String(Boolean(task.done));
-    check.setAttribute('role', 'checkbox');
-    check.setAttribute('aria-checked', String(Boolean(task.done)));
-    check.append(icon('check'));
-
-    const title = el('span', 'fsw-pl-task-title', task.title);
-
-    const when = el('span', 'fsw-pl-task-when', whenLabel(task, kind));
-    when.dataset.kind = task.done ? 'done' : kind;
-
-    const acts = el('div', 'fsw-pl-task-acts');
-    const edit = iconButton('fsw-pl-act fsw-pl-task-edit', 'edit', t('Modifier la tâche', 'Edit task'), () =>
-      openTaskModal(task),
-    );
-    const del = iconButton('fsw-pl-act fsw-pl-task-del', 'trash', t('Supprimer la tâche', 'Delete task'), () =>
-      deleteTask(plan.id, task.id),
-    );
-    del.dataset.danger = 'true';
-    acts.append(edit, del);
-
-    row.append(check, title, when, acts);
-    return row;
-  }
-
-  function buildSection(plan, kind, tasks) {
-    const sec = el('div', 'fsw-pl-sec');
-    sec.dataset.kind = kind;
-    const head = el('div', 'fsw-pl-sec-head');
-    head.append(el('b', '', groupLabel(kind)), el('span', 'fsw-pl-sec-count', String(tasks.length)));
-    if (kind === 'done') {
-      head.append(
-        button('fsw-pl-clear-done', t('Nettoyer', 'Clear'), () => confirmClearDone(plan.id, tasks.length), {
-          title: t('Supprimer les tâches terminées', 'Delete completed tasks'),
-        }),
-      );
-    }
-    const list = el('div', 'fsw-pl-sec-list');
-    for (const task of tasks) list.append(buildTaskRow(plan, task, kind));
-    sec.append(head, list);
-    return sec;
-  }
-
-  function renderPlanView(plan) {
-    const today = todayKey();
-    const stats = C.planStats(plan, today);
-    const view = el('div', 'fsw-pl-view');
-
-    const head = el('div', 'fsw-pl-head');
-    const emoji = el('span', 'fsw-pl-head-emoji', plan.emoji || '📝');
-    emoji.dataset.tone = plan.tone || 'teal';
-    const headMain = el('div', 'fsw-pl-head-main');
-    headMain.append(el('b', 'fsw-pl-title', plan.title));
-    const meta = el('div', 'fsw-pl-meta');
-    meta.append(
-      document.createTextNode(
-        t(
-          `${stats.done} / ${stats.total} tâche${stats.total > 1 ? 's' : ''} faite${stats.total > 1 ? 's' : ''}`,
-          `${stats.done} / ${stats.total} task${stats.total > 1 ? 's' : ''} done`,
-        ),
-      ),
-    );
-    if (stats.overdue > 0) {
-      meta.append(document.createTextNode(' · '));
-      meta.append(
-        el('span', 'is-over', t(`${stats.overdue} en retard`, `${stats.overdue} overdue`)),
-      );
-    }
-    headMain.append(meta);
-
-    const acts = el('div', 'fsw-pl-actions');
-    acts.append(
-      iconButton('fsw-pl-act', 'edit', t('Modifier le plan', 'Edit plan'), () => openPlanModal()),
-    );
-    const delPlan = iconButton('fsw-pl-act', 'trash', t('Supprimer le plan', 'Delete plan'), () =>
-      confirmDeletePlan(plan.id),
-    );
-    delPlan.dataset.danger = 'true';
-    acts.append(delPlan);
-    head.append(emoji, headMain, acts);
-
-    const progress = el('div', 'fsw-pl-progress');
-    progress.setAttribute('role', 'progressbar');
-    progress.setAttribute('aria-valuemin', '0');
-    progress.setAttribute('aria-valuemax', '100');
-    progress.setAttribute('aria-valuenow', String(stats.percent));
-    progress.setAttribute('aria-label', t('Progression du plan', 'Plan progress'));
-    const fill = el('span');
-    fill.style.width = `${stats.percent}%`;
-    progress.append(fill);
-
-    const form = el('form', 'fsw-pl-add');
-    form.noValidate = true;
-    const input = el('input', 'fsw-pl-add-input');
-    input.type = 'text';
-    input.placeholder = t('Ajouter une tâche…', 'Add a task…');
-    input.maxLength = C.MAX_TASK_TITLE;
-    input.autocomplete = 'off';
-    input.setAttribute('aria-label', t('Nouvelle tâche', 'New task'));
-    input.addEventListener('input', () => input.removeAttribute('aria-invalid'));
-
-    const dateInput = el('input', 'fsw-pl-add-date');
-    dateInput.type = 'date';
-    dateInput.value = C.isDayKey(state.addDate) ? state.addDate : '';
-    dateInput.title = t('Date', 'Date');
-    dateInput.setAttribute('aria-label', t('Date de la tâche', 'Task date'));
-    const syncDate = () => {
-      state.addDate = dateInput.value;
-    };
-    dateInput.addEventListener('change', syncDate);
-    dateInput.addEventListener('input', syncDate);
-
-    const timeInput = el('input', 'fsw-pl-add-time');
-    timeInput.type = 'time';
-    timeInput.value = C.timeValid(state.addTime) ? state.addTime : '';
-    timeInput.title = t('Heure (optionnel)', 'Time (optional)');
-    timeInput.setAttribute('aria-label', t('Heure (optionnel)', 'Time (optional)'));
-    const syncTime = () => {
-      state.addTime = timeInput.value;
-    };
-    timeInput.addEventListener('change', syncTime);
-    timeInput.addEventListener('input', syncTime);
-
-    const addBtn = el('button', 'fsw-pl-add-btn');
-    addBtn.type = 'submit';
-    addBtn.append(icon('plus'), el('span', '', t('Ajouter', 'Add')));
-    form.append(input, dateInput, timeInput, addBtn);
-
-    const sections = el('div', 'fsw-pl-sections');
-    const groups = C.groupTasks(plan, today);
-    let rendered = 0;
-    for (const kind of GROUPS) {
-      const tasks = groups[kind] || [];
-      if (!tasks.length) continue;
-      rendered++;
-      sections.append(buildSection(plan, kind, tasks));
-    }
-    if (!rendered) {
-      const empty = el('div', 'fsw-pl-empty-plan');
-      empty.append(
-        el('b', '', t("Aucune tâche pour l'instant.", 'No task yet.')),
-        el('p', '', t('Ajoute une tâche ci-dessus ou choisis un modèle.', 'Add a task above or pick a template.')),
-      );
-      empty.append(button('fsw-pl-empty-btn', t('Choisir un modèle', 'Pick a template'), () => goGallery({ reset: true })));
-      sections.append(empty);
-    }
-
-    form.addEventListener('submit', (e) => {
-      e.preventDefault();
-      state.addDate = dateInput.value;
-      state.addTime = timeInput.value;
-      const fresh = currentPlan();
-      if (!fresh) return;
-      if (fresh.tasks.length >= C.MAX_TASKS) {
-        toast(t(`Limite de ${C.MAX_TASKS} tâches atteinte.`, `Limit of ${C.MAX_TASKS} tasks reached.`), 'error');
-        return;
+  // Petit rendu Markdown sûr (titres, gras, code, liens, listes, paragraphes) pour les réponses de l'IA.
+  function appendInline(node, text) {
+    const src = String(text ?? '');
+    let buffer = '';
+    const flush = () => {
+      if (buffer) {
+        node.append(document.createTextNode(buffer));
+        buffer = '';
       }
-      const task = C.cleanTaskInput({ title: input.value, date: dateInput.value, time: timeInput.value }, todayKey());
-      if (!task) {
-        input.setAttribute('aria-invalid', 'true');
-        input.focus();
-        return;
+    };
+    let i = 0;
+    while (i < src.length) {
+      const ch = src[i];
+      if (ch === '`') {
+        const end = src.indexOf('`', i + 1);
+        if (end > i + 1) {
+          flush();
+          node.append(el('code', 'fsw-pl-md-code', src.slice(i + 1, end)));
+          i = end + 1;
+          continue;
+        }
       }
-      fresh.tasks.push(task);
-      savePlans();
-      rememberScroll();
-      renderAll();
-      focusAdd();
-    });
+      if (ch === '*' && src[i + 1] === '*') {
+        const end = src.indexOf('**', i + 2);
+        if (end > i + 2) {
+          flush();
+          const strong = el('strong');
+          appendInline(strong, src.slice(i + 2, end));
+          node.append(strong);
+          i = end + 2;
+          continue;
+        }
+      }
+      if (ch === '[') {
+        const link = /^\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/.exec(src.slice(i));
+        if (link) {
+          flush();
+          const a = el('a', 'fsw-pl-md-link', link[1]);
+          a.href = link[2];
+          a.target = '_blank';
+          a.rel = 'noopener noreferrer';
+          node.append(a);
+          i += link[0].length;
+          continue;
+        }
+      }
+      buffer += ch;
+      i++;
+    }
+    flush();
+  }
 
-    view.append(head, progress, form, sections);
-    mainEl.replaceChildren(view);
-    sections.scrollTop = state.sectionsScroll || 0;
+  function renderRichInto(node, text) {
+    node.replaceChildren();
+    const lines = String(text ?? '').replace(/\r\n?/g, '\n').split('\n');
+    const listRe = /^\s*(?:([-*•])|(\d+)[.)])\s+(.*)$/;
+    let i = 0;
+    while (i < lines.length) {
+      const line = lines[i];
+      if (/^```/.test(line)) {
+        const code = [];
+        i++;
+        while (i < lines.length && !/^```/.test(lines[i])) code.push(lines[i++]);
+        if (i < lines.length) i++;
+        node.append(el('pre', 'fsw-pl-md-pre', code.join('\n')));
+        continue;
+      }
+      if (!line.trim()) {
+        i++;
+        continue;
+      }
+      const heading = /^(#{1,6})\s+(.*)$/.exec(line);
+      if (heading) {
+        const head = el(heading[1].length <= 2 ? 'h3' : 'h4', 'fsw-pl-md-h');
+        appendInline(head, heading[2].trim());
+        node.append(head);
+        i++;
+        continue;
+      }
+      const item = listRe.exec(line);
+      if (item) {
+        const ordered = Boolean(item[2]);
+        const list = el(ordered ? 'ol' : 'ul', 'fsw-pl-md-list');
+        while (i < lines.length) {
+          const m = listRe.exec(lines[i]);
+          if (!m || Boolean(m[2]) !== ordered) break;
+          const li = el('li');
+          appendInline(li, m[3]);
+          list.append(li);
+          i++;
+        }
+        node.append(list);
+        continue;
+      }
+      const parts = [line.trim()];
+      i++;
+      while (
+        i < lines.length &&
+        lines[i].trim() &&
+        !/^```/.test(lines[i]) &&
+        !/^#{1,6}\s+/.test(lines[i]) &&
+        !listRe.test(lines[i])
+      ) {
+        parts.push(lines[i].trim());
+        i++;
+      }
+      const p = el('p', 'fsw-pl-md-p');
+      appendInline(p, parts.join('\n'));
+      node.append(p);
+    }
+  }
+
+  function buildRun(run) {
+    const expanded = state.expandedRuns.has(run.id);
+    const card = el('article', 'fsw-pl-run');
+    card.dataset.ok = String(Boolean(run.ok));
+
+    const head = el('div', 'fsw-pl-run-head');
+    const statusIco = el('span', 'fsw-pl-run-ico');
+    statusIco.dataset.ok = String(Boolean(run.ok));
+    statusIco.append(icon(run.ok ? 'check' : 'close'));
+    head.append(statusIco);
+
+    const info = el('div', 'fsw-pl-run-info');
+    info.append(el('span', 'fsw-pl-run-time', C.runTimeLabel(run.at, FR)));
+    head.append(info);
+
+    const badge = el('span', 'fsw-pl-run-badge', run.ok ? t('Terminé', 'Done') : t('Échec', 'Failed'));
+    badge.dataset.kind = run.ok ? 'ok' : 'error';
+    head.append(badge);
+    card.append(head);
+
+    if (run.ok) {
+      const full = String(run.text || '');
+      const isLong = full.length > RUN_PREVIEW;
+      const text = el('div', 'fsw-pl-run-text');
+      renderRichInto(text, isLong && !expanded ? `${full.slice(0, RUN_PREVIEW).trimEnd()}…` : full);
+      card.append(text);
+      if (isLong) {
+        const more = button(
+          'fsw-pl-run-more',
+          expanded ? t('Réduire', 'Show less') : t('Afficher tout', 'Show all'),
+          () => {
+            if (state.expandedRuns.has(run.id)) state.expandedRuns.delete(run.id);
+            else state.expandedRuns.add(run.id);
+            renderAll();
+          },
+        );
+        card.append(more);
+      }
+    } else {
+      card.append(el('div', 'fsw-pl-run-error', run.error || t('La tâche a échoué.', 'The task failed.')));
+    }
+    return card;
+  }
+
+  function renderTask(task) {
+    const isRunning = running.has(task.id);
+    const badge = taskBadge(task);
+    const wrap = el('div', 'fsw-pl-main-inner fsw-pl-detail');
+
+    const back = button('fsw-pl-back', '', () => goHome(), {});
+    back.append(icon('arrowLeft'), el('span', '', t('Toutes les tâches', 'All tasks')));
+    wrap.append(back);
+
+    const card = el('article', 'fsw-pl-card');
+    const head = el('div', 'fsw-pl-card-head');
+    head.append(el('span', 'fsw-pl-card-emoji', task.emoji || '⏰'));
+    const titleWrap = el('div', 'fsw-pl-card-title');
+    titleWrap.append(el('h2', 'fsw-pl-card-name', task.name));
+    titleWrap.append(el('div', 'fsw-pl-card-sched', C.scheduleLabel(task, FR)));
+    head.append(titleWrap);
+    const badgeEl = el('span', 'fsw-pl-badge', badge.label);
+    badgeEl.dataset.state = badge.kind;
+    head.append(badgeEl);
+    card.append(head);
+
+    const meta = el('dl', 'fsw-pl-meta-grid');
+    const addMeta = (label, value) => {
+      const row = el('div', 'fsw-pl-meta-row');
+      row.append(el('dt', '', label), el('dd', '', value));
+      meta.append(row);
+    };
+    addMeta(t('Modèle', 'Model'), t("Modèle de l'application", 'App model'));
+    addMeta(
+      t('Prochaine exécution', 'Next run'),
+      isRunning
+        ? t("En cours d'exécution…", 'Running now…')
+        : !task.enabled
+          ? isDoneOnce(task)
+            ? t('Terminée', 'Finished')
+            : t('En pause', 'Paused')
+          : C.nextRunLabel(task.nextAt, FR),
+    );
+    addMeta(
+      t('Dernière exécution', 'Last run'),
+      task.lastRunAt ? C.runTimeLabel(task.lastRunAt, FR) : t('Jamais', 'Never'),
+    );
+    card.append(meta);
+
+    card.append(el('div', 'fsw-pl-prompt-label', t("Consignes données à l'IA", 'Instructions given to the AI')));
+    card.append(el('div', 'fsw-pl-prompt', task.prompt));
+
+    const actions = el('div', 'fsw-pl-actions');
+    const runBtn = button(
+      'fsw-pl-btn is-primary',
+      '',
+      () => {
+        void executeTask(task, { auto: false });
+      },
+      { disabled: isRunning },
+    );
+    if (isRunning) {
+      const spin = el('span', 'fsw-pl-spin');
+      spin.setAttribute('aria-hidden', 'true');
+      runBtn.append(spin, el('span', '', t('En cours…', 'Running…')));
+    } else {
+      runBtn.append(icon('play'), el('span', '', t('Exécuter maintenant', 'Run now')));
+    }
+    actions.append(runBtn);
+
+    const toggleBtn = button(
+      'fsw-pl-btn is-soft',
+      '',
+      () => toggleTask(task),
+      { disabled: isRunning },
+    );
+    toggleBtn.append(
+      icon(task.enabled ? 'pause' : 'play'),
+      el('span', '', task.enabled ? t('Mettre en pause', 'Pause') : t('Réactiver', 'Resume')),
+    );
+    actions.append(toggleBtn);
+
+    const editBtn = button(
+      'fsw-pl-btn is-soft',
+      '',
+      () => openTaskModal(task, null),
+      { disabled: isRunning },
+    );
+    editBtn.append(icon('edit'), el('span', '', t('Modifier', 'Edit')));
+    actions.append(editBtn);
+
+    const delBtn = button(
+      'fsw-pl-btn is-danger',
+      '',
+      () => {
+        state.modal = { kind: 'confirm', taskId: task.id };
+        state.confirm = state.modal;
+        renderModal();
+      },
+      { disabled: isRunning },
+    );
+    delBtn.append(icon('trash'), el('span', '', t('Supprimer', 'Delete')));
+    actions.append(delBtn);
+    card.append(actions);
+    wrap.append(card);
+
+    const runsSection = el('section', 'fsw-pl-runs');
+    const runsHead = el('div', 'fsw-pl-runs-head');
+    runsHead.append(el('h3', 'fsw-pl-runs-title', t('Historique des exécutions', 'Run history')));
+    runsHead.append(el('span', 'fsw-pl-runs-count', String(task.runs.length)));
+    runsSection.append(runsHead);
+
+    if (!task.runs.length) {
+      const empty = el('div', 'fsw-pl-runs-empty');
+      empty.append(el('div', '', t('Aucune exécution pour le moment.', 'No run yet.')));
+      if (task.enabled && task.nextAt) {
+        empty.append(
+          el(
+            'div',
+            'fsw-pl-runs-next',
+            t(
+              `Première exécution prévue : ${C.nextRunLabel(task.nextAt, FR)}`,
+              `First run planned: ${C.nextRunLabel(task.nextAt, FR)}`,
+            ),
+          ),
+        );
+      }
+      runsSection.append(empty);
+    } else {
+      const list = el('div', 'fsw-pl-run-list');
+      for (const run of task.runs) list.append(buildRun(run));
+      runsSection.append(list);
+    }
+    wrap.append(runsSection);
+    return wrap;
   }
 
   function renderMain() {
     if (!mainEl) return;
-    const plan = currentPlan();
-    if (state.view === 'plan' && plan) {
-      renderPlanView(plan);
-      return;
-    }
-    state.view = 'gallery';
-    renderGallery();
+    const prevScroll = mainEl.scrollTop;
+    const valid = state.selected && state.tasks.some((task) => task.id === state.selected);
+    if (!valid) state.selected = '';
+    const key = state.selected || '__home__';
+    const task = state.selected ? state.tasks.find((item) => item.id === state.selected) : null;
+    const node = task ? renderTask(task) : renderHome();
+    mainEl.replaceChildren(node);
+    if (key === lastMainKey) mainEl.scrollTop = prevScroll;
+    else mainEl.scrollTop = 0;
+    lastMainKey = key;
   }
 
   function renderAll() {
-    if (!root || !root.isConnected) return;
-    refreshLang();
+    if (!root) return;
+    if (state.selected && !state.tasks.some((task) => task.id === state.selected)) state.selected = '';
     renderSide();
     renderMain();
   }
 
-  // --- Actions sur les plans et les tâches ------------------------------------------------------
-
-  function selectPlan(id) {
-    const plan = state.plans.find((p) => p.id === id);
-    if (!plan) return;
-    state.view = 'plan';
-    state.selected = id;
-    state.modal = null;
-    state.confirm = null;
-    state.addDate = todayKey();
-    state.addTime = '';
-    state.sectionsScroll = 0;
-    saveSelected();
-    renderModal();
-    renderAll();
-    focusAdd();
-  }
-
-  function goGallery(options = {}) {
-    state.view = 'gallery';
+  function goHome() {
     state.selected = '';
-    state.modal = null;
-    state.confirm = null;
-    if (options.reset) {
-      state.category = 'all';
-      state.galleryScroll = 0;
-    }
-    saveSelected();
-    renderModal();
+    state.expandedRuns.clear();
     renderAll();
   }
 
-  function useTemplate(templateId) {
-    if (state.plans.length >= C.MAX_PLANS) {
-      toast(t(`Limite de ${C.MAX_PLANS} plans atteinte.`, `Limit of ${C.MAX_PLANS} plans reached.`), 'error');
-      return;
-    }
-    const plan = C.createPlanFromTemplate(templateId, todayKey());
-    if (!plan) return;
-    state.plans.unshift(plan);
-    state.view = 'plan';
-    state.selected = plan.id;
-    state.modal = null;
-    state.confirm = null;
-    state.addDate = todayKey();
-    state.addTime = '';
-    state.sectionsScroll = 0;
-    savePlans();
-    saveSelected();
-    renderModal();
-    renderAll();
-    toast(t('Plan créé', 'Plan created'), 'ok');
-    focusAdd();
-  }
+  // --- Actions sur les tâches -------------------------------------------------------------------
 
-  function createEmpty() {
-    if (state.plans.length >= C.MAX_PLANS) {
-      toast(t(`Limite de ${C.MAX_PLANS} plans atteinte.`, `Limit of ${C.MAX_PLANS} plans reached.`), 'error');
-      return;
-    }
-    const plan = C.createEmptyPlan(t('Mon plan', 'My plan'), todayKey());
-    state.plans.unshift(plan);
-    state.view = 'plan';
-    state.selected = plan.id;
-    state.modal = null;
-    state.confirm = null;
-    state.addDate = todayKey();
-    state.addTime = '';
-    state.sectionsScroll = 0;
-    savePlans();
-    saveSelected();
-    renderModal();
-    renderAll();
-    toast(t('Plan créé', 'Plan created'), 'ok');
-    focusAdd();
-  }
-
-  function toggleTask(planId, taskId) {
-    const plan = state.plans.find((p) => p.id === planId);
-    const task = plan?.tasks.find((item) => item.id === taskId);
-    if (!task) return;
-    task.done = !task.done;
-    task.doneAt = task.done ? todayKey() : '';
-    savePlans();
-    rememberScroll();
-    renderAll();
-  }
-
-  function deleteTask(planId, taskId) {
-    const plan = state.plans.find((p) => p.id === planId);
-    if (!plan) return;
-    plan.tasks = plan.tasks.filter((item) => item.id !== taskId);
-    savePlans();
-    rememberScroll();
-    renderAll();
-    toast(t('Tâche supprimée', 'Task deleted'), 'info');
-  }
-
-  function deletePlan(planId) {
-    const idx = state.plans.findIndex((p) => p.id === planId);
-    if (idx < 0) return;
-    state.plans.splice(idx, 1);
-    if (state.selected === planId) {
-      const next = state.plans[Math.min(idx, state.plans.length - 1)] || null;
-      if (next) {
-        state.selected = next.id;
-        state.view = 'plan';
-        state.addDate = todayKey();
-        state.addTime = '';
-        state.sectionsScroll = 0;
-      } else {
-        state.selected = '';
-        state.view = 'gallery';
-        state.galleryScroll = 0;
+  function toggleTask(task) {
+    if (running.has(task.id)) return;
+    if (!task.enabled) {
+      const probe = { ...task, enabled: true };
+      const next = C.computeNextRun(probe, new Date());
+      if (task.frequency === 'once' && !next) {
+        toast(t('La date est passée : choisis une nouvelle date.', 'The date has passed: pick a new date.'), 'info');
+        openTaskModal(task, null);
+        return;
       }
+      const updated = C.updateTask(task, { enabled: true }, new Date());
+      if (updated) replaceTask(updated);
+      toast(t('Tâche réactivée', 'Task resumed'), 'ok');
+    } else {
+      const updated = C.updateTask(task, { enabled: false }, new Date());
+      if (updated) replaceTask(updated);
+      toast(t('Tâche mise en pause', 'Task paused'), 'info');
     }
-    savePlans();
-    saveSelected();
     renderAll();
-    toast(t('Plan supprimé', 'Plan deleted'), 'ok');
   }
 
-  function confirmDeletePlan(planId) {
-    const plan = state.plans.find((p) => p.id === planId);
-    if (!plan) return;
-    const count = plan.tasks.length;
-    state.modal = null;
-    state.confirm = {
-      title: t('Supprimer le plan ?', 'Delete plan?'),
-      text: t(
-        `Le plan « ${plan.title} » et ses ${taskCountLabel(count)} seront supprimés de ce PC.`,
-        `The plan "${plan.title}" and its ${taskCountLabel(count)} will be deleted from this PC.`,
-      ),
-      okLabel: t('Supprimer', 'Delete'),
-      onOk: () => deletePlan(planId),
-    };
-    renderModal();
+  function confirmDelete(taskId) {
+    const task = state.tasks.find((item) => item.id === taskId);
+    state.tasks = state.tasks.filter((item) => item.id !== taskId);
+    saveTasks();
+    if (state.selected === taskId) state.selected = '';
+    closeModal();
+    renderAll();
+    toast(
+      task ? t(`Tâche supprimée : ${task.name}`, `Task deleted: ${task.name}`) : t('Tâche supprimée', 'Task deleted'),
+      'ok',
+    );
   }
 
-  function confirmClearDone(planId, count) {
-    state.modal = null;
-    state.confirm = {
-      title: t('Supprimer les tâches terminées ?', 'Delete completed tasks?'),
-      text: t(
-        `${count} tâche${count > 1 ? 's' : ''} terminée${count > 1 ? 's' : ''} ser${count > 1 ? 'ont' : 'a'} retirée${count > 1 ? 's' : ''} de ce plan.`,
-        `${count} completed task${count > 1 ? 's' : ''} will be removed from this plan.`,
-      ),
-      okLabel: t('Supprimer', 'Delete'),
-      onOk: () => {
-        const plan = state.plans.find((p) => p.id === planId);
-        if (!plan) return;
-        plan.tasks = plan.tasks.filter((task) => !task.done);
-        savePlans();
-        rememberScroll();
-        renderAll();
-        toast(t('Tâches terminées supprimées', 'Completed tasks deleted'), 'ok');
-      },
-    };
-    renderModal();
-  }
+  // --- Modale : création, édition, confirmation -------------------------------------------------
 
-  // --- Modales : tâche, plan, confirmation -------------------------------------------------------
-
-  function closeModal() {
-    const wasOpen = Boolean(state.modal || state.confirm);
-    state.modal = null;
-    state.confirm = null;
-    if (modalEl) {
-      modalEl.hidden = true;
-      modalEl.replaceChildren();
-    }
-    if (wasOpen && state.open && state.view === 'plan') focusAdd();
-  }
-
-  function acceptConfirm() {
-    const confirm = state.confirm;
-    if (!confirm) return;
-    state.confirm = null;
-    state.modal = null;
-    renderModal();
-    try {
-      if (typeof confirm.onOk === 'function') confirm.onOk();
-    } catch {
-      // L'action a déjà prévenu l'utilisateur si besoin.
-    }
-  }
-
-  function openTaskModal(task) {
-    refreshLang();
-    state.confirm = null;
-    state.modal = {
-      kind: 'task',
-      taskId: task?.id || null,
-      title: task?.title || '',
-      date: task?.date || (C.isDayKey(state.addDate) ? state.addDate : todayKey()),
-      time: task?.time || '',
-    };
-    renderModal();
-    focusModalField();
-  }
-
-  function openPlanModal() {
-    refreshLang();
-    const plan = currentPlan();
-    if (!plan) return;
-    state.confirm = null;
-    state.modal = { kind: 'plan', emoji: plan.emoji || '📝', title: plan.title };
-    renderModal();
-    focusModalField();
-  }
-
-  function modalHead(title) {
-    const head = el('div', 'fsw-pl-dialog-head');
-    head.append(el('b', '', title), iconButton('fsw-pl-x', 'close', t('Fermer', 'Close'), () => closeModal()));
+  function modalHead(titleText, onClose) {
+    const head = el('div', 'fsw-pl-modal-head');
+    head.append(el('h2', 'fsw-pl-modal-title', titleText));
+    const closeBtn = button('fsw-pl-modal-close', '', onClose, { title: t('Fermer', 'Close') });
+    closeBtn.append(icon('close'));
+    head.append(closeBtn);
     return head;
   }
 
-  function buildConfirmDialog() {
-    const confirm = state.confirm;
+  function field(labelText, control, hint) {
+    const wrap = el('div', 'fsw-pl-field');
+    const label = el('label', 'fsw-pl-label', labelText);
+    wrap.append(label, control);
+    if (hint) wrap.append(el('div', 'fsw-pl-hint', hint));
+    return wrap;
+  }
+
+  function buildTaskForm() {
+    const modal = state.modal || {};
+    const editing = modal.taskId ? state.tasks.find((task) => task.id === modal.taskId) || null : null;
+    const draft = modal.draft || {};
+    const now = new Date();
+    const initial = editing
+      ? {
+          name: editing.name,
+          prompt: editing.prompt,
+          frequency: editing.frequency,
+          time: editing.time,
+          weekday: editing.weekday,
+          day: editing.day,
+          date: editing.date,
+          emoji: editing.emoji,
+        }
+      : {
+          name: draft.name || '',
+          prompt: draft.prompt || '',
+          frequency: C.FREQUENCIES.includes(draft.frequency) ? draft.frequency : 'weekly',
+          time: draft.time || '09:00',
+          weekday: Number.isInteger(draft.weekday) ? draft.weekday : now.getDay(),
+          day: Number.isInteger(draft.day) ? draft.day : 1,
+          date: isDateKey(draft.date) ? draft.date : todayKey(),
+          emoji: draft.emoji || '⏰',
+        };
+
     const dialog = el('div', 'fsw-pl-dialog');
+    dialog.setAttribute('role', 'dialog');
+    dialog.setAttribute('aria-modal', 'true');
+    dialog.append(
+      modalHead(
+        editing ? t('Modifier la tâche', 'Edit task') : t('Nouvelle tâche planifiée', 'New scheduled task'),
+        closeModal,
+      ),
+    );
+
+    const form = el('form', 'fsw-pl-form');
+    form.noValidate = true;
+
+    // Nom
+    const nameInput = el('input', 'fsw-pl-input fsw-pl-f-name');
+    nameInput.type = 'text';
+    nameInput.maxLength = C.MAX_NAME;
+    nameInput.placeholder = t("Ex : Veille d'info hebdo", 'E.g. Weekly news watch');
+    nameInput.value = initial.name || '';
+    form.append(field(t('Nom de la tâche', 'Task name'), nameInput));
+
+    // Prompt
+    const promptInput = el('textarea', 'fsw-pl-input fsw-pl-textarea fsw-pl-f-prompt');
+    promptInput.rows = 5;
+    promptInput.maxLength = C.MAX_PROMPT;
+    promptInput.placeholder = t(
+      "Ex : Fais une veille d'info sur l'IA et résume les 5 actualités les plus importantes.",
+      'E.g. Watch AI news and summarize the 5 most important stories.',
+    );
+    promptInput.value = initial.prompt || '';
+    form.append(
+      field(
+        t("Ce que l'IA doit faire", 'What the AI must do'),
+        promptInput,
+        t('Écris comme une consigne à un assistant.', 'Write it like an instruction to an assistant.'),
+      ),
+    );
+
+    // Fréquence
+    const freqSelect = el('select', 'fsw-pl-input fsw-pl-select fsw-pl-f-freq');
+    const freqLabels = {
+      once: t('Une seule fois', 'Once'),
+      daily: t('Tous les jours', 'Every day'),
+      weekly: t('Chaque semaine', 'Every week'),
+      monthly: t('Chaque mois', 'Every month'),
+    };
+    for (const value of C.FREQUENCIES) {
+      const opt = el('option', '', freqLabels[value] || value);
+      opt.value = value;
+      freqSelect.append(opt);
+    }
+    freqSelect.value = initial.frequency;
+    form.append(field(t('Fréquence', 'Frequency'), freqSelect));
+
+    // Champs conditionnels (jour de semaine, jour du mois, date)
+    const condValues = {
+      weekday: String(initial.weekday),
+      day: String(initial.day),
+      date: isDateKey(initial.date) ? initial.date : todayKey(),
+    };
+    function readCondValues() {
+      if (!condEl) return;
+      const w = condEl.querySelector('.fsw-pl-f-weekday');
+      const d = condEl.querySelector('.fsw-pl-f-day');
+      const dt = condEl.querySelector('.fsw-pl-f-date');
+      if (w) condValues.weekday = w.value;
+      if (d) condValues.day = d.value;
+      if (dt) condValues.date = dt.value;
+    }
+    function buildCond() {
+      const zone = el('div', 'fsw-pl-cond');
+      const freq = freqSelect.value;
+      if (freq === 'weekly') {
+        const select = el('select', 'fsw-pl-input fsw-pl-select fsw-pl-f-weekday');
+        for (const day of C.WEEKDAYS) {
+          const opt = el('option', '', FR ? day.label : day.en || day.label);
+          opt.value = String(day.value);
+          select.append(opt);
+        }
+        select.value = condValues.weekday;
+        if (!select.value) select.value = String(C.WEEKDAYS[0].value);
+        zone.append(field(t('Jour de la semaine', 'Day of the week'), select));
+      } else if (freq === 'monthly') {
+        const input = el('input', 'fsw-pl-input fsw-pl-f-day');
+        input.type = 'number';
+        input.min = '1';
+        input.max = '31';
+        input.step = '1';
+        input.value = condValues.day;
+        zone.append(field(t('Jour du mois', 'Day of the month'), input));
+      } else if (freq === 'once') {
+        const input = el('input', 'fsw-pl-input fsw-pl-f-date');
+        input.type = 'date';
+        input.value = condValues.date;
+        zone.append(field(t('Date', 'Date'), input));
+      }
+      return zone;
+    }
+    let condEl = buildCond();
+    form.append(condEl);
+    freqSelect.addEventListener('change', () => {
+      readCondValues();
+      const nextZone = buildCond();
+      condEl.replaceWith(nextZone);
+      condEl = nextZone;
+    });
+
+    // Heure
+    const timeInput = el('input', 'fsw-pl-input fsw-pl-f-time');
+    timeInput.type = 'time';
+    timeInput.value = initial.time || '09:00';
+    form.append(field(t('Heure', 'Time'), timeInput));
+
+    form.append(
+      el(
+        'div',
+        'fsw-pl-form-note',
+        t(
+          "L'IA utilise le modèle choisi dans l'application. Heure du PC. Si l'application est fermée à l'heure prévue, la tâche démarre au prochain lancement.",
+          'The AI uses the model selected in the app. PC time. If the app is closed at the scheduled time, the task starts at the next launch.',
+        ),
+      ),
+    );
+
+    const foot = el('div', 'fsw-pl-modal-foot');
+    foot.append(button('fsw-pl-btn is-soft', t('Annuler', 'Cancel'), closeModal));
+    const submit = button(
+      'fsw-pl-btn is-primary',
+      editing ? t('Enregistrer', 'Save') : t('Planifier la tâche', 'Schedule task'),
+      null,
+    );
+    submit.type = 'submit';
+    foot.append(submit);
+    form.append(foot);
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      submitTaskForm(form, editing, condValues);
+    });
+    dialog.append(form);
+    return dialog;
+  }
+
+  function submitTaskForm(form, editing, condValues) {
+    const val = (selector) => {
+      const node = form.querySelector(selector);
+      return node ? String(node.value ?? '') : '';
+    };
+    const prompt = val('.fsw-pl-f-prompt').trim();
+    if (!prompt) {
+      toast(t("Écris ce que l'IA doit faire.", 'Write what the AI must do.'), 'error');
+      const target = form.querySelector('.fsw-pl-f-prompt');
+      if (target) target.focus();
+      return;
+    }
+    const frequency = val('.fsw-pl-f-freq');
+    const freq = C.FREQUENCIES.includes(frequency) ? frequency : 'daily';
+    const date = val('.fsw-pl-f-date') || condValues.date || '';
+    if (freq === 'once' && !isDateKey(date)) {
+      toast(t('Choisis une date.', 'Pick a date.'), 'error');
+      const target = form.querySelector('.fsw-pl-f-date');
+      if (target) target.focus();
+      return;
+    }
+    let weekday = Number(val('.fsw-pl-f-weekday') || condValues.weekday);
+    if (!Number.isInteger(weekday) || weekday < 0 || weekday > 6) weekday = 1;
+    let day = Number(val('.fsw-pl-f-day') || condValues.day);
+    if (!Number.isFinite(day)) day = 1;
+    day = Math.min(31, Math.max(1, Math.trunc(day)));
+    const draft = state.modal?.draft || {};
+    let enabled = editing ? editing.enabled : true;
+    if (editing && !editing.enabled && editing.frequency === 'once' && editing.date !== date) enabled = true;
+    const input = {
+      name: val('.fsw-pl-f-name').trim(),
+      emoji: editing ? editing.emoji || '⏰' : draft.emoji || '⏰',
+      prompt,
+      frequency: freq,
+      time: val('.fsw-pl-f-time') || '09:00',
+      weekday,
+      day,
+      date: freq === 'once' ? date : '',
+      enabled,
+      templateId: draft.templateId || editing?.templateId || '',
+    };
+    if (editing) {
+      const updated = C.updateTask(editing, input, new Date());
+      if (!updated) {
+        toast(t('Impossible de modifier la tâche.', 'Could not update the task.'), 'error');
+        return;
+      }
+      replaceTask(updated);
+      state.selected = updated.id;
+      closeModal();
+      renderAll();
+      toast(t('Tâche modifiée', 'Task updated'), 'ok');
+      return;
+    }
+    const created = C.makeTask(input, new Date());
+    if (!created) {
+      toast(t('Impossible de créer la tâche.', 'Could not create the task.'), 'error');
+      return;
+    }
+    state.tasks.unshift(created);
+    saveTasks();
+    state.selected = created.id;
+    state.expandedRuns.clear();
+    closeModal();
+    renderAll();
+    toast(t('Tâche planifiée', 'Task scheduled'), 'ok');
+  }
+
+  function buildConfirmDialog() {
+    const taskId = state.modal?.taskId || '';
+    const task = state.tasks.find((item) => item.id === taskId);
+    const dialog = el('div', 'fsw-pl-dialog fsw-pl-confirm');
     dialog.setAttribute('role', 'alertdialog');
     dialog.setAttribute('aria-modal', 'true');
-    dialog.append(modalHead(confirm.title));
-    dialog.append(el('p', 'fsw-pl-dialog-text', confirm.text));
-    const foot = el('div', 'fsw-pl-dialog-foot');
+    dialog.append(modalHead(t('Supprimer cette tâche planifiée ?', 'Delete this scheduled task?'), closeModal));
+    dialog.append(
+      el(
+        'p',
+        'fsw-pl-confirm-text',
+        task
+          ? t(
+              `La tâche « ${task.name} » et son historique seront supprimés.`,
+              `The task "${task.name}" and its history will be deleted.`,
+            )
+          : t('Cette tâche sera supprimée.', 'This task will be deleted.'),
+      ),
+    );
+    const foot = el('div', 'fsw-pl-modal-foot');
     foot.append(
-      button('fsw-pl-btn', t('Annuler', 'Cancel'), () => closeModal()),
-      button('fsw-pl-btn fsw-pl-btn-danger', confirm.okLabel || t('Confirmer', 'Confirm'), () => acceptConfirm()),
+      button('fsw-pl-btn is-soft', t('Annuler', 'Cancel'), closeModal),
+      button('fsw-pl-btn is-danger-solid', t('Supprimer', 'Delete'), () => confirmDelete(taskId)),
     );
     dialog.append(foot);
     return dialog;
   }
 
-  function buildTaskForm() {
-    const modal = state.modal;
-    const dialog = el('div', 'fsw-pl-dialog');
-    dialog.setAttribute('role', 'dialog');
-    dialog.setAttribute('aria-modal', 'true');
-    dialog.append(modalHead(modal.taskId ? t('Modifier la tâche', 'Edit task') : t('Nouvelle tâche', 'New task')));
-
-    const form = el('form', 'fsw-pl-form');
-    form.noValidate = true;
-
-    const titleField = el('label', 'fsw-pl-field');
-    titleField.append(el('span', '', t('Tâche', 'Task')));
-    const titleInput = el('input', 'fsw-pl-input fsw-pl-m-title');
-    titleInput.type = 'text';
-    titleInput.maxLength = C.MAX_TASK_TITLE;
-    titleInput.autocomplete = 'off';
-    titleInput.placeholder = t('Ex. Appeler le médecin', 'E.g. Call the doctor');
-    titleInput.value = modal.title || '';
-    titleInput.addEventListener('input', () => {
-      titleInput.removeAttribute('aria-invalid');
-      const err = form.querySelector('.fsw-pl-form-error');
-      if (err) err.textContent = '';
-    });
-    titleField.append(titleInput);
-
-    const dateField = el('label', 'fsw-pl-field');
-    dateField.append(el('span', '', t('Date', 'Date')));
-    const dateInput = el('input', 'fsw-pl-input fsw-pl-m-date');
-    dateInput.type = 'date';
-    dateInput.value = C.isDayKey(modal.date) ? modal.date : '';
-    dateField.append(dateInput);
-
-    const timeField = el('label', 'fsw-pl-field');
-    timeField.append(el('span', '', t('Heure (optionnel)', 'Time (optional)')));
-    const timeInput = el('input', 'fsw-pl-input fsw-pl-m-time');
-    timeInput.type = 'time';
-    timeInput.value = C.timeValid(modal.time) ? modal.time : '';
-    timeField.append(timeInput);
-
-    const error = el('p', 'fsw-pl-form-error');
-    error.setAttribute('role', 'alert');
-
-    const foot = el('div', 'fsw-pl-dialog-foot');
-    const cancel = button('fsw-pl-btn', t('Annuler', 'Cancel'), () => closeModal());
-    const save = el('button', 'fsw-pl-btn fsw-pl-btn-primary', t('Enregistrer', 'Save'));
-    save.type = 'submit';
-    foot.append(cancel, save);
-
-    form.append(titleField, dateField, timeField, error, foot);
-    form.addEventListener('submit', (e) => {
-      e.preventDefault();
-      const title = titleInput.value.trim();
-      if (!title) {
-        error.textContent = t('Écris un titre pour la tâche.', 'Write a task title.');
-        titleInput.setAttribute('aria-invalid', 'true');
-        titleInput.focus();
-        return;
-      }
-      const plan = currentPlan();
-      if (!plan) {
-        closeModal();
-        return;
-      }
-      const isEdit = Boolean(modal.taskId);
-      const patch = { title, date: dateInput.value, time: timeInput.value };
-      if (isEdit) {
-        const idx = plan.tasks.findIndex((item) => item.id === modal.taskId);
-        if (idx >= 0) plan.tasks[idx] = C.updateTask(plan.tasks[idx], patch);
-      } else {
-        if (plan.tasks.length >= C.MAX_TASKS) {
-          error.textContent = t(`Limite de ${C.MAX_TASKS} tâches atteinte.`, `Limit of ${C.MAX_TASKS} tasks reached.`);
-          return;
-        }
-        const task = C.cleanTaskInput(patch, todayKey());
-        if (task) plan.tasks.push(task);
-      }
-      savePlans();
-      rememberScroll();
-      state.modal = null;
-      renderModal();
-      renderAll();
-      toast(isEdit ? t('Tâche enregistrée', 'Task saved') : t('Tâche ajoutée', 'Task added'), 'ok');
-      focusAdd();
-    });
-
-    dialog.append(form);
-    return dialog;
+  function closeModal() {
+    state.modal = null;
+    state.confirm = null;
+    renderModal();
   }
 
-  function buildPlanForm() {
-    const modal = state.modal;
-    const plan = currentPlan();
-    const dialog = el('div', 'fsw-pl-dialog');
-    dialog.setAttribute('role', 'dialog');
-    dialog.setAttribute('aria-modal', 'true');
-    dialog.append(modalHead(t('Modifier le plan', 'Edit plan')));
+  function openTaskModal(task, draft) {
+    state.modal = { kind: 'task', taskId: task?.id || '', draft: draft || null };
+    state.confirm = null;
+    renderModal();
+    focusModal();
+  }
 
-    const form = el('form', 'fsw-pl-form');
-    form.noValidate = true;
-    let chosen = modal.emoji || plan.emoji || '📝';
-
-    const emojiField = el('div', 'fsw-pl-field');
-    emojiField.append(el('span', '', 'Emoji'));
-    const emojis = el('div', 'fsw-pl-emojis');
-    for (const value of C.EMOJIS) {
-      const btn = button('fsw-pl-emoji', value, () => {
-        chosen = value;
-        if (state.modal) state.modal.emoji = value;
-        for (const child of emojis.children) {
-          const on = child.dataset.emoji === value;
-          child.dataset.on = String(on);
-          child.setAttribute('aria-pressed', String(on));
+  function focusModal() {
+    requestAnimationFrame(() => {
+      if (!modalEl || modalEl.hidden) return;
+      const name = modalEl.querySelector('.fsw-pl-f-name');
+      const prompt = modalEl.querySelector('.fsw-pl-f-prompt');
+      const target = name && !name.value ? name : prompt || name;
+      if (target && typeof target.focus === 'function') {
+        try {
+          target.focus();
+          if (target.setSelectionRange) target.setSelectionRange(target.value.length, target.value.length);
+        } catch {
+          // Champ sans sélection : rien à faire.
         }
-      });
-      btn.dataset.emoji = value;
-      btn.dataset.on = String(value === chosen);
-      btn.title = value;
-      btn.setAttribute('aria-label', value);
-      btn.setAttribute('aria-pressed', String(value === chosen));
-      emojis.append(btn);
-    }
-    emojiField.append(emojis);
-
-    const titleField = el('label', 'fsw-pl-field');
-    titleField.append(el('span', '', t('Nom du plan', 'Plan name')));
-    const titleInput = el('input', 'fsw-pl-input fsw-pl-m-title');
-    titleInput.type = 'text';
-    titleInput.maxLength = C.MAX_TITLE;
-    titleInput.autocomplete = 'off';
-    titleInput.value = modal.title || plan.title || '';
-    titleInput.addEventListener('input', () => {
-      titleInput.removeAttribute('aria-invalid');
-      const err = form.querySelector('.fsw-pl-form-error');
-      if (err) err.textContent = '';
-    });
-    titleField.append(titleInput);
-
-    const error = el('p', 'fsw-pl-form-error');
-    error.setAttribute('role', 'alert');
-
-    const foot = el('div', 'fsw-pl-dialog-foot');
-    const cancel = button('fsw-pl-btn', t('Annuler', 'Cancel'), () => closeModal());
-    const save = el('button', 'fsw-pl-btn fsw-pl-btn-primary', t('Enregistrer', 'Save'));
-    save.type = 'submit';
-    foot.append(cancel, save);
-
-    form.append(emojiField, titleField, error, foot);
-    form.addEventListener('submit', (e) => {
-      e.preventDefault();
-      const title = titleInput.value.trim();
-      if (!title) {
-        error.textContent = t('Écris un nom pour le plan.', 'Write a plan name.');
-        titleInput.setAttribute('aria-invalid', 'true');
-        titleInput.focus();
-        return;
       }
-      const target = currentPlan();
-      if (!target) {
-        closeModal();
-        return;
-      }
-      const clean = C.normalizePlan({ ...target, title, emoji: chosen }, todayKey());
-      if (clean) Object.assign(target, clean);
-      savePlans();
-      rememberScroll();
-      state.modal = null;
-      renderModal();
-      renderAll();
-      toast(t('Plan modifié', 'Plan saved'), 'ok');
-      focusAdd();
     });
-
-    dialog.append(form);
-    return dialog;
   }
 
   function renderModal() {
     if (!modalEl) return;
-    refreshLang();
-    if (state.modal && state.modal.kind === 'plan' && !currentPlan()) state.modal = null;
     modalEl.replaceChildren();
-    if (state.confirm) {
-      modalEl.hidden = false;
+    if (!state.modal) {
+      modalEl.hidden = true;
+      return;
+    }
+    modalEl.hidden = false;
+    if (state.modal.kind === 'confirm') {
       modalEl.append(buildConfirmDialog());
       return;
     }
-    if (state.modal) {
-      modalEl.hidden = false;
-      modalEl.append(state.modal.kind === 'plan' ? buildPlanForm() : buildTaskForm());
-      return;
-    }
-    modalEl.hidden = true;
+    modalEl.append(buildTaskForm());
   }
 
   // --- Montage et visibilité --------------------------------------------------------------------
@@ -1118,8 +1345,9 @@
     if (!root || !root.isConnected) mountDom();
     if (!root) return;
     refreshLang();
-    if (!state.loaded) loadState();
+    loadState();
     state.open = true;
+    lastMainKey = '';
     document.documentElement.setAttribute('data-fsp-plan', '');
     try {
       window.fsWorkRefresh?.();
@@ -1128,7 +1356,7 @@
     }
     renderAll();
     renderModal();
-    if (state.view === 'plan') focusAdd();
+    void tick();
   }
 
   function close(options = {}) {
@@ -1143,7 +1371,7 @@
     state.open = false;
     state.modal = null;
     state.confirm = null;
-    state.loaded = false;
+    state.expandedRuns.clear();
     if (modalEl) {
       modalEl.hidden = true;
       modalEl.replaceChildren();
@@ -1165,10 +1393,23 @@
 
   document.addEventListener('keydown', (e) => {
     if (!state.open) return;
-    if (e.key === 'Escape' && (state.modal || state.confirm)) {
+    if (e.key === 'Escape' && state.modal) {
       e.preventDefault();
       closeModal();
     }
+  });
+
+  // --- Démarrage : chargement et planificateur permanent ----------------------------------------
+
+  loadState();
+  setInterval(() => {
+    void tick();
+  }, TICK_MS);
+  setTimeout(() => {
+    void tick();
+  }, 4000);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) void tick();
   });
 
   window.fsWorkPlan = { open, close, toggle, isOpen };

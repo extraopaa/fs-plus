@@ -3,8 +3,8 @@
 </p>
 
 <p align="center">
-  <b><a href="../../releases/download/v0.3.0-alpha.46/FS-Plus-Setup.exe">⬇️ Télécharger l'alpha pour Windows</a></b>
-  &nbsp;·&nbsp; <b><a href="../../releases/download/v0.3.0-alpha.46/FS-Plus-macOS.dmg">🍎 Télécharger l'alpha pour macOS</a></b>
+  <b><a href="../../releases/download/v0.3.0-alpha.47/FS-Plus-Setup.exe">⬇️ Télécharger l'alpha pour Windows</a></b>
+  &nbsp;·&nbsp; <b><a href="../../releases/download/v0.3.0-alpha.47/FS-Plus-macOS.dmg">🍎 Télécharger l'alpha pour macOS</a></b>
   &nbsp;·&nbsp; <a href="../../releases">Nouveautés</a>
   &nbsp;·&nbsp; <a href="../../issues/new/choose">Signaler un problème</a>
 </p>
@@ -28,7 +28,7 @@ retire quand tu veux.
 | 🐾 **Compagnon** | Un compagnon de bureau (Windows) : une petite fenêtre transparente, toujours au-dessus des autres fenêtres, affiche le personnage de ton choix parmi les 60 pets de FranceStudent IA (Ours, Lapin, Chat, Dinosaure, Renard, Pingouin, Chevalier, Robot facteur...). Il suit l'activité réelle de l'IA : au repos il cligne des yeux et regarde vers la souris, quand l'IA réfléchit puis travaille il s'anime avec une bulle « Réfléchit… » puis « Au travail… », à la fin d'une réponse il rebondit avec « Prêt », en cas d'erreur il secoue la tête avec « Bloqué ». Clique dessus pour une petite réaction, glisse-le où tu veux (sa place est retenue), clic droit pour le menu (choisir un personnage, masquer, projet d'origine). Le bouton patte dans la barre du haut règle tout : personnage, taille, bulles. Adapté du projet open source [Compagnon France Student IA (non officiel)](https://github.com/leo51500/Compagnon-France-Student-IA-Non-Officiel) de **leo51500**. |
 | 🧪 **Mode Work (ultra expérimental)** | Un espace de travail intégré à l'application : agents (Plan, Build, Équipe, Codeur, Reviewer, Testeur), fil d'activité en direct avec chrono et sous-agents, fichiers modifiés, fichiers du projet, actions de l'IA avec annulation, terminal et sessions. La barre supérieure et le panneau de droite prennent leur place sans rien recouvrir. Détails ci-dessous. |
 | 🫂 **MausBot** | L'onglet MausBot (Colocs) : un portage réel et adapté d'[OpenMausBot](https://github.com/milind-soni/OpenMausBot) (Apache 2.0). **MausBot**, Chief of Staff intégré, et 18 bots prêts à l'emploi repris d'OpenMausBot (Assistant, Inbox, Scout, Dev, Quill, Vera, Sigma, Atlas, Sage...). Choisis le modèle FranceStudent IA de chaque Coloc (14 modèles, ou modèle de l'application), garde plusieurs conversations par Coloc, édite sa mémoire, réponds **Autoriser / Refuser / Toujours autoriser** ou donne-lui l'accès complet, et **délègue** une question à un autre Coloc. Détails ci-dessous. |
-| 🗓️ **Planifier** | Un onglet pour planifier tes tâches de tous les jours : 20 modèles de base prêts à l'emploi (semaine, routine du matin et du soir, ménage, courses, menus, budget, révisions, déménagement, logement, papiers, entretien, sport, sommeil, voyage, fête...), rangés par catégories. Chaque modèle crée un plan avec des tâches datées à partir d'aujourd'hui, que tu coches, ajoutes, modifies ou supprimes au fil des jours. Tout reste sur ton PC. Détails ci-dessous. |
+| 🗓️ **Planifier** | Un onglet séparé de MausBot pour planifier des tâches que l'IA fait toute seule : veille d'info hebdomadaire, points du matin, bilan du vendredi, quiz de révision... 10 modèles prêts à l'emploi rangés par catégories, ou tes propres consignes, avec une fréquence (une fois, chaque jour, chaque semaine, chaque mois) et une heure. Chaque exécution garde sa réponse dans l'historique de la tâche. L'IA utilise le modèle de l'application ; l'application doit être ouverte à l'heure prévue (une tâche manquée démarre au prochain lancement). Tout reste sur ton PC. Détails ci-dessous. |
 | ❄️ **Effet hiver** | Sur une nouvelle conversation, la neige tombe doucement dans le fond du chat : des flocons ronds et doux, de tailles différentes, qui passent derrière le texte d'accueil, la barre latérale, l'en-tête et le champ de saisie, qui restent nets et lisibles. Une congère arrondie avec quatre bonshommes de neige se pose sur le bord du champ de saisie. C'est un petit bac à neige : cliquer un bonhomme le fait s'effondrer en morceaux et laisse un monticule ; on attrape la boule libre à la souris, on la lève, on la lâche (elle retombe et s'écrase) ou on la fait rouler sur la congère, où elle creuse un sillon, ramollit les monticules et grossit en renversant les bonhommes qu'elle percute. Cliquer la congère fait apparaître une nouvelle petite boule. Quand les quatre bonshommes sont tombés, la scène se reconstruit toute seule après un instant. La congère est posée au ras du champ de saisie. Le calque laisse passer la souris partout ailleurs : l'accueil classique (logo, message, champ) et le reste de l'interface ne changent pas. Le flocon dans la barre du haut active ou coupe l'effet (gardé en mémoire). Les bonshommes restent immobiles au repos (ils s'animent au clic et au survol) et la neige tourne à 24 images par seconde, avec moins de flocons, pour ménager le processeur et la carte graphique. |
 | 🖼️ **Photo de profil** | Change la photo affichée en bas à gauche : clique sur l'avatar, puis sur « Modifier la photo de profil » dans le menu du compte et choisis une image (recadrée en carré). Elle remplace l'avatar généré partout dans l'application et reste sur ton PC. « Retirer la photo de profil », dans le même menu, remet l'avatar d'origine. Le menu du compte reste entièrement visible : il se remonte si besoin. |
 | ⬇️ **Export en Markdown** | Enregistre la conversation affichée dans un fichier `.md` : clique sur la flèche de téléchargement dans la barre du haut (elle apparaît dès qu'une conversation est ouverte). Le fichier `conversation-AAAA-MM-JJ_HHmm.md` arrive dans Téléchargements avec les titres, les listes, les cases à cocher, les citations, les tableaux, les blocs de code et les formules, et garde qui parle (`Vous`, `Assistant`). Tout est fabriqué dans l'application : rien n'est envoyé sur le réseau. |
@@ -41,7 +41,7 @@ retire quand tu veux.
 ## Installer
 
 1. Installe d'abord **FranceStudent IA**. Si tu as encore **FranceStudent GPT**, son ancien nom, mets-la à jour.
-2. Télécharge [**FS-Plus-Setup.exe**](../../releases/download/v0.3.0-alpha.46/FS-Plus-Setup.exe) et lance-le.
+2. Télécharge [**FS-Plus-Setup.exe**](../../releases/download/v0.3.0-alpha.47/FS-Plus-Setup.exe) et lance-le.
 3. Ferme l'application, puis rouvre-la.
 
 Les réglages sont dans **Paramètres > Apparence**.
@@ -51,7 +51,7 @@ Les réglages sont dans **Paramètres > Apparence**.
 ### Sur macOS (alpha)
 
 1. Installe d'abord **FranceStudent IA**, puis ferme-la.
-2. Télécharge [**FS-Plus-macOS.dmg**](../../releases/download/v0.3.0-alpha.46/FS-Plus-macOS.dmg), ouvre-le et glisse **FS Plus** dans Applications.
+2. Télécharge [**FS-Plus-macOS.dmg**](../../releases/download/v0.3.0-alpha.47/FS-Plus-macOS.dmg), ouvre-le et glisse **FS Plus** dans Applications.
 3. Au premier lancement, fais un clic droit sur **FS Plus** puis **Ouvrir** (l'application n'est pas notariée). Si macOS refuse : **Réglages Système > Confidentialité et sécurité > Ouvrir quand même**.
 4. Ouvre ensuite **FS Plus** : il lance une copie de FranceStudent IA avec l'addon, sans modifier l'application installée.
 
@@ -197,32 +197,43 @@ du mode Work. Par rapport à OpenMausBot, il n'y a ni rooms/groupes, ni vocal, n
 navigateur intégré, ni connecteurs externes (Gmail, Notion, réseaux sociaux) : voir
 `vendor/openmausbot/PORT.md`. Rien n'est envoyé ailleurs que sur FranceStudent IA.
 
-## Planifier : des tâches pour tous les jours
+## Planifier : des tâches planifiées pour l'IA
 
 Le bouton **Planifier** de la barre du haut (**Chat | Work | MausBot | Planifier**) ouvre un
-planificateur de tâches simple, pensé pour tout le monde. Tout reste sur ton PC : aucun compte ni
-service externe, et l'onglet fonctionne hors ligne.
+planificateur de **tâches que l'IA fait toute seule**. Tu écris une consigne, tu choisis quand,
+et l'IA s'en occupe : par exemple « Fais une veille d'info sur l'IA toutes les semaines » (une
+veille d'info, c'est chercher les nouvelles importantes de la semaine et les résumer). Cet onglet
+est **séparé de MausBot** : tu ne choisis pas de bot, et rien n'est ajouté dans ses conversations.
+L'IA utilise le modèle choisi dans l'application.
 
-- **20 modèles de base** : choisis un modèle dans la galerie, il crée un plan avec des tâches déjà
-datées à partir d'aujourd'hui (et parfois une heure). Les modèles sont rangés en 7 catégories :
-  - **Quotidien** : Ma semaine, Routine du matin, Routine du soir, Vaincre la procrastination.
-  - **Études** : Révisions d'un contrôle, Organiser sa rentrée.
-  - **Maison** : Ménage de la maison, Courses de la semaine, Menus de la semaine, Déménagement,
-    Chercher un logement.
-  - **Santé** : Se remettre au sport, Mieux dormir.
-  - **Admin & argent** : Budget du mois, Papiers et démarches.
-  - **Travail & projets** : Préparer un entretien, Recherche de job ou de stage, Me lancer dans un
-    projet perso.
-  - **Événements** : Organiser un week-end, Préparer une fête.
-- **Cocher et suivre** : chaque tâche se coche d'un clic. Elles sont regroupées en **En retard**,
-  **Aujourd'hui**, **Demain**, **À venir**, **Sans date** et **Terminées**, avec une barre de
-  progression pour chaque plan.
-- **Ajouter et modifier** : ajoute une tâche à la main (titre, date et heure facultatives), modifie
-  une tâche (titre, date, heure), supprime-la ou nettoie les tâches terminées. Tu peux aussi créer
-  un plan vide, renommer un plan et changer son emoji.
-- **Plusieurs plans** : la colonne de gauche liste tous tes plans ; **Nouveau** revient aux modèles
-  pour en créer un autre. Un plan se supprime avec une confirmation. Les plans et les tâches sont
-  gardés sur ton PC et retrouvés au prochain lancement.
+- **10 modèles prêts à planifier**, rangés en 5 catégories :
+  - **Veille & info** : Veille d'info IA (chaque lundi à 08:00), Veille sur un sujet (chaque
+    mercredi à 09:00, avec ton sujet à compléter).
+  - **Quotidien** : Points du matin (tous les jours à 07:30), Plan du lendemain (tous les jours à
+    21:30).
+  - **Études** : Quiz de révision (tous les jours à 18:00).
+  - **Travail & projets** : Bilan du vendredi (vendredi à 17:30), Suivi de projet (lundi à
+    09:00), Idées de contenu (dimanche à 18:00).
+  - **Perso & bien-être** : Message de motivation (tous les jours à 08:00), Point budget de la
+    semaine (dimanche à 11:00).
+- **Créer une tâche** : clique sur un modèle ou sur **Nouvelle**, puis règle le nom, la consigne
+  (« Ce que l'IA doit faire »), la fréquence (une seule fois avec une date, tous les jours, chaque
+  semaine un jour choisi, ou chaque mois un jour du mois) et l'heure. Tu peux aussi tout écrire
+  toi-même.
+- **Suivre et agir** : chaque tâche se met en pause, se réactive, se modifie ou se supprime
+  (avec une confirmation), et **Exécuter maintenant** lance une exécution tout de suite sans
+  attendre l'heure prévue. La colonne de gauche liste les tâches, avec le nombre d'actives et
+  celles en pause.
+- **Résultats** : chaque exécution garde sa réponse complète (mise en forme simple : titres,
+  gras, listes, liens) ou son message d'erreur dans l'historique de la tâche. Les 8 dernières
+  exécutions sont gardées, avec **Afficher tout** pour les longues réponses.
+- **Quand ça tourne** : l'application FranceStudent IA doit être ouverte à l'heure prévue. Le
+  planificateur vérifie toutes les 15 secondes. Si l'application est fermée au moment prévu, la
+  tâche manquée démarre au prochain lancement, puis reprend son rythme normal. Une notification
+  système est tentée à la fin d'une tâche automatique. L'heure est celle du PC.
+- **Sur ton PC** : les tâches et leurs résultats sont gardés dans le stockage local de
+  l'application (`fsp-plan:tasks`). Chaque exécution passe par FranceStudent IA avec ta session,
+  puis la conversation serveur créée pour la tâche est supprimée. Rien n'est envoyé ailleurs.
 - **Langue** : l'interface suit celle de l'application (français ou anglais).
 
 ## Questions fréquentes

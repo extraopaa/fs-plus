@@ -1,4 +1,4 @@
-// Contrôle la logique pure de l'onglet Planifier, sans l'application :
+// Contrôle la logique pure de l'onglet Planifier (tâches planifiées de l'IA), sans l'application :
 //   node --test tools/plan.test.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -11,454 +11,688 @@ vm.runInNewContext(source, sandbox);
 const P = sandbox.window.fsPlanCore;
 const plain = (value) => JSON.parse(JSON.stringify(value));
 const eq = (actual, expected, msg = '') => assert.deepEqual(plain(actual), expected, msg);
+
+// Date locale : mois 1..12 pour rester lisible.
+const D = (y, mo, d, h = 0, mi = 0, s = 0) => new Date(y, mo - 1, d, h, mi, s, 0);
 const seq = (prefix) => {
   let n = 0;
   return (p) => `${p || prefix}-${++n}`;
 };
 
-test('constantes, catégories et 20 modèles complets et cohérents', () => {
-  assert.equal(P.MAX_PLANS, 40);
-  assert.equal(P.MAX_TASKS, 150);
-  assert.equal(P.MAX_TITLE, 90);
-  assert.equal(P.MAX_TASK_TITLE, 160);
-  eq(P.TONES, ['teal', 'violet', 'amber', 'sky', 'orange', 'pink']);
-  assert.equal(P.EMOJIS.length, 20);
-  assert.ok(P.EMOJIS.every((e) => typeof e === 'string' && e.length > 0));
+test('constantes, catégories et 10 modèles de tâches IA cohérents', () => {
+  assert.equal(P.MAX_TASKS, 50);
+  assert.equal(P.MAX_NAME, 80);
+  assert.equal(P.MAX_PROMPT, 4000);
+  assert.equal(P.MAX_RUNS, 8);
+  assert.equal(P.MAX_RUN_TEXT, 12000);
+  eq(P.FREQUENCIES, ['once', 'daily', 'weekly', 'monthly']);
+
+  assert.equal(P.WEEKDAYS.length, 7);
+  eq(P.WEEKDAYS.map((w) => w.value), [1, 2, 3, 4, 5, 6, 0]);
+  eq(P.WEEKDAYS.map((w) => w.label), ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche']);
+  assert.equal(P.WEEKDAYS[0].short, 'Lun.');
+  assert.equal(P.WEEKDAYS[6].en, 'Sunday');
+  assert.equal(P.WEEKDAYS[6].enShort, 'Sun');
+  for (const w of P.WEEKDAYS) {
+    for (const key of ['label', 'short', 'en', 'enShort']) assert.ok(w[key], `${w.value} ${key}`);
+  }
+
   eq(
     P.CATEGORIES.map((c) => c.id),
-    ['all', 'quotidien', 'etudes', 'maison', 'sante', 'admin', 'travail', 'evenements'],
+    ['all', 'veille', 'quotidien', 'etudes', 'travail', 'perso'],
   );
   for (const c of P.CATEGORIES) assert.ok(c.label && c.en, c.id);
 
-  assert.equal(P.TEMPLATES.length, 20);
-  const ids = P.TEMPLATES.map((t) => t.id);
-  assert.equal(new Set(ids).size, 20);
-  const categoryIds = P.CATEGORIES.filter((c) => c.id !== 'all').map((c) => c.id);
-  for (const tpl of P.TEMPLATES) {
-    assert.ok(tpl.label && tpl.label.length <= P.MAX_TITLE, tpl.id);
-    assert.ok(typeof tpl.hint === 'string' && tpl.hint.length > 5, tpl.id);
-    assert.ok(P.EMOJIS.includes(tpl.emoji) || typeof tpl.emoji === 'string', tpl.id);
-    assert.ok(P.TONES.includes(tpl.tone), `${tpl.id} tone`);
-    assert.ok(categoryIds.includes(tpl.category), `${tpl.id} category`);
-    assert.ok(Array.isArray(tpl.tasks) && tpl.tasks.length >= 5, tpl.id);
-    for (const task of tpl.tasks) {
-      assert.ok(typeof task.title === 'string' && task.title.trim().length > 0, tpl.id);
-      assert.ok(task.title.length <= P.MAX_TASK_TITLE, tpl.id);
-      assert.ok(Number.isInteger(task.day) && task.day >= 0, `${tpl.id} day`);
-      if (task.time !== undefined) assert.ok(P.timeValid(task.time), `${tpl.id} time`);
-    }
-  }
-  // Quelques contenus clés pour éviter une dérive silencieuse des modèles.
-  const byId = Object.fromEntries(P.TEMPLATES.map((t) => [t.id, t]));
-  assert.equal(byId.matin.tasks[0].time, '07:00');
-  assert.equal(byId.courses.tasks[3].time, '10:00');
-  assert.equal(byId.courses.tasks[3].day, 1);
-  assert.equal(byId.budget.tasks.at(-1).day, 25);
-  assert.equal(byId.fete.tasks.length, 8);
-  assert.equal(byId.projet.tasks.length, 5);
-  assert.equal(byId.revisions.category, 'etudes');
+  assert.equal(P.TEMPLATES.length, 10);
   eq(
-    ids,
+    P.TEMPLATES.map((t) => t.id),
     [
-      'semaine', 'matin', 'soir', 'procrastination', 'revisions', 'rentree', 'menage',
-      'courses', 'menus', 'demenagement', 'logement', 'budget', 'papiers', 'entretien',
-      'emploi', 'sport', 'sommeil', 'voyage', 'fete', 'projet',
+      'veille-ia', 'veille-sujet', 'points-matin', 'plan-demain', 'motivation',
+      'bilan-semaine', 'suivi-projet', 'idees-contenu', 'quiz-revision', 'point-budget',
     ],
   );
+  const catIds = P.CATEGORIES.filter((c) => c.id !== 'all').map((c) => c.id);
+  for (const tpl of P.TEMPLATES) {
+    assert.ok(tpl.label && tpl.label.length <= P.MAX_NAME, tpl.id);
+    assert.ok(typeof tpl.emoji === 'string' && tpl.emoji.length > 0, tpl.id);
+    assert.ok(catIds.includes(tpl.category), `${tpl.id} category`);
+    assert.ok(typeof tpl.hint === 'string' && tpl.hint.length > 5, `${tpl.id} hint`);
+    assert.ok(P.FREQUENCIES.includes(tpl.frequency), `${tpl.id} frequency`);
+    assert.ok(P.timeValid(tpl.time), `${tpl.id} time`);
+    assert.ok(typeof tpl.prompt === 'string' && tpl.prompt.length > 40, `${tpl.id} prompt`);
+    if (tpl.frequency === 'weekly') {
+      assert.ok(Number.isInteger(tpl.weekday) && tpl.weekday >= 0 && tpl.weekday <= 6, `${tpl.id} weekday`);
+    }
+    if (tpl.frequency === 'monthly') {
+      assert.ok(Number.isInteger(tpl.day) && tpl.day >= 1 && tpl.day <= 31, `${tpl.id} day`);
+    }
+  }
+  const byId = Object.fromEntries(P.TEMPLATES.map((t) => [t.id, t]));
+  assert.equal(byId['veille-ia'].frequency, 'weekly');
+  assert.equal(byId['veille-ia'].weekday, 1);
+  assert.equal(byId['veille-ia'].time, '08:00');
+  assert.match(byId['veille-ia'].prompt, /veille/i);
+  assert.match(byId['veille-ia'].prompt, /5 informations/);
+  assert.equal(byId['veille-sujet'].category, 'veille');
+  assert.match(byId['veille-sujet'].prompt, /\[ton sujet\]/);
+  assert.equal(byId['points-matin'].frequency, 'daily');
+  assert.equal(byId['points-matin'].time, '07:30');
+  assert.equal(byId['plan-demain'].time, '21:30');
+  assert.equal(byId['motivation'].time, '08:00');
+  assert.equal(byId['bilan-semaine'].weekday, 5);
+  assert.match(byId['suivi-projet'].prompt, /\[nom du projet\]/);
+  assert.match(byId['idees-contenu'].prompt, /\[ton thème\]/);
+  assert.equal(byId['quiz-revision'].category, 'etudes');
+  assert.equal(byId['point-budget'].category, 'perso');
 });
 
-test('templateById et templatesIn : filtres par catégorie et copie sûre', () => {
-  assert.equal(P.templateById('menage').label, 'Ménage de la maison');
+test('templateById, templatesIn et templateDraft', () => {
+  assert.equal(P.templateById('veille-ia').label, "Veille d'info IA");
   assert.equal(P.templateById('inconnu'), null);
   assert.equal(P.templateById(''), null);
 
   const count = (id) => P.templatesIn(id).length;
-  assert.equal(count('all'), 20);
-  assert.equal(count(''), 20);
-  assert.equal(count(undefined), 20);
-  assert.equal(count('inconnue'), 20);
-  assert.equal(count('quotidien'), 4);
-  assert.equal(count('etudes'), 2);
-  assert.equal(count('maison'), 5);
-  assert.equal(count('sante'), 2);
-  assert.equal(count('admin'), 2);
+  assert.equal(count('all'), 10);
+  assert.equal(count(''), 10);
+  assert.equal(count(undefined), 10);
+  assert.equal(count('inconnue'), 10);
+  assert.equal(count('veille'), 2);
+  assert.equal(count('quotidien'), 2);
   assert.equal(count('travail'), 3);
-  assert.equal(count('evenements'), 2);
-  const daily = P.templatesIn('quotidien');
-  eq(daily.map((t) => t.id), ['semaine', 'matin', 'soir', 'procrastination']);
-  daily.pop();
-  assert.equal(P.TEMPLATES.length, 20);
-  assert.equal(P.templateById('semaine').tasks.length, 7);
+  assert.equal(count('perso'), 2);
+  assert.equal(count('etudes'), 1);
+
+  const copy = P.templatesIn('veille');
+  copy.pop();
+  assert.equal(P.templatesIn('veille').length, 2, 'copie sans mutation');
+
+  const now = D(2026, 1, 15, 10, 0);
+  const draft = P.templateDraft('veille-ia', now);
+  eq(
+    {
+      name: draft.name,
+      emoji: draft.emoji,
+      frequency: draft.frequency,
+      time: draft.time,
+      weekday: draft.weekday,
+      day: draft.day,
+      date: draft.date,
+      templateId: draft.templateId,
+    },
+    {
+      name: "Veille d'info IA",
+      emoji: '🔎',
+      frequency: 'weekly',
+      time: '08:00',
+      weekday: 1,
+      day: 1,
+      date: '',
+      templateId: 'veille-ia',
+    },
+  );
+  assert.equal('botId' in draft, false, 'brouillon sans bot');
+  assert.equal(draft.prompt, P.templateById('veille-ia').prompt);
+  assert.equal(P.templateDraft('inconnu', now), null);
+  assert.equal(P.templateDraft('', now), null);
+  // Les modèles fournis sont récurrents : aucun brouillon n'a de date fixe.
+  for (const tpl of P.TEMPLATES) assert.equal(P.templateDraft(tpl.id, now).date, '', tpl.id);
 });
 
-test('dayKey, parseDay et isDayKey : dates locales strictes', () => {
-  assert.equal(P.dayKey(new Date(2026, 0, 5, 23, 30)), '2026-01-05');
-  assert.equal(P.dayKey(new Date(2026, 11, 27, 0, 1)), '2026-12-27');
-  assert.equal(P.dayKey('date invalide'), '');
-  assert.equal(typeof P.dayKey(), 'string');
-  assert.ok(P.isDayKey(P.dayKey()));
+test('dates de base : dayKey, isDayKey, parseDay, addDays, diffDays', () => {
+  assert.equal(P.pad2(7), '07');
+  assert.equal(P.dayKey(D(2026, 1, 5, 23, 30)), '2026-01-05');
+  assert.equal(P.dayKey('pas une date'), '');
+  assert.equal(P.isDayKey('2026-01-05'), true);
+  assert.equal(P.isDayKey('2026-02-30'), false);
+  assert.equal(P.isDayKey('2026-13-01'), false);
+  assert.equal(P.isDayKey('05/01/2026'), false);
+  assert.equal(P.isDayKey(20260105), false);
 
-  assert.ok(P.isDayKey('2026-12-27'));
-  assert.ok(P.isDayKey('2024-02-29')); // année bissextile
-  assert.ok(!P.isDayKey('2023-02-29'));
-  assert.ok(!P.isDayKey('2026-13-01'));
-  assert.ok(!P.isDayKey('2026-00-10'));
-  assert.ok(!P.isDayKey('2026-04-31'));
-  assert.ok(!P.isDayKey('2026-1-5'));
-  assert.ok(!P.isDayKey('2026-12-27 '));
-  assert.ok(!P.isDayKey('0001-01-01'));
-  assert.ok(!P.isDayKey(20261227));
-  assert.ok(!P.isDayKey(null));
-  assert.ok(!P.isDayKey(''));
-
-  const parsed = P.parseDay('2026-12-27');
+  const parsed = P.parseDay('2026-03-29');
   assert.equal(parsed.getFullYear(), 2026);
-  assert.equal(parsed.getMonth(), 11);
-  assert.equal(parsed.getDate(), 27);
-  assert.equal(parsed.getHours(), 12);
-  assert.equal(P.parseDay('2023-02-29'), null);
+  assert.equal(parsed.getMonth(), 2);
+  assert.equal(parsed.getDate(), 29);
   assert.equal(P.parseDay('nope'), null);
-});
 
-test('addDays et diffDays : mois, année, changement d’heure et bornes', () => {
-  assert.equal(P.addDays('2026-12-27', 1), '2026-12-28');
+  assert.equal(P.addDays('2026-01-30', 3), '2026-02-02');
   assert.equal(P.addDays('2026-12-31', 1), '2027-01-01');
-  assert.equal(P.addDays('2026-01-01', -1), '2025-12-31');
-  assert.equal(P.addDays('2024-02-28', 1), '2024-02-29');
-  assert.equal(P.addDays('2025-02-28', 1), '2025-03-01');
-  assert.equal(P.addDays('2026-03-28', 2), '2026-03-30'); // passage à l'heure d'été
-  assert.equal(P.addDays('2026-10-24', 2), '2026-10-26'); // passage à l'heure d'hiver
-  assert.equal(P.addDays('2026-12-27', 0), '2026-12-27');
-  assert.equal(P.addDays('2026-12-27', 25), '2027-01-21');
-  assert.equal(P.addDays('2026-12-27', 2.9), '2026-12-29');
-  assert.equal(P.addDays('2026-02-30', 1), '');
-  assert.equal(P.addDays('', 1), '');
-  assert.equal(P.addDays('2026-12-27', 'foo'), '2026-12-27');
+  assert.equal(P.addDays('2028-02-28', 1), '2028-02-29');
+  assert.equal(P.addDays('2026-03-29', 1), '2026-03-30');
+  assert.equal(P.addDays('invalide', 2), '');
 
-  assert.equal(P.diffDays('2026-12-27', '2026-12-27'), 0);
-  assert.equal(P.diffDays('2026-12-28', '2026-12-27'), 1);
-  assert.equal(P.diffDays('2026-12-26', '2026-12-27'), -1);
-  assert.equal(P.diffDays('2027-01-01', '2026-12-27'), 5);
-  assert.equal(P.diffDays('2024-03-01', '2024-02-28'), 2);
-  assert.equal(P.diffDays('2023-03-01', '2023-02-28'), 1);
-  assert.equal(P.diffDays('2026-12-27', 'bad'), null);
-  assert.equal(P.diffDays('', ''), null);
+  assert.equal(P.diffDays('2026-01-10', '2026-01-05'), 5);
+  assert.equal(P.diffDays('2026-01-05', '2026-01-10'), -5);
+  assert.equal(P.diffDays('2026-03-01', '2026-02-28'), 1);
+  assert.equal(P.diffDays('x', '2026-01-01'), null);
 });
 
-test('timeValid : heures et minutes sur deux chiffres', () => {
-  for (const ok of ['00:00', '07:05', '12:30', '23:59']) assert.ok(P.timeValid(ok), ok);
-  for (const bad of ['24:00', '7:05', '12:60', '12:5', '1230', '12h30', ' 08:00', '', null, undefined, 800])
-    assert.ok(!P.timeValid(bad), String(bad));
+test('timeValid et parseTime', () => {
+  assert.equal(P.timeValid('00:00'), true);
+  assert.equal(P.timeValid('23:59'), true);
+  assert.equal(P.timeValid('9:00'), false);
+  assert.equal(P.timeValid('24:00'), false);
+  assert.equal(P.timeValid('12:60'), false);
+  assert.equal(P.timeValid(''), false);
+  assert.equal(P.timeValid(null), false);
+  eq(P.parseTime('07:30'), { h: 7, m: 30 });
+  eq(P.parseTime('23:05'), { h: 23, m: 5 });
+  assert.equal(P.parseTime('25:00'), null);
 });
 
-test('taskState : chaque état de tâche', () => {
-  const today = '2026-12-27';
-  assert.equal(P.taskState({ done: true, date: '2026-12-20' }, today), 'done');
-  assert.equal(P.taskState({ done: true, date: '2026-12-27' }, today), 'done');
-  assert.equal(P.taskState({ done: false, date: '' }, today), 'someday');
-  assert.equal(P.taskState({ done: false, date: 'pas-une-date' }, today), 'someday');
-  assert.equal(P.taskState({ done: false, date: '2026-12-26' }, today), 'overdue');
-  assert.equal(P.taskState({ done: false, date: '2026-12-27' }, today), 'today');
-  assert.equal(P.taskState({ done: false, date: '2026-12-28' }, today), 'tomorrow');
-  assert.equal(P.taskState({ done: false, date: '2026-12-29' }, today), 'upcoming');
-  assert.equal(P.taskState({ done: 0, date: '2027-01-10' }, today), 'upcoming');
+test('computeNextRun daily : aujourd’hui, demain, changement d’année', () => {
+  const task = { frequency: 'daily', time: '09:00' };
+  const before = P.computeNextRun(task, D(2026, 1, 15, 8, 0));
+  assert.equal(before.getTime(), D(2026, 1, 15, 9, 0).getTime());
+  // À l'heure pile, la prochaine est le lendemain.
+  const exact = P.computeNextRun(task, D(2026, 1, 15, 9, 0));
+  assert.equal(exact.getTime(), D(2026, 1, 16, 9, 0).getTime());
+  const after = P.computeNextRun(task, D(2026, 1, 15, 9, 1));
+  assert.equal(after.getTime(), D(2026, 1, 16, 9, 0).getTime());
+  const newYear = P.computeNextRun(task, D(2026, 12, 31, 23, 0));
+  assert.equal(newYear.getTime(), D(2027, 1, 1, 9, 0).getTime());
 });
 
-test('sortTasks : date, heure, sans date en dernier, tri stable sans mutation', () => {
+test('computeNextRun weekly : même jour, semaine suivante, changement d’année', () => {
+  const monday = { frequency: 'weekly', weekday: 1, time: '08:00' };
+  // Jeudi 15 janvier 2026 → lundi 19 janvier.
+  const next = P.computeNextRun(monday, D(2026, 1, 15, 10, 0));
+  assert.equal(next.getDay(), 1);
+  assert.equal(next.getTime(), D(2026, 1, 19, 8, 0).getTime());
+  // Lundi avant l'heure → même jour.
+  const sameDay = P.computeNextRun(monday, D(2026, 1, 19, 7, 59));
+  assert.equal(sameDay.getTime(), D(2026, 1, 19, 8, 0).getTime());
+  // Lundi à l'heure pile → lundi suivant.
+  const wrap = P.computeNextRun(monday, D(2026, 1, 19, 8, 0));
+  assert.equal(wrap.getTime(), D(2026, 1, 26, 8, 0).getTime());
+  // Dimanche (0) depuis un jeudi.
+  const sunday = { frequency: 'weekly', weekday: 0, time: '18:00' };
+  assert.equal(P.computeNextRun(sunday, D(2026, 1, 15, 12, 0)).getTime(), D(2026, 1, 18, 18, 0).getTime());
+  // Passage à l'année suivante : lundi 28 déc. 2026 → lundi 4 janv. 2027.
+  assert.equal(P.computeNextRun(monday, D(2026, 12, 28, 9, 0)).getTime(), D(2027, 1, 4, 8, 0).getTime());
+});
+
+test('computeNextRun monthly : jour borné, février, année bissextile', () => {
+  const end = { frequency: 'monthly', day: 31, time: '09:00' };
+  // Février 2026 (28 jours) : le 31 devient le 28.
+  assert.equal(P.computeNextRun(end, D(2026, 1, 31, 10, 0)).getTime(), D(2026, 2, 28, 9, 0).getTime());
+  assert.equal(P.computeNextRun(end, D(2026, 2, 10, 10, 0)).getTime(), D(2026, 2, 28, 9, 0).getTime());
+  // Février 2028 (bissextile) : le 31 devient le 29.
+  assert.equal(P.computeNextRun(end, D(2028, 2, 1, 10, 0)).getTime(), D(2028, 2, 29, 9, 0).getTime());
+  // Avril (30 jours) : le 31 devient le 30.
+  assert.equal(P.computeNextRun(end, D(2026, 3, 31, 10, 0)).getTime(), D(2026, 4, 30, 9, 0).getTime());
+
+  const mid = { frequency: 'monthly', day: 15, time: '09:00' };
+  assert.equal(P.computeNextRun(mid, D(2026, 1, 10, 8, 0)).getTime(), D(2026, 1, 15, 9, 0).getTime());
+  assert.equal(P.computeNextRun(mid, D(2026, 1, 15, 9, 0)).getTime(), D(2026, 2, 15, 9, 0).getTime());
+  assert.equal(P.computeNextRun(mid, D(2026, 12, 20, 8, 0)).getTime(), D(2027, 1, 15, 9, 0).getTime());
+});
+
+test('computeNextRun once et entrées invalides', () => {
+  const once = { frequency: 'once', date: '2026-03-05', time: '14:30' };
+  assert.equal(P.computeNextRun(once, D(2026, 3, 4, 10, 0)).getTime(), D(2026, 3, 5, 14, 30).getTime());
+  assert.equal(P.computeNextRun(once, D(2026, 3, 5, 14, 0)).getTime(), D(2026, 3, 5, 14, 30).getTime());
+  assert.equal(P.computeNextRun(once, D(2026, 3, 5, 14, 30)), null);
+  assert.equal(P.computeNextRun(once, D(2026, 3, 6, 8, 0)), null);
+  assert.equal(P.computeNextRun({ frequency: 'once', date: '2026-02-30', time: '09:00' }, D(2026, 1, 1)), null);
+  assert.equal(P.computeNextRun({ frequency: 'once', time: '09:00' }, D(2026, 1, 1)), null);
+
+  assert.equal(P.computeNextRun(null, D(2026, 1, 1)), null);
+  assert.equal(P.computeNextRun({ frequency: 'hourly', time: '09:00' }, D(2026, 1, 1)), null);
+  // Heure absente : repli sur 09:00 pour une fréquence valide.
+  assert.equal(P.computeNextRun({ frequency: 'daily' }, D(2026, 1, 1, 8, 0)).getTime(), D(2026, 1, 1, 9, 0).getTime());
+  // Heure invalide : repli sur 09:00.
+  assert.equal(P.computeNextRun({ frequency: 'daily', time: '99:99' }, D(2026, 1, 1, 8, 0)).getTime(), D(2026, 1, 1, 9, 0).getTime());
+});
+
+test('dueTasks : actives, échues, triées par nextAt', () => {
+  const now = D(2026, 1, 15, 12, 0).getTime();
   const tasks = [
-    { id: 'a', date: '', time: '09:00' },
-    { id: 'b', date: '2026-12-28', time: '' },
-    { id: 'c', date: '2026-12-27', time: '10:00' },
-    { id: 'd', date: '2026-12-27', time: '08:00' },
-    { id: 'e', date: '2026-12-27', time: '08:00' },
-    { id: 'f', date: '2026-12-27', time: '' },
-    { id: 'g', date: '2026-12-26', time: '23:00' },
-    { id: 'h', date: '', time: '' },
+    { id: 'b', enabled: true, nextAt: D(2026, 1, 15, 9, 0).getTime() },
+    { id: 'a', enabled: true, nextAt: D(2026, 1, 15, 8, 0).getTime() },
+    { id: 'future', enabled: true, nextAt: D(2026, 1, 15, 18, 0).getTime() },
+    { id: 'paused', enabled: false, nextAt: D(2026, 1, 15, 8, 0).getTime() },
+    { id: 'none', enabled: true, nextAt: 0 },
+    { id: 'exact', enabled: true, nextAt: now },
+    null,
   ];
-  const before = plain(tasks);
-  const sorted = P.sortTasks(tasks);
-  eq(sorted.map((t) => t.id), ['g', 'd', 'e', 'c', 'f', 'b', 'a', 'h']);
-  eq(tasks, before);
-  eq(P.sortTasks(null), []);
-  eq(P.sortTasks([]), []);
+  eq(P.dueTasks(tasks, now).map((t) => t.id), ['a', 'b', 'exact']);
+  eq(P.dueTasks([], now), []);
+  eq(P.dueTasks(null, now), []);
+  eq(P.dueTasks(tasks, D(2026, 1, 15, 7, 0).getTime()), []);
 });
 
-test('groupTasks : répartition par section, tâches terminées à part', () => {
-  const plan = {
-    tasks: [
-      { id: '1', date: '2026-12-26', time: '09:00', done: false }, // retard
-      { id: '2', date: '2026-12-27', time: '18:00', done: false }, // aujourd'hui
-      { id: '3', date: '2026-12-27', time: '08:00', done: false },
-      { id: '4', date: '2026-12-28', time: '', done: false }, // demain
-      { id: '5', date: '2027-01-05', time: '', done: false }, // à venir
-      { id: '6', date: '', time: '', done: false }, // sans date
-      { id: '7', date: '2026-12-20', time: '', done: true }, // terminée
-      { id: '8', date: '2026-12-27', time: '07:00', done: true },
-      null,
-    ],
-  };
-  const g = P.groupTasks(plan, '2026-12-27');
-  eq(Object.keys(g), ['overdue', 'today', 'tomorrow', 'upcoming', 'someday', 'done']);
-  eq(g.overdue.map((t) => t.id), ['1']);
-  eq(g.today.map((t) => t.id), ['3', '2']);
-  eq(g.tomorrow.map((t) => t.id), ['4']);
-  eq(g.upcoming.map((t) => t.id), ['5']);
-  eq(g.someday.map((t) => t.id), ['6']);
-  eq(g.done.map((t) => t.id), ['7', '8']);
-  const empty = P.groupTasks(null, '2026-12-27');
-  eq(empty, { overdue: [], today: [], tomorrow: [], upcoming: [], someday: [], done: [] });
-  // Les tableaux renvoyés sont de nouvelles listes.
-  assert.notEqual(g.overdue, plan.tasks);
+test('advanceAfterRun : once terminée, récurrente avance', () => {
+  const now = D(2026, 1, 15, 10, 0);
+  const once = { id: 'o', frequency: 'once', date: '2026-01-15', time: '09:00', enabled: true, nextAt: 123 };
+  const done = P.advanceAfterRun(once, now);
+  eq({ enabled: done.enabled, nextAt: done.nextAt }, { enabled: false, nextAt: 0 });
+  assert.equal(once.enabled, true, 'sans mutation de la tâche d’origine');
+
+  const daily = { id: 'd', frequency: 'daily', time: '09:00', enabled: true, nextAt: 1 };
+  const next = P.advanceAfterRun(daily, now);
+  assert.equal(next.nextAt, D(2026, 1, 16, 9, 0).getTime());
+  assert.equal(next.enabled, true);
+
+  const paused = { id: 'p', frequency: 'daily', time: '09:00', enabled: false, nextAt: 0 };
+  const adv = P.advanceAfterRun(paused, now);
+  assert.equal(adv.nextAt, D(2026, 1, 16, 9, 0).getTime(), 'computeNextRun depuis now');
+  assert.equal(adv.enabled, false, 'enabled inchangé');
 });
 
-test('planStats : totaux, pourcentage, retards et prochaine tâche', () => {
-  const empty = P.planStats({ tasks: [] }, '2026-12-27');
-  eq(empty, { total: 0, done: 0, left: 0, overdue: 0, today: 0, percent: 0, next: null });
+test('makeTask : validations, défauts et prochaine exécution', () => {
+  const now = D(2026, 1, 15, 10, 0);
+  const makeId = seq('task');
+  const id = P.makeTask({ prompt: 'Fais une veille d’info sur l’IA', name: 'Ma veille', frequency: 'weekly', weekday: 1, time: '08:00' }, now, makeId);
+  assert.equal(id.id, 'task-1');
+  assert.equal(id.name, 'Ma veille');
+  assert.equal(id.emoji, '⏰');
+  assert.equal(id.prompt, 'Fais une veille d’info sur l’IA');
+  assert.equal('botId' in id, false, 'tâche séparée des bots');
+  assert.equal(id.frequency, 'weekly');
+  assert.equal(id.time, '08:00');
+  assert.equal(id.weekday, 1);
+  assert.equal(id.day, 1);
+  assert.equal(id.date, '');
+  assert.equal(id.enabled, true);
+  assert.equal(id.createdAt, now.getTime());
+  assert.equal(id.nextAt, D(2026, 1, 19, 8, 0).getTime());
+  assert.equal(id.lastRunAt, 0);
+  eq(id.runs, []);
+  assert.equal(id.templateId, '');
 
-  const plan = {
-    tasks: [
-      { id: 'done', date: '2026-12-20', done: true },
-      { id: 'late', date: '2026-12-25', time: '10:00', done: false },
-      { id: 'today', date: '2026-12-27', time: '09:00', done: false },
-      { id: 'later', date: '2028-01-01', time: '', done: false },
-      { id: 'some', date: '', time: '', done: false },
-      { id: 'done2', date: '2026-12-27', done: true },
-    ],
-  };
-  const stats = P.planStats(plan, '2026-12-27');
-  assert.equal(stats.total, 6);
-  assert.equal(stats.done, 2);
-  assert.equal(stats.left, 4);
-  assert.equal(stats.overdue, 1);
-  assert.equal(stats.today, 1);
-  assert.equal(stats.percent, 33);
-  assert.equal(stats.next.id, 'late');
+  // Défauts : quotidien à 09:00, nom tiré du prompt, emoji ⏰.
+  const def = P.makeTask({ prompt: '  Résume   les   actus  ' }, now, makeId);
+  assert.equal(def.name, 'Résume les actus');
+  assert.equal('botId' in def, false);
+  assert.equal(def.frequency, 'daily');
+  assert.equal(def.time, '09:00');
+  assert.equal(def.weekday, 1);
+  assert.equal(def.day, 1);
+  assert.equal(def.nextAt, D(2026, 1, 16, 9, 0).getTime());
 
-  const one = P.planStats({ tasks: [{ id: 'x', date: '', done: true }] }, '2026-12-27');
-  assert.equal(one.percent, 100);
-  assert.equal(one.next, null);
-  eq(P.planStats(null, '2026-12-27'), {
-    total: 0, done: 0, left: 0, overdue: 0, today: 0, percent: 0, next: null,
-  });
+  // Nom auto limité à ~60 caractères.
+  const long = P.makeTask({ prompt: 'x'.repeat(200) }, now, makeId);
+  assert.ok(long.name.length > 0 && long.name.length <= 60);
+
+  // Prompt vide ou blanc → null.
+  assert.equal(P.makeTask({ prompt: '   ' }, now, makeId), null);
+  assert.equal(P.makeTask({ prompt: '' }, now, makeId), null);
+  assert.equal(P.makeTask({}, now, makeId), null);
+  assert.equal(P.makeTask(null, now, makeId), null);
+
+  // Une seule fois : date requise.
+  assert.equal(P.makeTask({ prompt: 'Test', frequency: 'once', time: '09:00' }, now, makeId), null);
+  assert.equal(P.makeTask({ prompt: 'Test', frequency: 'once', date: '2026-02-30', time: '09:00' }, now, makeId), null);
+  const once = P.makeTask({ prompt: 'Test', frequency: 'once', date: '2026-01-20', time: '14:00', enabled: true }, now, makeId);
+  assert.equal(once.frequency, 'once');
+  assert.equal(once.date, '2026-01-20');
+  assert.equal(once.enabled, true);
+  assert.equal(once.nextAt, D(2026, 1, 20, 14, 0).getTime());
+
+  // Une seule fois dans le passé → créée mais désactivée.
+  const past = P.makeTask({ prompt: 'Test', frequency: 'once', date: '2026-01-10', time: '14:00' }, now, makeId);
+  assert.equal(past.enabled, false);
+  assert.equal(past.nextAt, 0);
+
+  // Désactivée à la création : nextAt 0.
+  const paused = P.makeTask({ prompt: 'Test', enabled: false }, now, makeId);
+  assert.equal(paused.enabled, false);
+  assert.equal(paused.nextAt, 0);
+
+  // Fréquence inconnue → daily ; heure invalide → 09:00 ; weekday/day hors bornes → défauts.
+  const fallback = P.makeTask({ prompt: 'Test', frequency: 'hourly', time: '25:00', weekday: 9, day: 40, emoji: '🔎🔎🔎🔎🔎' }, now, makeId);
+  assert.equal(fallback.frequency, 'daily');
+  assert.equal(fallback.time, '09:00');
+  assert.equal(fallback.weekday, 1);
+  assert.equal(fallback.day, 1);
+  assert.equal(Array.from(fallback.emoji).length, 4);
 });
 
-test('newId : préfixe, unicité et caractères propres', () => {
-  const ids = new Set();
-  for (let i = 0; i < 200; i++) ids.add(P.newId('t'));
-  assert.equal(ids.size, 200);
-  assert.ok([...ids].every((id) => id.startsWith('t-')));
-  const custom = P.newId('pl');
-  assert.ok(custom.startsWith('pl-'));
-  assert.ok(P.newId('a b/c').startsWith('abc-'));
-  assert.ok(P.newId().startsWith('id-'));
-});
-
-test('cleanTaskInput : titre obligatoire, dates et heures nettoyées', () => {
-  const date = '2026-12-27';
-  const task = P.cleanTaskInput(
-    { title: '  Appeler   le médecin  ', date: '2027-01-03', time: '09:30', done: true },
-    date,
-    seq(),
+test('updateTask : changement de rythme, pause, réactivation, champs conservés', () => {
+  const now0 = D(2026, 1, 15, 10, 0);
+  const base = P.makeTask(
+    { prompt: 'Prompt initial', name: 'Veille', emoji: '🔎', frequency: 'daily', time: '09:00', templateId: 'veille-ia' },
+    now0,
+    seq('id'),
   );
-  eq(task, {
-    id: 't-1',
-    title: 'Appeler le médecin',
-    date: '2027-01-03',
-    time: '09:30',
-    done: false,
-    doneAt: '',
-  });
-  const cleaned = P.cleanTaskInput(
-    { title: 'x'.repeat(300), date: '2026-02-30', time: '25:00' },
-    date,
-    seq(),
-  );
-  assert.equal(cleaned.title.length, P.MAX_TASK_TITLE);
-  assert.equal(cleaned.date, '');
-  assert.equal(cleaned.time, '');
-  const noDate = P.cleanTaskInput({ title: 'Sans date' }, date, seq());
-  assert.equal(noDate.date, '');
-  assert.equal(P.cleanTaskInput({ title: '   ' }, date), null);
-  assert.equal(P.cleanTaskInput({ title: 'ok', done: false }, date, null).id.startsWith('t-'), true);
-  assert.equal(P.cleanTaskInput(null, date), null);
-  const raw = { title: 'Test', date: '2026-12-27', time: '' };
-  P.cleanTaskInput(raw, date, seq());
-  eq(raw, { title: 'Test', date: '2026-12-27', time: '' });
+  assert.equal('botId' in base, false);
+  const withRun = P.addRun(base, { id: 'r1', at: D(2026, 1, 15, 9, 0).getTime(), ok: true, text: 'Résultat' });
+  const now = D(2026, 1, 20, 12, 0);
+
+  // Changement d'heure : nextAt recalculé depuis now.
+  const later = P.updateTask(withRun, { time: '18:30' }, now);
+  assert.equal(later.time, '18:30');
+  assert.equal(later.nextAt, D(2026, 1, 20, 18, 30).getTime());
+  assert.equal(later.id, withRun.id);
+  assert.equal(later.createdAt, withRun.createdAt);
+  assert.equal(later.templateId, 'veille-ia');
+  assert.equal(later.lastRunAt, withRun.lastRunAt);
+  eq(plain(later.runs), plain(withRun.runs));
+  assert.equal(withRun.time, '09:00', 'pas de mutation');
+
+  // Passage en hebdomadaire.
+  const weekly = P.updateTask(withRun, { frequency: 'weekly', weekday: 5, time: '17:00' }, now);
+  assert.equal(weekly.frequency, 'weekly');
+  assert.equal(weekly.weekday, 5);
+  assert.equal(weekly.date, '');
+  // Mardi 20 janvier 2026 → vendredi 23 janvier 2026.
+  assert.equal(weekly.nextAt, D(2026, 1, 23, 17, 0).getTime());
+
+  // Pause → nextAt 0, puis réactivation → prochaine date recalculée.
+  const paused = P.updateTask(weekly, { enabled: false }, now);
+  assert.equal(paused.enabled, false);
+  assert.equal(paused.nextAt, 0);
+  const resumed = P.updateTask(paused, { enabled: true }, now);
+  assert.equal(resumed.enabled, true);
+  assert.equal(resumed.nextAt, D(2026, 1, 23, 17, 0).getTime());
+
+  // Prompt vide → ancien prompt conservé ; nom vide → ancien nom conservé.
+  const kept = P.updateTask(withRun, { prompt: '   ', name: '' }, now);
+  assert.equal(kept.prompt, 'Prompt initial');
+  assert.equal(kept.name, 'Veille');
+  const renamed = P.updateTask(withRun, { prompt: '  Nouveau prompt  ', name: '  Nouveau   nom  ', botId: 'chief' }, now);
+  assert.equal(renamed.prompt, 'Nouveau prompt');
+  assert.equal(renamed.name, 'Nouveau nom');
+  assert.equal('botId' in renamed, false, 'patch botId ignoré');
+
+  // Passage en « une seule fois ».
+  const future = D(2026, 2, 1, 9, 0);
+  const once = P.updateTask(withRun, { frequency: 'once', date: '2026-02-01', time: '09:00' }, D(2026, 1, 20, 12, 0));
+  assert.equal(once.frequency, 'once');
+  assert.equal(once.date, '2026-02-01');
+  assert.equal(once.enabled, true);
+  assert.equal(once.nextAt, future.getTime());
+  // Date invalide dans le patch : l'ancienne date est gardée.
+  const badDate = P.updateTask(once, { date: '2026-02-31' }, D(2026, 1, 20, 12, 0));
+  assert.equal(badDate.date, '2026-02-01');
+  // Date passée + enabled → désactivée, nextAt 0.
+  const pastOnce = P.updateTask(withRun, { frequency: 'once', date: '2026-01-10' }, D(2026, 1, 20, 12, 0));
+  assert.equal(pastOnce.frequency, 'once');
+  assert.equal(pastOnce.date, '2026-01-10');
+  assert.equal(pastOnce.enabled, false);
+  assert.equal(pastOnce.nextAt, 0);
+  // Passage en once sans date valide ni ancienne date → désactivée.
+  const noDate = P.updateTask(withRun, { frequency: 'once' }, D(2026, 1, 20, 12, 0));
+  assert.equal(noDate.enabled, false);
+  assert.equal(noDate.nextAt, 0);
 });
 
-test('updateTask : modifications partielles sans mutation', () => {
-  const task = {
-    id: 't1',
-    title: 'Titre initial',
-    date: '2026-12-27',
-    time: '10:00',
-    done: true,
-    doneAt: '2026-12-27',
-  };
-  const before = plain(task);
-  const renamed = P.updateTask(task, { title: '  Nouveau   titre ' });
-  eq(renamed, { ...before, title: 'Nouveau titre' });
-  assert.equal(renamed.done, true);
-  assert.equal(renamed.doneAt, '2026-12-27');
-
-  eq(P.updateTask(task, { title: '   ' }).title, 'Titre initial');
-  eq(P.updateTask(task, { date: '2027-01-02' }).date, '2027-01-02');
-  eq(P.updateTask(task, { date: '2027-02-30' }).date, '');
-  eq(P.updateTask(task, { date: '' }).date, '');
-  eq(P.updateTask(task, { time: '08:15' }).time, '08:15');
-  eq(P.updateTask(task, { time: '99:99' }).time, '');
-  eq(P.updateTask(task, {}), before);
-  eq(P.updateTask(null, { title: 'Seule' }), {
-    id: '', title: 'Seule', date: '', time: '', done: false, doneAt: '',
-  });
-  eq(task, before);
-});
-
-test('createPlanFromTemplate : dates relatives, heures, identifiants uniques', () => {
-  const makeId = seq();
-  const plan = P.createPlanFromTemplate('revisions', '2026-12-27', makeId);
-  eq(plan, {
-    id: 'pl-1',
-    title: "Révisions d'un contrôle",
-    emoji: '📚',
-    tone: 'sky',
-    templateId: 'revisions',
-    createdAt: '2026-12-27',
-    tasks: [
-      { id: 't-2', title: 'Lister tout ce qui tombe au contrôle', date: '2026-12-27', time: '', done: false, doneAt: '' },
-      { id: 't-3', title: 'Découper le programme en petites séances', date: '2026-12-27', time: '', done: false, doneAt: '' },
-      { id: 't-4', title: 'Réviser la première partie', date: '2026-12-28', time: '', done: false, doneAt: '' },
-      { id: 't-5', title: 'Faire des fiches ou un résumé', date: '2026-12-29', time: '', done: false, doneAt: '' },
-      { id: 't-6', title: "S'entraîner sur des exercices ou un quiz", date: '2026-12-30', time: '', done: false, doneAt: '' },
-      { id: 't-7', title: 'Réviser la seconde partie', date: '2026-12-31', time: '', done: false, doneAt: '' },
-      { id: 't-8', title: 'Relire les fiches la veille', date: '2027-01-01', time: '', done: false, doneAt: '' },
-      { id: 't-9', title: "Dormir tôt avant l'épreuve", date: '2027-01-01', time: '22:00', done: false, doneAt: '' },
-    ],
-  });
-  const ids = plan.tasks.map((t) => t.id);
-  assert.equal(new Set(ids).size, ids.length);
-
-  assert.equal(P.createPlanFromTemplate('inconnu', '2026-12-27'), null);
-  assert.equal(P.createPlanFromTemplate('', '2026-12-27'), null);
-
-  const fallback = P.createPlanFromTemplate('matin', 'date-invalide', seq());
-  assert.equal(fallback.createdAt, P.dayKey());
-  assert.equal(fallback.tasks[0].time, '07:00');
-  assert.equal(fallback.tasks[0].date, P.dayKey());
-  // Le modèle n'est pas modifié.
-  assert.equal(P.templateById('revisions').tasks.length, 8);
-  assert.equal(P.templateById('revisions').tasks[0].date, undefined);
-});
-
-test('createEmptyPlan : valeurs par défaut et bornes', () => {
-  const plan = P.createEmptyPlan('  Mes courses  ', '2026-12-27', seq());
-  eq(plan, {
-    id: 'pl-1',
-    title: 'Mes courses',
-    emoji: '📝',
-    tone: 'teal',
-    templateId: '',
-    createdAt: '2026-12-27',
-    tasks: [],
-  });
-  const fallback = P.createEmptyPlan('   ', '2026-12-27', seq(), '', 'rose');
-  assert.equal(fallback.title, 'Nouveau plan');
-  assert.equal(fallback.emoji, '📝');
-  assert.equal(fallback.tone, 'teal');
-  const custom = P.createEmptyPlan('x'.repeat(200), 'invalide', seq(), '🚀', 'pink');
-  assert.equal(custom.title.length, P.MAX_TITLE);
-  assert.equal(custom.emoji, '🚀');
-  assert.equal(custom.tone, 'pink');
-  assert.equal(custom.createdAt, P.dayKey());
-  const multi = P.createEmptyPlan('ok', '2026-12-27', seq(), '🗓️', 'violet');
-  assert.equal(multi.emoji, '🗓️');
-});
-
-test('normalizePlan : nettoyage complet, identifiants uniques et bornes', () => {
-  assert.equal(P.normalizePlan(null, '2026-12-27'), null);
-  assert.equal(P.normalizePlan('texte', '2026-12-27'), null);
-  assert.equal(P.normalizePlan([], '2026-12-27'), null);
-  assert.equal(P.normalizePlan({ id: '  ' }, '2026-12-27'), null);
+test('normalizeTask : nettoyage complet, runs, nextAt et cas limites', () => {
+  const now = D(2026, 1, 15, 10, 0);
+  assert.equal(P.normalizeTask(null, now), null);
+  assert.equal(P.normalizeTask([], now), null);
+  assert.equal(P.normalizeTask({ prompt: 'Sans id' }, now), null);
+  assert.equal(P.normalizeTask({ id: 'a', prompt: '   ' }, now), null);
 
   const raw = {
-    id: ' pl-1 ',
-    title: '  ',
-    emoji: '',
-    tone: 'inconnu',
-    templateId: 'x'.repeat(100),
-    createdAt: '2026-02-30',
-    tasks: [
-      { id: 'a', title: '  Tâche   une ', date: '2026-12-27', time: '09:00', done: true, doneAt: '2026-12-27' },
-      { id: 'a', title: 'Doublon', date: 'bad', time: '99:00', done: 0, doneAt: 'bad' },
-      { title: 'Sans id', date: '', time: '', done: false },
-      { title: '   ', date: '2026-12-27' },
-      null,
-      'texte',
-      { title: 'x'.repeat(300), id: '' },
+    id: ' t1 ',
+    name: '  Ma   veille  ',
+    emoji: '🔎',
+    prompt: '  Fais une veille  ',
+    botId: ' scout ',
+    frequency: 'weekly',
+    weekday: 3,
+    time: '09:30',
+    date: '2026-01-20',
+    enabled: true,
+    createdAt: 1000,
+    lastRunAt: 2000,
+    templateId: 'veille-ia',
+    runs: [
+      { id: 'r1', at: 5000, ok: true, text: 'ok', threadId: 'th1', botName: 'Scout', botId: 'scout' },
+      { id: 'r2', at: 4000, ok: false, error: 'boom' },
+      'invalide',
     ],
   };
-  const snapshot = plain(raw);
-  const plan = P.normalizePlan(raw, '2026-12-27');
-  assert.equal(plan.id, 'pl-1');
-  assert.equal(plan.title, 'Plan');
-  assert.equal(plan.emoji, '📝');
-  assert.equal(plan.tone, 'teal');
-  assert.equal(plan.templateId.length, 40);
-  assert.equal(plan.createdAt, '2026-12-27');
-  eq(plan.tasks.map((t) => t.id), ['a', 'a-2', 't-2', 't-6']);
-  eq(plan.tasks[0], {
-    id: 'a', title: 'Tâche une', date: '2026-12-27', time: '09:00', done: true, doneAt: '2026-12-27',
-  });
-  eq(plan.tasks[1], {
-    id: 'a-2', title: 'Doublon', date: '', time: '', done: false, doneAt: '',
-  });
-  eq(plan.tasks[2], {
-    id: 't-2', title: 'Sans id', date: '', time: '', done: false, doneAt: '',
-  });
-  assert.equal(plan.tasks[3].title.length, P.MAX_TASK_TITLE);
-  assert.equal(plan.tasks.length, 4);
-  eq(raw, snapshot);
-
-  const kept = P.normalizePlan({
-    id: 'pl-2', title: 'Mon plan', emoji: '🚀', tone: 'pink', templateId: 'matin',
-    createdAt: '2026-12-01', tasks: [],
-  }, '2026-12-27');
-  eq(kept, {
-    id: 'pl-2', title: 'Mon plan', emoji: '🚀', tone: 'pink', templateId: 'matin',
-    createdAt: '2026-12-01', tasks: [],
-  });
-
-  const many = P.normalizePlan(
-    { id: 'pl-3', tasks: Array.from({ length: P.MAX_TASKS + 20 }, (_, i) => ({ title: `Tâche ${i}` })) },
-    '2026-12-27',
+  const t = P.normalizeTask(raw, now);
+  assert.equal('botId' in t, false, 'ancien botId ignoré');
+  assert.equal('threadId' in t, false);
+  eq(
+    {
+      id: t.id,
+      name: t.name,
+      emoji: t.emoji,
+      prompt: t.prompt,
+      frequency: t.frequency,
+      weekday: t.weekday,
+      time: t.time,
+      date: t.date,
+      enabled: t.enabled,
+      createdAt: t.createdAt,
+      lastRunAt: t.lastRunAt,
+      templateId: t.templateId,
+    },
+    {
+      id: 't1',
+      name: 'Ma veille',
+      emoji: '🔎',
+      prompt: 'Fais une veille',
+      frequency: 'weekly',
+      weekday: 3,
+      time: '09:30',
+      date: '',
+      enabled: true,
+      createdAt: 1000,
+      lastRunAt: 2000,
+      templateId: 'veille-ia',
+    },
   );
-  assert.equal(many.tasks.length, P.MAX_TASKS);
-  const unique = new Set(many.tasks.map((t) => t.id));
-  assert.equal(unique.size, P.MAX_TASKS);
+  assert.equal(t.runs.length, 2);
+  assert.equal(t.runs[0].id, 'r1');
+  assert.equal(t.runs[0].ok, true);
+  assert.equal(t.runs[1].error, 'boom');
+  eq(Object.keys(t.runs[0]).sort(), ['at', 'error', 'id', 'ok', 'text'], 'run sans champ bot');
+  assert.equal(t.nextAt, D(2026, 1, 21, 9, 30).getTime(), 'mercredi suivant');
+
+  // nextAt passé conservé pour le rattrapage.
+  const overdue = P.normalizeTask({ id: 'o', prompt: 'Test', frequency: 'daily', time: '09:00', nextAt: 12345 }, now);
+  assert.equal(overdue.nextAt, 12345);
+  assert.equal(overdue.enabled, true);
+
+  // Pause → nextAt 0.
+  const paused = P.normalizeTask({ id: 'p', prompt: 'Test', enabled: false, nextAt: 12345 }, now);
+  assert.equal(paused.enabled, false);
+  assert.equal(paused.nextAt, 0);
+
+  // Défauts : daily 09:00, nom depuis le prompt, createdAt = now.
+  const defaults = P.normalizeTask({ id: 'd', prompt: 'Un prompt assez long pour servir de nom' }, now);
+  assert.equal(defaults.frequency, 'daily');
+  assert.equal(defaults.time, '09:00');
+  assert.equal('botId' in defaults, false);
+  assert.equal(defaults.weekday, 1);
+  assert.equal(defaults.day, 1);
+  assert.equal(defaults.name, 'Un prompt assez long pour servir de nom');
+  assert.equal(defaults.createdAt, now.getTime());
+  assert.equal(defaults.lastRunAt, 0);
+  assert.equal(defaults.nextAt, D(2026, 1, 16, 9, 0).getTime());
+
+  // Une seule fois sans date → désactivée.
+  const onceNoDate = P.normalizeTask({ id: 'x', prompt: 'Test', frequency: 'once', enabled: true }, now);
+  assert.equal(onceNoDate.enabled, false);
+  assert.equal(onceNoDate.nextAt, 0);
+
+  // Une seule fois passée sans nextAt → désactivée.
+  const oncePast = P.normalizeTask({ id: 'y', prompt: 'Test', frequency: 'once', date: '2026-01-10', time: '09:00' }, now);
+  assert.equal(oncePast.enabled, false);
+  assert.equal(oncePast.nextAt, 0);
+
+  // Runs : max 8 et troncature.
+  const many = { id: 'm', prompt: 'Test', runs: Array.from({ length: 12 }, (_, i) => ({ id: `r${i}`, at: i + 1, ok: true, text: 'a'.repeat(20000), error: 'e'.repeat(1000) })) };
+  const norm = P.normalizeTask(many, now);
+  assert.equal(norm.runs.length, 8);
+  assert.equal(norm.runs[0].id, 'r0');
+  assert.ok(norm.runs[0].text.length <= P.MAX_RUN_TEXT);
+  assert.ok(norm.runs[0].error.length <= 400);
+
+  // Date ignorée hors « once ».
+  const dailyWithDate = P.normalizeTask({ id: 'z', prompt: 'Test', frequency: 'daily', date: '2026-02-01' }, now);
+  assert.equal(dailyWithDate.date, '');
 });
 
-test('normalizePlans : liste bornée, doublons écartés, entrées invalides ignorées', () => {
-  eq(P.normalizePlans(null, '2026-12-27'), []);
-  eq(P.normalizePlans({ length: 1 }, '2026-12-27'), []);
-  const list = P.normalizePlans(
-    [
-      { id: 'pl-1', title: 'Premier', tasks: [] },
-      { id: 'pl-1', title: 'Doublon', tasks: [] },
-      { id: '', title: 'Sans id', tasks: [] },
-      null,
-      { id: 'pl-2', title: 'Deuxième', tasks: [{ title: 'Tâche' }] },
-    ],
-    '2026-12-27',
-  );
-  eq(list.map((p) => p.id), ['pl-1', 'pl-2']);
-  eq(list.map((p) => p.title), ['Premier', 'Deuxième']);
-  assert.equal(list[0].createdAt, '2026-12-27');
+test('normalizeTasks : borné, doublons écartés, entrées invalides ignorées', () => {
+  const now = D(2026, 1, 15, 10, 0);
+  const raw = [
+    { id: 'a', prompt: 'Un' },
+    { id: 'a', prompt: 'Doublon' },
+    { id: 'b', prompt: 'Deux' },
+    null,
+    { prompt: 'Sans id' },
+    { id: 'c', prompt: '' },
+    'texte',
+  ];
+  eq(P.normalizeTasks(raw, now).map((t) => t.id), ['a', 'b']);
+  eq(P.normalizeTasks(null, now), []);
+  eq(P.normalizeTasks('nope', now), []);
 
-  const full = P.normalizePlans(
-    Array.from({ length: P.MAX_PLANS + 10 }, (_, i) => ({ id: `pl-${i}`, tasks: [] })),
-    '2026-12-27',
-  );
-  assert.equal(full.length, P.MAX_PLANS);
-  assert.equal(full[0].id, 'pl-0');
-  assert.equal(full.at(-1).id, `pl-${P.MAX_PLANS - 1}`);
+  const lots = Array.from({ length: 80 }, (_, i) => ({ id: `t${i}`, prompt: `Tâche ${i}` }));
+  assert.equal(P.normalizeTasks(lots, now).length, P.MAX_TASKS);
+});
+
+test('syncTasks : recalcule nextAt manquant des récurrentes actives', () => {
+  const now = D(2026, 1, 15, 10, 0);
+  const tasks = [
+    { id: 'a', frequency: 'daily', time: '09:00', enabled: true, nextAt: 0 },
+    { id: 'b', frequency: 'weekly', weekday: 1, time: '08:00', enabled: true, nextAt: 0 },
+    { id: 'c', frequency: 'daily', time: '09:00', enabled: true, nextAt: 777 },
+    { id: 'd', frequency: 'daily', time: '09:00', enabled: false, nextAt: 0 },
+    { id: 'e', frequency: 'once', date: '2026-02-01', time: '09:00', enabled: true, nextAt: 0 },
+    null,
+  ];
+  const out = P.syncTasks(tasks, now);
+  assert.equal(out.length, 5);
+  assert.equal(out[0].nextAt, D(2026, 1, 16, 9, 0).getTime());
+  assert.equal(out[1].nextAt, D(2026, 1, 19, 8, 0).getTime());
+  assert.equal(out[2].nextAt, 777);
+  assert.equal(out[3].nextAt, 0);
+  assert.equal(out[4].nextAt, 0, 'once laissée telle quelle');
+  assert.equal(tasks[0].nextAt, 0, 'sans mutation');
+  eq(P.syncTasks(null, now), []);
+});
+
+test('addRun : tête de liste, borne 8, lastRunAt et troncature', () => {
+  const now = 5000;
+  let task = { id: 't', runs: [], lastRunAt: 0 };
+  for (let i = 1; i <= 10; i++) {
+    task = P.addRun(task, { id: `r${i}`, at: now + i, ok: i % 2 === 0, text: `Résultat ${i}` });
+  }
+  assert.equal(task.runs.length, 8);
+  assert.equal(task.runs[0].id, 'r10', 'le plus récent en tête');
+  assert.equal(task.runs[7].id, 'r3');
+  assert.equal(task.lastRunAt, now + 10);
+  assert.equal(task.runs[0].ok, true);
+  eq(Object.keys(task.runs[0]).sort(), ['at', 'error', 'id', 'ok', 'text']);
+
+  const longRun = P.addRun({ id: 'x', runs: [] }, { ok: false, error: 'e'.repeat(900), text: 'a'.repeat(20000) });
+  assert.equal(longRun.runs.length, 1);
+  assert.equal(longRun.runs[0].id.startsWith('run-'), true);
+  assert.equal(longRun.runs[0].ok, false);
+  assert.ok(longRun.runs[0].text.length <= P.MAX_RUN_TEXT);
+  assert.ok(longRun.runs[0].error.length <= 400);
+  assert.ok(longRun.lastRunAt > 0);
+  assert.equal('threadId' in longRun.runs[0], false);
+
+  // Anciens champs bot/thread ignorés à l'ajout d'un run.
+  const legacy = P.addRun({ id: 'legacy', runs: [] }, { id: 'old', at: 10, ok: true, text: 'ok', threadId: 't1', botName: 'Scout', botId: 'scout' });
+  eq(Object.keys(legacy.runs[0]).sort(), ['at', 'error', 'id', 'ok', 'text']);
+
+  const base = { id: 'base', runs: [{ id: 'old', at: 1, ok: true, text: 'déjà là' }], lastRunAt: 1 };
+  const added = P.addRun(base, { id: 'new', at: 2, ok: true, text: 'nouveau' });
+  assert.equal(base.runs.length, 1, 'sans mutation');
+  eq(added.runs.map((r) => r.id), ['new', 'old']);
+  assert.equal('botId' in added, false);
+});
+
+test('newId, clipText, cleanName et cleanPrompt', () => {
+  const a = P.newId('task');
+  const b = P.newId('task');
+  assert.ok(a.startsWith('task-'));
+  assert.notEqual(a, b);
+  assert.ok(P.newId().startsWith('id-'));
+  assert.ok(P.newId('a b!').startsWith('ab-'));
+
+  assert.equal(P.clipText('  salut \r\n toi  ', 100), 'salut \n toi');
+  assert.equal(P.clipText('abcdef', 3), 'abc');
+  assert.equal(P.clipText(null, 10), '');
+  assert.equal(P.cleanName('  Un   nom\tlong  '), 'Un nom long');
+  assert.equal(P.cleanName('x'.repeat(200)).length, P.MAX_NAME);
+  assert.equal(P.cleanName(null), '');
+  assert.equal(P.cleanPrompt('  ligne 1\r\nligne 2  '), 'ligne 1\nligne 2');
+  assert.equal(P.cleanPrompt('a'.repeat(9000)).length, P.MAX_PROMPT);
+  assert.equal(P.cleanPrompt(undefined), '');
+});
+
+test('libellés : weekdayLabel, scheduleLabel, shortSchedule', () => {
+  assert.equal(P.weekdayLabel(1), 'Lundi');
+  assert.equal(P.weekdayLabel(1, true, true), 'Lun.');
+  assert.equal(P.weekdayLabel(0, false), 'Sunday');
+  assert.equal(P.weekdayLabel(2, false, true), 'Tue');
+  assert.equal(P.weekdayLabel(99), '');
+
+  const weekly = { frequency: 'weekly', weekday: 1, time: '08:00' };
+  assert.equal(P.scheduleLabel(weekly, true), 'Chaque lundi à 08:00');
+  assert.equal(P.scheduleLabel(weekly, false), 'Every Monday at 08:00');
+  const daily = { frequency: 'daily', time: '07:30' };
+  assert.equal(P.scheduleLabel(daily, true), 'Chaque jour à 07:30');
+  assert.equal(P.scheduleLabel(daily, false), 'Every day at 07:30');
+  const monthly = { frequency: 'monthly', day: 1, time: '09:00' };
+  assert.equal(P.scheduleLabel(monthly, true), 'Le 1er de chaque mois à 09:00');
+  const monthly15 = { frequency: 'monthly', day: 15, time: '09:00' };
+  assert.equal(P.scheduleLabel(monthly15, true), 'Le 15 de chaque mois à 09:00');
+  assert.equal(P.scheduleLabel(monthly15, false), 'On day 15 of every month at 09:00');
+  const once = { frequency: 'once', date: '2026-01-15', time: '09:00' };
+  const frOnce = P.scheduleLabel(once, true);
+  assert.match(frOnce, /^Une seule fois le .*janv.* à 09:00$/);
+  const enOnce = P.scheduleLabel(once, false);
+  assert.match(enOnce, /^Once on .*Jan.* at 09:00$/);
+
+  assert.equal(P.shortSchedule(weekly, true), 'Lun. 08:00');
+  assert.equal(P.shortSchedule(weekly, false), 'Mon 08:00');
+  assert.equal(P.shortSchedule(daily, true), 'Tous les jours 07:30');
+  assert.equal(P.shortSchedule(daily, false), 'Daily 07:30');
+  assert.equal(P.shortSchedule(monthly, true), 'Le 1er 09:00');
+  assert.equal(P.shortSchedule(monthly15, true), 'Le 15 09:00');
+  assert.equal(P.shortSchedule(monthly15, false), 'Day 15 09:00');
+  assert.match(P.shortSchedule(once, true), /janv.* 09:00$/);
+  assert.match(P.shortSchedule(once, false), /Jan .*09:00$/);
+  assert.equal(P.shortSchedule({ frequency: 'once', date: '', time: '09:00' }, true), 'Date à définir 09:00');
+});
+
+test('libellés : nextRunLabel, runTimeLabel, taskStats, nextTask', () => {
+  const now = D(2026, 1, 14, 10, 0); // mercredi 14 janvier 2026
+  assert.equal(P.nextRunLabel(0, true, now), '—');
+  assert.equal(P.nextRunLabel(null, true, now), '—');
+  assert.equal(P.nextRunLabel(D(2026, 1, 14, 9, 0).getTime(), true, now), 'Dès que possible');
+  assert.equal(P.nextRunLabel(D(2026, 1, 14, 9, 0).getTime(), false, now), 'As soon as possible');
+  assert.equal(P.nextRunLabel(D(2026, 1, 14, 14, 5).getTime(), true, now), "Aujourd'hui à 14:05");
+  assert.equal(P.nextRunLabel(D(2026, 1, 14, 14, 5).getTime(), false, now), 'Today at 14:05');
+  assert.equal(P.nextRunLabel(D(2026, 1, 15, 8, 0).getTime(), true, now), 'Demain à 08:00');
+  assert.equal(P.nextRunLabel(D(2026, 1, 15, 8, 0).getTime(), false, now), 'Tomorrow at 08:00');
+  const laterFr = P.nextRunLabel(D(2026, 1, 16, 9, 0).getTime(), true, now);
+  assert.match(laterFr, /vendredi/i);
+  assert.match(laterFr, /à 09:00$/);
+  const laterEn = P.nextRunLabel(D(2026, 1, 16, 9, 0).getTime(), false, now);
+  assert.match(laterEn, /Friday/);
+  assert.match(laterEn, /at 09:00$/);
+
+  const runLabel = P.runTimeLabel(D(2026, 12, 28, 8, 0).getTime(), true);
+  assert.match(runLabel, /2026/);
+  assert.match(runLabel, /0?8:00/);
+  assert.match(P.runTimeLabel(D(2026, 12, 28, 8, 0).getTime(), false), /2026/);
+  assert.equal(P.runTimeLabel(0, true), '');
+  assert.equal(P.runTimeLabel('nope', true), '');
+
+  const tasks = [
+    { id: 'a', enabled: true, nextAt: 300 },
+    { id: 'b', enabled: false, nextAt: 0 },
+    { id: 'c', enabled: true, nextAt: 100 },
+    { id: 'd', enabled: true, nextAt: 0 },
+    { id: 'e', enabled: true, nextAt: 200 },
+    null,
+  ];
+  eq(P.taskStats(tasks), { total: 5, active: 3, paused: 2 });
+  eq(P.taskStats([]), { total: 0, active: 0, paused: 0 });
+  eq(P.taskStats(null), { total: 0, active: 0, paused: 0 });
+  assert.equal(P.nextTask(tasks).id, 'c');
+  assert.equal(P.nextTask([{ id: 'b', enabled: false, nextAt: 10 }]), null);
+  assert.equal(P.nextTask(null), null);
 });

@@ -1,375 +1,181 @@
-// Logique pure de l'onglet Planifier : modèles de tâches du quotidien, dates, tri, statistiques
-// et normalisation des plans. Aucun accès au DOM ni au stockage : testable seul avec node --test.
+// Logique pure de l'onglet Planifier : tâches planifiées de l'IA, séparées des bots
+// (fréquences, prochaine exécution, modèles de tâches, normalisation, libellés).
+// Aucun DOM ni stockage : testable seul avec node --test.
 (() => {
-  const MAX_PLANS = 40;
-  const MAX_TASKS = 150;
-  const MAX_TITLE = 90;
-  const MAX_TASK_TITLE = 160;
+  const MAX_TASKS = 50;
+  const MAX_NAME = 80;
+  const MAX_PROMPT = 4000;
+  const MAX_RUNS = 8;
+  const MAX_RUN_TEXT = 12000;
 
-  const TONES = ['teal', 'violet', 'amber', 'sky', 'orange', 'pink'];
-  const EMOJIS = [
-    '🗓️', '✅', '📚', '🧹', '🛒', '🍽️', '💶', '📦', '🔑', '📋',
-    '🤝', '🏃', '😴', '✈️', '🎉', '💼', '🚀', '🎯', '🌅', '🌙',
+  const FREQUENCIES = ['once', 'daily', 'weekly', 'monthly'];
+
+  // Numéros JS getDay : 0 = dimanche. Ordre d'affichage : lundi → dimanche.
+  const WEEKDAYS = [
+    { value: 1, label: 'Lundi', short: 'Lun.', en: 'Monday', enShort: 'Mon' },
+    { value: 2, label: 'Mardi', short: 'Mar.', en: 'Tuesday', enShort: 'Tue' },
+    { value: 3, label: 'Mercredi', short: 'Mer.', en: 'Wednesday', enShort: 'Wed' },
+    { value: 4, label: 'Jeudi', short: 'Jeu.', en: 'Thursday', enShort: 'Thu' },
+    { value: 5, label: 'Vendredi', short: 'Ven.', en: 'Friday', enShort: 'Fri' },
+    { value: 6, label: 'Samedi', short: 'Sam.', en: 'Saturday', enShort: 'Sat' },
+    { value: 0, label: 'Dimanche', short: 'Dim.', en: 'Sunday', enShort: 'Sun' },
   ];
 
   const CATEGORIES = [
     { id: 'all', label: 'Tous', en: 'All' },
+    { id: 'veille', label: 'Veille & info', en: 'News & watch' },
     { id: 'quotidien', label: 'Quotidien', en: 'Everyday' },
-    { id: 'etudes', label: 'Études', en: 'Studies' },
-    { id: 'maison', label: 'Maison', en: 'Home' },
-    { id: 'sante', label: 'Santé', en: 'Health' },
-    { id: 'admin', label: 'Admin & argent', en: 'Admin & money' },
+    { id: 'etudes', label: 'Études', en: 'Study' },
     { id: 'travail', label: 'Travail & projets', en: 'Work & projects' },
-    { id: 'evenements', label: 'Événements', en: 'Events' },
+    { id: 'perso', label: 'Perso & bien-être', en: 'Personal & well-being' },
   ];
 
-  // Modèles de base pour la vie de tous les jours. `day` = nombre de jours après aujourd'hui.
+  // Tâches IA prêtes à planifier. `weekday` pour weekly, `day` pour monthly,
+  // `offsetDays` pour once (nombre de jours après aujourd'hui).
   const TEMPLATES = [
     {
-      id: 'semaine',
-      label: 'Ma semaine',
-      emoji: '🗓️',
-      tone: 'sky',
-      category: 'quotidien',
-      hint: 'Organise ta semaine en quelques tâches simples.',
-      tasks: [
-        { title: 'Choisir mes 3 priorités de la semaine', day: 0 },
-        { title: 'Noter les rendez-vous et échéances', day: 0 },
-        { title: 'Bloquer les créneaux importants', day: 0 },
-        { title: 'Prévoir les repas de la semaine', day: 0 },
-        { title: 'Vider mes messages en retard', day: 1 },
-        { title: 'Planifier un moment pour moi', day: 3, time: '18:00' },
-        { title: 'Faire le point dimanche soir', day: 6, time: '18:00' },
-      ],
+      id: 'veille-ia',
+      label: "Veille d'info IA",
+      emoji: '🔎',
+      category: 'veille',
+      hint: "Les 5 actus IA de la semaine, résumées et expliquées.",
+      frequency: 'weekly',
+      weekday: 1,
+      time: '08:00',
+      prompt:
+        "Fais une veille d'information sur l'actualité de l'intelligence artificielle de la semaine. " +
+        "Donne les 5 informations les plus importantes, chacune en 2 ou 3 phrases, avec pourquoi c'est utile pour moi. " +
+        'Termine par une phrase de synthèse.',
     },
     {
-      id: 'matin',
-      label: 'Routine du matin',
-      emoji: '🌅',
-      tone: 'amber',
-      category: 'quotidien',
-      hint: 'Une routine douce pour bien commencer la journée.',
-      tasks: [
-        { title: "Boire un verre d'eau au réveil", day: 0, time: '07:00' },
-        { title: "Faire 5 minutes d'étirements", day: 0, time: '07:05' },
-        { title: 'Préparer et prendre le petit-déjeuner', day: 0, time: '07:15' },
-        { title: "Se laver et s'habiller", day: 0, time: '07:40' },
-        { title: 'Relire ses priorités du jour', day: 0, time: '08:00' },
-        { title: 'Préparer ses affaires pour la journée', day: 0, time: '08:10' },
-      ],
-    },
-    {
-      id: 'soir',
-      label: 'Routine du soir',
-      emoji: '🌙',
-      tone: 'violet',
-      category: 'quotidien',
-      hint: 'Décompresser et bien préparer demain.',
-      tasks: [
-        { title: 'Ranger 10 minutes autour de soi', day: 0, time: '20:30' },
-        { title: 'Préparer ses affaires pour demain', day: 0, time: '20:45' },
-        { title: 'Noter 3 choses positives de la journée', day: 0, time: '21:00' },
-        { title: 'Couper les écrans 30 minutes avant de dormir', day: 0, time: '22:00' },
-        { title: 'Se coucher à une heure régulière', day: 0, time: '22:30' },
-      ],
-    },
-    {
-      id: 'procrastination',
-      label: 'Vaincre la procrastination',
+      id: 'veille-sujet',
+      label: 'Veille sur un sujet',
       emoji: '🎯',
-      tone: 'orange',
+      category: 'veille',
+      hint: 'Les nouveautés de la semaine sur le sujet de ton choix.',
+      frequency: 'weekly',
+      weekday: 3,
+      time: '09:00',
+      prompt:
+        'Fais une veille complète sur le sujet suivant : [ton sujet]. ' +
+        'Résume les nouveautés de la semaine en 5 points clés et indique ce que je dois retenir.',
+    },
+    {
+      id: 'points-matin',
+      label: 'Points du matin',
+      emoji: '🌅',
       category: 'quotidien',
-      hint: 'Découpe une tâche qui te bloque et lance-toi.',
-      tasks: [
-        { title: 'Choisir une seule tâche importante', day: 0 },
-        { title: 'La découper en 3 petites étapes', day: 0 },
-        { title: 'Faire 10 minutes pour commencer', day: 0 },
-        { title: 'Couper les distractions (téléphone, onglets)', day: 0 },
-        { title: 'Prévoir une petite récompense après', day: 0 },
-        { title: 'Refaire le point demain', day: 1, time: '09:00' },
-      ],
+      hint: 'Un point court pour bien commencer la journée.',
+      frequency: 'daily',
+      time: '07:30',
+      prompt:
+        "Prépare mon point du matin : donne les 3 priorités pour bien commencer la journée, " +
+        "une action utile à faire aujourd'hui et une pensée courte pour garder l'élan. Sois bref et concret.",
     },
     {
-      id: 'revisions',
-      label: "Révisions d'un contrôle",
-      emoji: '📚',
-      tone: 'sky',
-      category: 'etudes',
-      hint: 'Un planning simple pour réviser sans stress.',
-      tasks: [
-        { title: 'Lister tout ce qui tombe au contrôle', day: 0 },
-        { title: 'Découper le programme en petites séances', day: 0 },
-        { title: 'Réviser la première partie', day: 1 },
-        { title: 'Faire des fiches ou un résumé', day: 2 },
-        { title: "S'entraîner sur des exercices ou un quiz", day: 3 },
-        { title: 'Réviser la seconde partie', day: 4 },
-        { title: 'Relire les fiches la veille', day: 5 },
-        { title: "Dormir tôt avant l'épreuve", day: 5, time: '22:00' },
-      ],
+      id: 'plan-demain',
+      label: 'Plan du lendemain',
+      emoji: '🌙',
+      category: 'quotidien',
+      hint: 'Un plan simple de la journée de demain.',
+      frequency: 'daily',
+      time: '21:30',
+      prompt:
+        'Aide-moi à préparer demain : propose un plan simple de la journée en 3 blocs ' +
+        '(matin, après-midi, soir), avec des pauses et un moment pour moi.',
     },
     {
-      id: 'rentree',
-      label: 'Organiser sa rentrée',
-      emoji: '🎒',
-      tone: 'violet',
-      category: 'etudes',
-      hint: 'Prépare les cours, les affaires et une routine de travail.',
-      tasks: [
-        { title: 'Noter les dates et horaires importants', day: 0 },
-        { title: 'Trier les cours et les polycopiés', day: 0 },
-        { title: 'Préparer trousse, cahiers et sac', day: 1 },
-        { title: 'Installer une routine de travail', day: 1 },
-        { title: 'Bloquer des créneaux de révision dans la semaine', day: 2 },
-        { title: 'Vérifier les inscriptions et les documents', day: 3 },
-      ],
+      id: 'motivation',
+      label: 'Message de motivation',
+      emoji: '💪',
+      category: 'perso',
+      hint: 'Un petit élan pour attaquer la journée.',
+      frequency: 'daily',
+      time: '08:00',
+      prompt:
+        "Envoie-moi un court message de motivation pour la journée : une phrase d'élan, " +
+        'une priorité et un rappel que je peux avancer étape par étape.',
     },
     {
-      id: 'menage',
-      label: 'Ménage de la maison',
-      emoji: '🧹',
-      tone: 'teal',
-      category: 'maison',
-      hint: 'Un grand ménage réparti sur la semaine.',
-      tasks: [
-        { title: 'Aérer toutes les pièces', day: 0 },
-        { title: "Faire la vaisselle et vider l'évier", day: 0 },
-        { title: 'Ranger le salon', day: 0 },
-        { title: 'Nettoyer la salle de bain', day: 1 },
-        { title: "Passer l'aspirateur", day: 1 },
-        { title: 'Lancer une machine de linge', day: 1 },
-        { title: 'Sortir les poubelles', day: 2, time: '18:00' },
-        { title: 'Nettoyer la cuisine à fond', day: 5 },
-      ],
-    },
-    {
-      id: 'courses',
-      label: 'Courses de la semaine',
-      emoji: '🛒',
-      tone: 'amber',
-      category: 'maison',
-      hint: 'Prépare, achète et range sans rien oublier.',
-      tasks: [
-        { title: "Vérifier ce qu'il manque dans les placards et le frigo", day: 0 },
-        { title: 'Écrire la liste de courses', day: 0 },
-        { title: 'Fixer un budget pour les courses', day: 0 },
-        { title: 'Aller faire les courses', day: 1, time: '10:00' },
-        { title: 'Ranger les courses', day: 1 },
-        { title: 'Préparer les repas de la semaine', day: 2 },
-      ],
-    },
-    {
-      id: 'menus',
-      label: 'Menus de la semaine',
-      emoji: '🍽️',
-      tone: 'orange',
-      category: 'maison',
-      hint: 'Des idées de repas pour tous les jours.',
-      tasks: [
-        { title: 'Choisir les repas de la semaine', day: 0 },
-        { title: 'Vérifier les ingrédients manquants', day: 0 },
-        { title: 'Prévoir les déjeuners à emporter', day: 0 },
-        { title: 'Cuisiner en avance pour deux jours', day: 1 },
-        { title: 'Congeler les portions en trop', day: 1 },
-        { title: 'Noter les plats à refaire', day: 6 },
-      ],
-    },
-    {
-      id: 'demenagement',
-      label: 'Déménagement',
-      emoji: '📦',
-      tone: 'amber',
-      category: 'maison',
-      hint: 'Tout organiser du tri des cartons au jour J.',
-      tasks: [
-        { title: "Trier ce qu'on garde, donne ou jette", day: 0 },
-        { title: "Réserver un véhicule ou demander de l'aide", day: 1 },
-        { title: "Commander cartons et matériel d'emballage", day: 2 },
-        { title: 'Prévenir banque, énergie, internet et assurance', day: 3 },
-        { title: 'Emballer les affaires peu utilisées', day: 5 },
-        { title: "Faire les changements d'adresse", day: 6 },
-        { title: 'Préparer le carton de première nécessité', day: 8 },
-        { title: 'Organiser le jour du déménagement', day: 10 },
-      ],
-    },
-    {
-      id: 'logement',
-      label: 'Chercher un logement',
-      emoji: '🔑',
-      tone: 'sky',
-      category: 'maison',
-      hint: 'Trouve un appartement sans perdre le fil.',
-      tasks: [
-        { title: 'Fixer son budget et ses critères', day: 0 },
-        { title: 'Préparer son dossier de location', day: 0 },
-        { title: "Créer une alerte sur les sites d'annonces", day: 1 },
-        { title: 'Contacter 5 annonces intéressantes', day: 1 },
-        { title: 'Planifier les visites', day: 3 },
-        { title: 'Préparer ses questions pour les visites', day: 3 },
-        { title: 'Relancer les dossiers envoyés', day: 5 },
-        { title: 'Comparer les options et choisir', day: 7 },
-      ],
-    },
-    {
-      id: 'budget',
-      label: 'Budget du mois',
-      emoji: '💶',
-      tone: 'teal',
-      category: 'admin',
-      hint: 'Suis tes dépenses et mets un peu de côté.',
-      tasks: [
-        { title: 'Lister ses revenus du mois', day: 0 },
-        { title: 'Rassembler les factures fixes (loyer, énergie, abonnements)', day: 0 },
-        { title: 'Noter les dépenses de la semaine passée', day: 0 },
-        { title: 'Définir une limite par catégorie', day: 1 },
-        { title: 'Annuler un abonnement inutile', day: 2 },
-        { title: 'Mettre une petite somme de côté', day: 3 },
-        { title: 'Vérifier son compte en fin de mois', day: 25 },
-      ],
-    },
-    {
-      id: 'papiers',
-      label: 'Papiers et démarches',
-      emoji: '📋',
-      tone: 'violet',
-      category: 'admin',
-      hint: "Fais le point sur les papiers et l'administratif.",
-      tasks: [
-        { title: 'Lister les démarches en cours', day: 0 },
-        { title: "Vérifier les dates d'expiration des papiers", day: 0 },
-        { title: 'Rassembler les justificatifs nécessaires', day: 1 },
-        { title: 'Prendre un rendez-vous en ligne', day: 2 },
-        { title: 'Envoyer le dossier ou faire la démarche', day: 3 },
-        { title: 'Faire une copie de sauvegarde des documents', day: 4 },
-        { title: 'Relancer si pas de réponse sous 10 jours', day: 10 },
-      ],
-    },
-    {
-      id: 'entretien',
-      label: 'Préparer un entretien',
-      emoji: '🤝',
-      tone: 'teal',
+      id: 'bilan-semaine',
+      label: 'Bilan du vendredi',
+      emoji: '🧭',
       category: 'travail',
-      hint: 'Arrive préparé et confiant à un entretien ou un stage.',
-      tasks: [
-        { title: "Relire l'offre et se renseigner sur l'entreprise", day: 0 },
-        { title: 'Préparer une présentation courte de soi', day: 0 },
-        { title: 'Lister 3 expériences avec des exemples concrets', day: 1 },
-        { title: 'Préparer ses réponses aux questions classiques', day: 1 },
-        { title: 'Prévoir sa tenue et son trajet', day: 2 },
-        { title: 'Préparer 3 questions à poser', day: 2 },
-        { title: 'Relire ses notes la veille', day: 3 },
-        { title: 'Envoyer un message de remerciement après', day: 4 },
-      ],
+      hint: 'Relire sa semaine et préparer la suivante.',
+      frequency: 'weekly',
+      weekday: 5,
+      time: '17:30',
+      prompt:
+        'Fais le bilan de ma semaine : pose-moi 3 questions pour réfléchir à ce qui a bien marché ' +
+        'et à ce qui peut être amélioré, puis propose un objectif simple pour la semaine prochaine.',
     },
     {
-      id: 'emploi',
-      label: 'Recherche de job ou de stage',
-      emoji: '💼',
-      tone: 'amber',
-      category: 'travail',
-      hint: 'Organise ta recherche et envoie tes candidatures.',
-      tasks: [
-        { title: 'Mettre son CV à jour', day: 0 },
-        { title: 'Préparer une lettre de motivation de base', day: 0 },
-        { title: 'Repérer 5 offres qui correspondent', day: 1 },
-        { title: 'Envoyer 3 candidatures', day: 2 },
-        { title: 'Relancer les entreprises sans réponse', day: 6 },
-        { title: 'Préparer ses entretiens', day: 7 },
-      ],
-    },
-    {
-      id: 'sport',
-      label: 'Se remettre au sport',
-      emoji: '🏃',
-      tone: 'teal',
-      category: 'sante',
-      hint: 'Reprends doucement et tiens sur la durée.',
-      tasks: [
-        { title: 'Choisir une activité qui plaît', day: 0 },
-        { title: 'Prévoir 2 séances dans la semaine', day: 0 },
-        { title: 'Préparer tenue et chaussures', day: 1 },
-        { title: 'Faire une première séance tranquille', day: 1, time: '18:00' },
-        { title: 'Noter ses impressions', day: 1 },
-        { title: 'Augmenter un peu la durée', day: 4 },
-        { title: 'Faire le bilan de la semaine', day: 6 },
-      ],
-    },
-    {
-      id: 'sommeil',
-      label: 'Mieux dormir',
-      emoji: '😴',
-      tone: 'violet',
-      category: 'sante',
-      hint: 'De bonnes habitudes pour des nuits plus reposantes.',
-      tasks: [
-        { title: 'Fixer une heure de coucher et de lever régulière', day: 0 },
-        { title: 'Éviter la caféine après 14 h', day: 0 },
-        { title: 'Couper les écrans 30 minutes avant le coucher', day: 0 },
-        { title: 'Aérer et rafraîchir la chambre', day: 1 },
-        { title: "Marcher ou s'étirer dans la journée", day: 1 },
-        { title: 'Noter son sommeil pendant 3 jours', day: 2 },
-        { title: "Faire le point sur ce qui aide le mieux", day: 4 },
-      ],
-    },
-    {
-      id: 'voyage',
-      label: 'Organiser un week-end',
-      emoji: '✈️',
-      tone: 'sky',
-      category: 'evenements',
-      hint: 'Prépare un voyage ou une escapade sans stress.',
-      tasks: [
-        { title: 'Choisir les dates et le budget', day: 0 },
-        { title: "Comparer les transports et l'hébergement", day: 1 },
-        { title: 'Réserver le transport et le logement', day: 2 },
-        { title: 'Vérifier les papiers et les réservations', day: 3 },
-        { title: 'Préparer un programme léger', day: 4 },
-        { title: 'Faire sa valise et vérifier la météo', day: 5 },
-        { title: 'Préparer ses affaires la veille', day: 6 },
-      ],
-    },
-    {
-      id: 'fete',
-      label: 'Préparer une fête',
-      emoji: '🎉',
-      tone: 'pink',
-      category: 'evenements',
-      hint: 'Anniversaire ou soirée : tout prévoir au bon moment.',
-      tasks: [
-        { title: "Fixer la date, le lieu et le nombre d'invités", day: 0 },
-        { title: 'Écrire la liste des invités et envoyer les invitations', day: 1 },
-        { title: 'Prévoir le menu et les boissons', day: 2 },
-        { title: 'Faire la liste des courses', day: 3 },
-        { title: 'Prévoir la musique et les jeux', day: 4 },
-        { title: 'Faire le ménage et préparer le lieu', day: 5 },
-        { title: 'Faire les courses et cuisiner', day: 5 },
-        { title: 'Ranger après la fête', day: 7 },
-      ],
-    },
-    {
-      id: 'projet',
-      label: 'Me lancer dans un projet perso',
+      id: 'suivi-projet',
+      label: 'Suivi de projet',
       emoji: '🚀',
-      tone: 'orange',
       category: 'travail',
-      hint: 'Transforme une idée en premières étapes concrètes.',
-      tasks: [
-        { title: "Écrire l'objectif en une phrase", day: 0 },
-        { title: 'Lister les 3 premières étapes', day: 0 },
-        { title: 'Bloquer 2 créneaux dans la semaine', day: 1 },
-        { title: 'Faire la première étape', day: 2 },
-        { title: 'Faire le point et ajuster', day: 7 },
-      ],
+      hint: 'Faire le point et trouver la prochaine étape.',
+      frequency: 'weekly',
+      weekday: 1,
+      time: '09:00',
+      prompt:
+        'Aide-moi à faire le point sur mon projet [nom du projet] : propose les 3 prochaines étapes concrètes, ' +
+        "les obstacles probables et une petite action à faire aujourd'hui.",
+    },
+    {
+      id: 'idees-contenu',
+      label: 'Idées de contenu',
+      emoji: '💡',
+      category: 'travail',
+      hint: 'Cinq idées de contenu prêtes à créer.',
+      frequency: 'weekly',
+      weekday: 0,
+      time: '18:00',
+      prompt:
+        'Propose 5 idées de contenu courtes sur le thème [ton thème], avec pour chacune ' +
+        "un titre accrocheur, l'angle et une phrase d'accroche.",
+    },
+    {
+      id: 'quiz-revision',
+      label: 'Quiz de révision',
+      emoji: '📚',
+      category: 'etudes',
+      hint: 'Une séance de révision active de 20 minutes.',
+      frequency: 'daily',
+      time: '18:00',
+      prompt:
+        'Propose une séance de révision active de 20 minutes : 3 questions de cours, ' +
+        "un exercice court et la correction détaillée. Choisis un thème scolaire utile si je n'ai rien précisé.",
+    },
+    {
+      id: 'point-budget',
+      label: 'Point budget de la semaine',
+      emoji: '💶',
+      category: 'perso',
+      hint: 'Vérifier ses dépenses et économiser un peu.',
+      frequency: 'weekly',
+      weekday: 0,
+      time: '11:00',
+      prompt:
+        'Prépare un point budget simple : rappelle-moi de vérifier mes dépenses de la semaine, ' +
+        'propose une méthode rapide pour les trier et donne une astuce pour économiser un peu cette semaine.',
     },
   ];
 
-  // --- Dates ------------------------------------------------------------------------------------
+  // --- Dates et heures ---------------------------------------------------------------------------
 
   const pad2 = (n) => String(n).padStart(2, '0');
 
+  const validDate = (value) => value instanceof Date && !Number.isNaN(value.getTime());
+
+  const asDate = (value) => {
+    const date = value instanceof Date ? value : new Date(value);
+    return validDate(date) ? date : null;
+  };
+
   const dayKey = (date = new Date()) => {
-    const d = date instanceof Date ? date : new Date(date);
-    if (Number.isNaN(d.getTime())) return '';
+    const d = asDate(date);
+    if (!d) return '';
     return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
   };
 
@@ -403,13 +209,17 @@
     if (!isDayKey(aKey) || !isDayKey(bKey)) return null;
     const a = aKey.split('-').map(Number);
     const b = bKey.split('-').map(Number);
-    const utcA = Date.UTC(a[0], a[1] - 1, a[2]);
-    const utcB = Date.UTC(b[0], b[1] - 1, b[2]);
-    return Math.round((utcA - utcB) / 86400000);
+    return Math.round((Date.UTC(a[0], a[1] - 1, a[2]) - Date.UTC(b[0], b[1] - 1, b[2])) / 86400000);
   };
 
   const timeValid = (value) =>
     typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+
+  const parseTime = (value) => {
+    if (!timeValid(value)) return null;
+    const [h, m] = value.split(':').map(Number);
+    return { h, m };
+  };
 
   // --- Identifiants et nettoyage -----------------------------------------------------------------
 
@@ -422,23 +232,61 @@
     return `${p}-${stamp}-${serial}-${rand}`;
   };
 
-  const cleanTitle = (value, max) => {
-    if (typeof value !== 'string') return '';
-    const flat = value.replace(/\s+/g, ' ').trim();
-    if (flat.length <= max) return flat;
-    return flat.slice(0, max).trim();
+  const clipText = (value, max) => {
+    let s = String(value ?? '').replace(/\r\n?/g, '\n').trim();
+    if (Number.isFinite(Number(max)) && Number(max) > 0 && s.length > Number(max)) {
+      s = s.slice(0, Number(max)).trim();
+    }
+    return s;
   };
 
-  const cleanEmoji = (value, fallback = '📝') => {
+  const cleanName = (value) => {
+    if (typeof value !== 'string') return '';
+    const flat = value.replace(/\s+/g, ' ').trim();
+    return flat.length <= MAX_NAME ? flat : flat.slice(0, MAX_NAME).trim();
+  };
+
+  const cleanPrompt = (value) => {
+    if (typeof value !== 'string') return '';
+    return clipText(value, MAX_PROMPT);
+  };
+
+  const cleanEmoji = (value, fallback = '⏰') => {
     if (typeof value !== 'string') return fallback;
     const chars = Array.from(value.trim());
     if (!chars.length) return fallback;
     return chars.slice(0, 4).join('');
   };
 
-  const cleanTone = (value) => (TONES.includes(value) ? value : 'teal');
+  const cleanTemplateId = (value) =>
+    typeof value === 'string' ? value.trim().slice(0, 40) : '';
 
-  const cleanDay = (value, today) => (isDayKey(today) ? today : dayKey());
+  const cleanRuns = (raw) => {
+    if (!Array.isArray(raw)) return [];
+    const runs = [];
+    for (let i = 0; i < raw.length && runs.length < MAX_RUNS; i++) {
+      const item = raw[i];
+      if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+      const atNum = Number(item.at);
+      runs.push({
+        id: typeof item.id === 'string' && item.id.trim() ? item.id.trim().slice(0, 80) : `run-${i}`,
+        at: Number.isFinite(atNum) && atNum > 0 ? atNum : 0,
+        ok: Boolean(item.ok),
+        text: clipText(String(item.text ?? ''), MAX_RUN_TEXT),
+        error: clipText(String(item.error ?? ''), 400),
+      });
+    }
+    return runs;
+  };
+
+  const intInRange = (value, min, max, fallback) => {
+    const num = Number(value);
+    if (!Number.isFinite(num)) return fallback;
+    const n = Math.trunc(num);
+    return n >= min && n <= max ? n : fallback;
+  };
+
+  const normalizeFrequency = (value) => (FREQUENCIES.includes(value) ? value : 'daily');
 
   // --- Modèles ------------------------------------------------------------------------------------
 
@@ -450,246 +298,441 @@
     return TEMPLATES.filter((tpl) => tpl.category === categoryId);
   };
 
-  // --- Tâches et plans ----------------------------------------------------------------------------
-
-  const sortTasks = (tasks) => {
-    const list = Array.isArray(tasks) ? tasks.slice() : [];
-    return list
-      .map((task, index) => ({ task, index }))
-      .sort((a, b) => {
-        const da = a.task?.date || '';
-        const db = b.task?.date || '';
-        if (da !== db) {
-          if (!da) return 1;
-          if (!db) return -1;
-          return da < db ? -1 : 1;
-        }
-        const ta = a.task?.time || '';
-        const tb = b.task?.time || '';
-        if (ta !== tb) {
-          if (!ta) return 1;
-          if (!tb) return -1;
-          return ta < tb ? -1 : 1;
-        }
-        return a.index - b.index;
-      })
-      .map((entry) => entry.task);
+  const templateDraft = (templateId, now = new Date()) => {
+    const tpl = templateById(templateId);
+    if (!tpl) return null;
+    const base = asDate(now) || new Date();
+    return {
+      name: tpl.label,
+      emoji: tpl.emoji,
+      prompt: tpl.prompt,
+      frequency: tpl.frequency,
+      time: tpl.time,
+      weekday: Number.isInteger(tpl.weekday) ? tpl.weekday : 1,
+      day: Number.isInteger(tpl.day) ? tpl.day : 1,
+      date: tpl.frequency === 'once' ? addDays(dayKey(base), tpl.offsetDays ?? 1) : '',
+      templateId: tpl.id,
+    };
   };
 
-  const taskState = (task, today) => {
-    if (task && task.done) return 'done';
-    const base = isDayKey(today) ? today : dayKey();
-    if (!task || !isDayKey(task.date)) return 'someday';
-    const diff = diffDays(task.date, base);
-    if (diff === null) return 'someday';
-    if (diff < 0) return 'overdue';
-    if (diff === 0) return 'today';
-    if (diff === 1) return 'tomorrow';
-    return 'upcoming';
-  };
+  // --- Prochaine exécution -----------------------------------------------------------------------
 
-  const groupTasks = (plan, today) => {
-    const groups = { overdue: [], today: [], tomorrow: [], upcoming: [], someday: [], done: [] };
-    const tasks = Array.isArray(plan?.tasks) ? plan.tasks : [];
-    for (const task of tasks) {
-      if (!task || typeof task !== 'object') continue;
-      const state = taskState(task, today);
-      if (groups[state]) groups[state].push(task);
-      else groups.someday.push(task);
+  const computeNextRun = (task, from = new Date()) => {
+    if (!task || typeof task !== 'object') return null;
+    const freq = task.frequency;
+    if (!FREQUENCIES.includes(freq)) return null;
+    const base = asDate(from) || new Date();
+    const tm = parseTime(task.time) || { h: 9, m: 0 };
+    const h = tm.h;
+    const m = tm.m;
+    const y = base.getFullYear();
+    const mo = base.getMonth();
+    const d = base.getDate();
+
+    if (freq === 'once') {
+      if (!isDayKey(task.date)) return null;
+      const [ty, tmo, td] = task.date.split('-').map(Number);
+      const cand = new Date(ty, tmo - 1, td, h, m, 0, 0);
+      return cand.getTime() > base.getTime() ? cand : null;
     }
-    for (const key of Object.keys(groups)) groups[key] = sortTasks(groups[key]);
-    return groups;
-  };
 
-  const planStats = (plan, today) => {
-    const tasks = (Array.isArray(plan?.tasks) ? plan.tasks : []).filter(
-      (t) => t && typeof t === 'object',
-    );
-    let done = 0;
-    let overdue = 0;
-    let dueToday = 0;
-    const pending = [];
-    for (const task of tasks) {
-      if (task.done) {
-        done++;
-        continue;
+    if (freq === 'daily') {
+      const cand = new Date(y, mo, d, h, m, 0, 0);
+      if (cand.getTime() <= base.getTime()) cand.setDate(cand.getDate() + 1);
+      return cand;
+    }
+
+    if (freq === 'weekly') {
+      const wdRaw = Number(task.weekday);
+      const target = Number.isFinite(wdRaw) ? ((Math.trunc(wdRaw) % 7) + 7) % 7 : 1;
+      for (let off = 0; off <= 7; off++) {
+        const cand = new Date(y, mo, d + off, h, m, 0, 0);
+        if (cand.getDay() === target && cand.getTime() > base.getTime()) return cand;
       }
-      pending.push(task);
-      const state = taskState(task, today);
-      if (state === 'overdue') overdue++;
-      else if (state === 'today') dueToday++;
+      return null;
     }
-    const total = tasks.length;
-    return {
-      total,
-      done,
-      left: total - done,
-      overdue,
-      today: dueToday,
-      percent: total ? Math.round((done / total) * 100) : 0,
-      next: sortTasks(pending)[0] || null,
-    };
+
+    // monthly : jour borné au dernier jour du mois (ex. 31 → 28/29 février).
+    const dayRaw = Number(task.day);
+    const wanted = Number.isFinite(dayRaw) ? Math.min(Math.max(Math.trunc(dayRaw), 1), 31) : 1;
+    for (let off = 0; off <= 24; off++) {
+      const last = new Date(y, mo + off + 1, 0).getDate();
+      const cand = new Date(y, mo + off, Math.min(wanted, last), h, m, 0, 0);
+      if (cand.getTime() > base.getTime()) return cand;
+    }
+    return null;
   };
 
-  const cleanTaskInput = (input, today, makeId = newId) => {
-    if (!input || typeof input !== 'object') return null;
-    const title = cleanTitle(input.title, MAX_TASK_TITLE);
-    if (!title) return null;
-    const nextId = typeof makeId === 'function' ? makeId : newId;
-    return {
-      id: String(nextId('t')),
-      title,
-      date: isDayKey(input.date) ? input.date : '',
-      time: timeValid(input.time) ? input.time : '',
-      done: false,
-      doneAt: '',
-    };
+  const dueTasks = (tasks, now = Date.now()) => {
+    const limit = Number(now);
+    if (!Array.isArray(tasks) || !Number.isFinite(limit)) return [];
+    return tasks
+      .filter((t) => t && typeof t === 'object' && t.enabled === true && Number(t.nextAt) > 0 && Number(t.nextAt) <= limit)
+      .slice()
+      .sort((a, b) => Number(a.nextAt) - Number(b.nextAt));
   };
 
-  const updateTask = (task, patch) => {
+  const advanceAfterRun = (task, now = new Date()) => {
     const base = task && typeof task === 'object' ? task : {};
+    if (base.frequency === 'once') return { ...base, enabled: false, nextAt: 0 };
+    const next = computeNextRun(base, now);
+    return { ...base, nextAt: next ? next.getTime() : 0 };
+  };
+
+  // --- Tâches ------------------------------------------------------------------------------------
+
+  const buildBaseTask = (input, now, id) => {
+    const baseNow = asDate(now) || new Date();
+    const prompt = cleanPrompt(input.prompt);
+    if (!prompt) return null;
+    const frequency = normalizeFrequency(input.frequency);
+    const date = frequency === 'once' && isDayKey(input.date) ? input.date : '';
+    if (frequency === 'once' && !date) return null;
+    const task = {
+      id,
+      name: cleanName(input.name) || cleanName(prompt.slice(0, 60)) || 'Tâche planifiée',
+      emoji: cleanEmoji(input.emoji, '⏰'),
+      prompt,
+      frequency,
+      time: timeValid(input.time) ? input.time : '09:00',
+      weekday: intInRange(input.weekday, 0, 6, 1),
+      day: intInRange(input.day, 1, 31, 1),
+      date,
+      enabled: input.enabled !== false,
+      createdAt: baseNow.getTime(),
+      nextAt: 0,
+      lastRunAt: 0,
+      templateId: cleanTemplateId(input.templateId),
+      runs: [],
+    };
+    if (task.enabled) {
+      const next = computeNextRun(task, baseNow);
+      task.nextAt = next ? next.getTime() : 0;
+      if (task.frequency === 'once' && !task.nextAt) {
+        task.enabled = false;
+        task.nextAt = 0;
+      }
+    }
+    return task;
+  };
+
+  const makeTask = (input, now = new Date(), makeId = newId) => {
+    if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
+    const mk = typeof makeId === 'function' ? makeId : newId;
+    return buildBaseTask(input, now, String(mk('task')));
+  };
+
+  const updateTask = (task, patch, now = new Date()) => {
+    if (!task || typeof task !== 'object') return null;
+    const base = task;
+    const p = patch && typeof patch === 'object' ? patch : {};
+    const has = (key) => Object.prototype.hasOwnProperty.call(p, key);
+    const nowDate = asDate(now) || new Date();
+    const oldDate = isDayKey(base.date) ? base.date : '';
     const out = {
       id: typeof base.id === 'string' ? base.id : '',
-      title: cleanTitle(base.title, MAX_TASK_TITLE),
-      date: isDayKey(base.date) ? base.date : '',
-      time: timeValid(base.time) ? base.time : '',
-      done: Boolean(base.done),
-      doneAt: isDayKey(base.doneAt) ? base.doneAt : '',
+      name: cleanName(base.name) || 'Tâche planifiée',
+      emoji: cleanEmoji(base.emoji, '⏰'),
+      prompt: cleanPrompt(base.prompt),
+      frequency: normalizeFrequency(base.frequency),
+      time: timeValid(base.time) ? base.time : '09:00',
+      weekday: intInRange(base.weekday, 0, 6, 1),
+      day: intInRange(base.day, 1, 31, 1),
+      date: oldDate,
+      enabled: base.enabled !== false,
+      createdAt: Number.isFinite(Number(base.createdAt)) && Number(base.createdAt) > 0 ? Number(base.createdAt) : nowDate.getTime(),
+      lastRunAt: Number.isFinite(Number(base.lastRunAt)) && Number(base.lastRunAt) > 0 ? Number(base.lastRunAt) : 0,
+      templateId: cleanTemplateId(base.templateId),
+      runs: Array.isArray(base.runs) ? base.runs.slice(0, MAX_RUNS) : [],
+      nextAt: 0,
     };
-    if (patch && typeof patch === 'object') {
-      if (Object.prototype.hasOwnProperty.call(patch, 'title')) {
-        const title = cleanTitle(patch.title, MAX_TASK_TITLE);
-        if (title) out.title = title;
-      }
-      if (Object.prototype.hasOwnProperty.call(patch, 'date')) {
-        out.date = isDayKey(patch.date) ? patch.date : '';
-      }
-      if (Object.prototype.hasOwnProperty.call(patch, 'time')) {
-        out.time = timeValid(patch.time) ? patch.time : '';
+    if (has('name')) {
+      const name = cleanName(p.name);
+      if (name) out.name = name;
+    }
+    if (has('emoji')) out.emoji = cleanEmoji(p.emoji, out.emoji);
+    if (has('prompt')) {
+      const prompt = cleanPrompt(p.prompt);
+      if (prompt) out.prompt = prompt;
+    }
+    if (has('frequency') && FREQUENCIES.includes(p.frequency)) out.frequency = p.frequency;
+    if (has('time') && timeValid(p.time)) out.time = p.time;
+    if (has('weekday')) out.weekday = intInRange(p.weekday, 0, 6, out.weekday);
+    if (has('day')) out.day = intInRange(p.day, 1, 31, out.day);
+    if (has('date') && isDayKey(p.date)) out.date = p.date;
+    if (has('enabled')) out.enabled = Boolean(p.enabled);
+
+    if (out.frequency !== 'once') out.date = '';
+    else if (!isDayKey(out.date)) out.date = oldDate;
+
+    if (out.enabled) {
+      if (out.frequency === 'once' && !isDayKey(out.date)) {
+        out.enabled = false;
+        out.nextAt = 0;
+      } else {
+        const next = computeNextRun(out, nowDate);
+        out.nextAt = next ? next.getTime() : 0;
+        if (out.frequency === 'once' && !out.nextAt) {
+          out.enabled = false;
+          out.nextAt = 0;
+        }
       }
     }
     return out;
   };
 
-  const createPlanFromTemplate = (templateId, today, makeId = newId) => {
-    const tpl = templateById(templateId);
-    if (!tpl) return null;
-    const base = cleanDay(today, today);
-    const nextId = typeof makeId === 'function' ? makeId : newId;
-    return {
-      id: String(nextId('pl')),
-      title: tpl.label,
-      emoji: tpl.emoji,
-      tone: tpl.tone,
-      templateId: tpl.id,
-      createdAt: base,
-      tasks: tpl.tasks.map((t) => ({
-        id: String(nextId('t')),
-        title: cleanTitle(t.title, MAX_TASK_TITLE),
-        date: addDays(base, Number.isFinite(Number(t.day)) ? Number(t.day) : 0),
-        time: timeValid(t.time) ? t.time : '',
-        done: false,
-        doneAt: '',
-      })),
-    };
-  };
-
-  const createEmptyPlan = (title, today, makeId = newId, emoji = '📝', tone = 'teal') => {
-    const base = cleanDay(today, today);
-    const nextId = typeof makeId === 'function' ? makeId : newId;
-    return {
-      id: String(nextId('pl')),
-      title: cleanTitle(title, MAX_TITLE) || 'Nouveau plan',
-      emoji: cleanEmoji(emoji, '📝'),
-      tone: cleanTone(tone),
-      templateId: '',
-      createdAt: base,
-      tasks: [],
-    };
-  };
-
-  const normalizePlan = (raw, today) => {
+  const normalizeTask = (raw, now = new Date()) => {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-    const id = typeof raw.id === 'string' ? raw.id.trim() : '';
+    const id = typeof raw.id === 'string' ? raw.id.trim().slice(0, 80) : '';
     if (!id) return null;
-    const base = cleanDay(today, today);
-    const rawTasks = Array.isArray(raw.tasks) ? raw.tasks.slice(0, MAX_TASKS) : [];
-    const usedTaskIds = new Set();
-    const tasks = [];
-    for (let i = 0; i < rawTasks.length; i++) {
-      const item = rawTasks[i];
-      if (!item || typeof item !== 'object') continue;
-      const title = cleanTitle(item.title, MAX_TASK_TITLE);
-      if (!title) continue;
-      let taskId = typeof item.id === 'string' ? item.id.trim() : '';
-      if (!taskId) taskId = `t-${i}`;
-      if (usedTaskIds.has(taskId)) {
-        let n = 2;
-        while (usedTaskIds.has(`${taskId}-${n}`)) n++;
-        taskId = `${taskId}-${n}`;
-      }
-      usedTaskIds.add(taskId);
-      tasks.push({
-        id: taskId,
-        title,
-        date: isDayKey(item.date) ? item.date : '',
-        time: timeValid(item.time) ? item.time : '',
-        done: Boolean(item.done),
-        doneAt: isDayKey(item.doneAt) ? item.doneAt : '',
-      });
-    }
-    return {
+    const prompt = cleanPrompt(raw.prompt);
+    if (!prompt) return null;
+    const baseNow = asDate(now) || new Date();
+    const frequency = normalizeFrequency(raw.frequency);
+    const task = {
       id,
-      title: cleanTitle(raw.title, MAX_TITLE) || 'Plan',
-      emoji: cleanEmoji(raw.emoji, '📝'),
-      tone: cleanTone(raw.tone),
-      templateId: typeof raw.templateId === 'string' ? raw.templateId.trim().slice(0, 40) : '',
-      createdAt: isDayKey(raw.createdAt) ? raw.createdAt : base,
-      tasks,
+      name: cleanName(raw.name) || cleanName(prompt.slice(0, 60)) || 'Tâche planifiée',
+      emoji: cleanEmoji(raw.emoji, '⏰'),
+      prompt,
+      frequency,
+      time: timeValid(raw.time) ? raw.time : '09:00',
+      weekday: intInRange(raw.weekday, 0, 6, 1),
+      day: intInRange(raw.day, 1, 31, 1),
+      date: frequency === 'once' && isDayKey(raw.date) ? raw.date : '',
+      enabled: raw.enabled !== false,
+      createdAt:
+        Number.isFinite(Number(raw.createdAt)) && Number(raw.createdAt) > 0
+          ? Number(raw.createdAt)
+          : baseNow.getTime(),
+      nextAt: 0,
+      lastRunAt:
+        Number.isFinite(Number(raw.lastRunAt)) && Number(raw.lastRunAt) > 0
+          ? Number(raw.lastRunAt)
+          : 0,
+      templateId: cleanTemplateId(raw.templateId),
+      runs: cleanRuns(raw.runs),
     };
+    if (task.enabled && frequency === 'once' && !task.date) task.enabled = false;
+    if (task.enabled) {
+      const stored = Number(raw.nextAt);
+      if (Number.isFinite(stored) && stored > 0) {
+        task.nextAt = stored;
+      } else {
+        const next = computeNextRun(task, baseNow);
+        task.nextAt = next ? next.getTime() : 0;
+        if (task.frequency === 'once' && !task.nextAt) {
+          task.enabled = false;
+          task.nextAt = 0;
+        }
+      }
+    } else {
+      task.enabled = false;
+      task.nextAt = 0;
+    }
+    return task;
   };
 
-  const normalizePlans = (raw, today) => {
+  const normalizeTasks = (raw, now = new Date()) => {
     if (!Array.isArray(raw)) return [];
-    const plans = [];
-    const usedIds = new Set();
+    const tasks = [];
+    const used = new Set();
     for (const item of raw) {
-      if (plans.length >= MAX_PLANS) break;
-      const plan = normalizePlan(item, today);
-      if (!plan || usedIds.has(plan.id)) continue;
-      usedIds.add(plan.id);
-      plans.push(plan);
+      if (tasks.length >= MAX_TASKS) break;
+      const task = normalizeTask(item, now);
+      if (!task || used.has(task.id)) continue;
+      used.add(task.id);
+      tasks.push(task);
     }
-    return plans;
+    return tasks;
+  };
+
+  const syncTasks = (tasks, now = new Date()) => {
+    if (!Array.isArray(tasks)) return [];
+    const baseNow = asDate(now) || new Date();
+    const out = [];
+    for (const item of tasks) {
+      if (!item || typeof item !== 'object') continue;
+      const task = { ...item };
+      if (task.enabled === true && Number(task.nextAt) <= 0 && task.frequency !== 'once') {
+        const next = computeNextRun(task, baseNow);
+        task.nextAt = next ? next.getTime() : 0;
+      }
+      out.push(task);
+    }
+    return out;
+  };
+
+  const addRun = (task, run) => {
+    const base = task && typeof task === 'object' ? task : {};
+    const raw = run && typeof run === 'object' ? run : {};
+    const atNum = Number(raw.at);
+    const at = Number.isFinite(atNum) && atNum > 0 ? atNum : Date.now();
+    const entry = {
+      id: typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim().slice(0, 80) : newId('run'),
+      at,
+      ok: Boolean(raw.ok),
+      text: clipText(String(raw.text ?? ''), MAX_RUN_TEXT),
+      error: clipText(String(raw.error ?? ''), 400),
+    };
+    const prev = Array.isArray(base.runs) ? base.runs : [];
+    return { ...base, runs: [entry, ...prev].slice(0, MAX_RUNS), lastRunAt: at };
+  };
+
+  // --- Libellés ----------------------------------------------------------------------------------
+
+  const formatWith = (locale, options, date) => {
+    try {
+      return new Intl.DateTimeFormat(locale, options).format(date);
+    } catch {
+      return '';
+    }
+  };
+
+  const shortDateLabel = (key, FR = true) => {
+    const date = parseDay(key);
+    if (!date) return FR ? 'date à définir' : 'no date';
+    const out = formatWith(FR ? 'fr-FR' : 'en-US', { day: 'numeric', month: 'short' }, date);
+    return out || key;
+  };
+
+  const weekdayLabel = (value, FR = true, short = false) => {
+    const day = WEEKDAYS.find((w) => w.value === Number(value));
+    if (!day) return '';
+    if (FR) return short ? day.short : day.label;
+    return short ? day.enShort : day.en;
+  };
+
+  const scheduleLabel = (task, FR = true) => {
+    if (!task || typeof task !== 'object') return '';
+    const time = timeValid(task.time) ? task.time : '09:00';
+    if (task.frequency === 'weekly') {
+      const name = weekdayLabel(task.weekday, FR) || (FR ? 'lundi' : 'Monday');
+      return FR ? `Chaque ${name.toLowerCase()} à ${time}` : `Every ${name} at ${time}`;
+    }
+    if (task.frequency === 'monthly') {
+      const d = intInRange(task.day, 1, 31, 1);
+      if (FR) return d === 1 ? `Le 1er de chaque mois à ${time}` : `Le ${d} de chaque mois à ${time}`;
+      return `On day ${d} of every month at ${time}`;
+    }
+    if (task.frequency === 'once') {
+      const date = shortDateLabel(task.date, FR);
+      return FR ? `Une seule fois le ${date} à ${time}` : `Once on ${date} at ${time}`;
+    }
+    return FR ? `Chaque jour à ${time}` : `Every day at ${time}`;
+  };
+
+  const shortSchedule = (task, FR = true) => {
+    if (!task || typeof task !== 'object') return '';
+    const time = timeValid(task.time) ? task.time : '09:00';
+    if (task.frequency === 'weekly') {
+      const name = weekdayLabel(task.weekday, FR, true) || (FR ? 'Lun.' : 'Mon');
+      return `${name} ${time}`;
+    }
+    if (task.frequency === 'monthly') {
+      const d = intInRange(task.day, 1, 31, 1);
+      if (FR) return d === 1 ? `Le 1er ${time}` : `Le ${d} ${time}`;
+      return `Day ${d} ${time}`;
+    }
+    if (task.frequency === 'once') {
+      const date = parseDay(task.date) ? shortDateLabel(task.date, FR) : FR ? 'Date à définir' : 'No date';
+      return `${date} ${time}`;
+    }
+    return FR ? `Tous les jours ${time}` : `Daily ${time}`;
+  };
+
+  const nextRunLabel = (ms, FR = true, now = new Date()) => {
+    const n = Number(ms);
+    if (!Number.isFinite(n) || n <= 0) return '—';
+    const date = new Date(n);
+    if (Number.isNaN(date.getTime())) return '—';
+    const base = asDate(now) || new Date();
+    if (n <= base.getTime()) return FR ? 'Dès que possible' : 'As soon as possible';
+    const hhmm = `${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
+    const diff = diffDays(dayKey(date), dayKey(base));
+    if (diff === 0) return FR ? `Aujourd'hui à ${hhmm}` : `Today at ${hhmm}`;
+    if (diff === 1) return FR ? `Demain à ${hhmm}` : `Tomorrow at ${hhmm}`;
+    const longDate = formatWith(
+      FR ? 'fr-FR' : 'en-US',
+      { weekday: 'long', day: 'numeric', month: 'short' },
+      date,
+    );
+    const fallback = `${dayKey(date)}`;
+    const label = longDate || fallback;
+    return FR ? `${label} à ${hhmm}` : `${label} at ${hhmm}`;
+  };
+
+  const runTimeLabel = (ms, FR = true) => {
+    const n = Number(ms);
+    if (!Number.isFinite(n) || n <= 0) return '';
+    const date = new Date(n);
+    if (Number.isNaN(date.getTime())) return '';
+    const out = formatWith(
+      FR ? 'fr-FR' : 'en-US',
+      { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' },
+      date,
+    );
+    return out || dayKey(date);
+  };
+
+  const taskStats = (tasks) => {
+    const list = Array.isArray(tasks) ? tasks.filter((t) => t && typeof t === 'object') : [];
+    let active = 0;
+    for (const t of list) {
+      if (t.enabled === true && Number(t.nextAt) > 0) active++;
+    }
+    return { total: list.length, active, paused: list.length - active };
+  };
+
+  const nextTask = (tasks) => {
+    if (!Array.isArray(tasks)) return null;
+    let best = null;
+    for (const t of tasks) {
+      if (!t || typeof t !== 'object' || t.enabled !== true || !(Number(t.nextAt) > 0)) continue;
+      if (!best || Number(t.nextAt) < Number(best.nextAt)) best = t;
+    }
+    return best;
   };
 
   window.fsPlanCore = {
-    MAX_PLANS,
     MAX_TASKS,
-    MAX_TITLE,
-    MAX_TASK_TITLE,
-    TONES,
-    EMOJIS,
+    MAX_NAME,
+    MAX_PROMPT,
+    MAX_RUNS,
+    MAX_RUN_TEXT,
+    FREQUENCIES,
+    WEEKDAYS,
     CATEGORIES,
     TEMPLATES,
-    templateById,
-    templatesIn,
+    pad2,
     dayKey,
     isDayKey,
     parseDay,
     addDays,
     diffDays,
     timeValid,
+    parseTime,
     newId,
-    taskState,
-    sortTasks,
-    groupTasks,
-    planStats,
-    cleanTaskInput,
+    clipText,
+    cleanName,
+    cleanPrompt,
+    templateById,
+    templatesIn,
+    computeNextRun,
+    dueTasks,
+    advanceAfterRun,
+    addRun,
+    makeTask,
     updateTask,
-    createPlanFromTemplate,
-    createEmptyPlan,
-    normalizePlan,
-    normalizePlans,
+    normalizeTask,
+    normalizeTasks,
+    syncTasks,
+    templateDraft,
+    scheduleLabel,
+    shortSchedule,
+    nextRunLabel,
+    runTimeLabel,
+    taskStats,
+    nextTask,
+    weekdayLabel,
   };
 })();

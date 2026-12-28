@@ -603,51 +603,107 @@ d'outil `isError` au modèle. Comme l'API n'accepte aucun outil personnalisé, l
 ligne `[memoire] ...` en fin de réponse et la délégation passe par le bouton **Déléguer** (action
 visible de l'utilisateur) plutôt qu'un appel d'outil caché.
 
-### Planifier (tâches du quotidien)
+### Planifier (tâches planifiées de l'IA)
 
-L'onglet **Planifier** est un planificateur de tâches natif, sans réseau ni compte : tout vit dans
-la page, à côté du mode Work et des Colocs. `loader/src/work/plan-core.js` porte la logique pure
-(`window.fsPlanCore` : `TEMPLATES` avec 20 modèles, `CATEGORIES` avec 7 catégories, `TONES`,
-`EMOJIS`, helpers de dates `dayKey`, `isDayKey`, `parseDay`, `addDays`, `diffDays`, `timeValid`,
-`taskState`, `sortTasks`, `groupTasks`, `planStats`, `cleanTaskInput`, `updateTask`,
-`createPlanFromTemplate`, `createEmptyPlan`, `normalizePlan`, `normalizePlans`, bornes `MAX_PLANS`
-40 et `MAX_TASKS` 150). `loader/src/work/plan.js` gère l'interface et l'état (`window.fsWorkPlan` :
-`open()`, `close()`, `toggle()`, `isOpen()`) ; `loader/src/work/plan.css` contient les styles
-`.fsw-pl-*` et `#fsw-plan`. Les fichiers sont ajoutés aux listes de `loader/build.rs` et
-`mac/build.rs` : `plan-core.js` et `plan.js` après `colocs.js` et avant `comp.js` et `app.js`,
-`plan.css` concaténé après `work.css` et `colocs.css`. Tests : `tools/plan.test.mjs`
-(`node --test tools/plan.test.mjs`), sans DOM ni réseau.
+L'onglet **Planifier** permet de planifier des tâches que l'IA exécute automatiquement (par
+exemple une veille d'info chaque semaine). C'est un module **séparé des bots** : il n'utilise ni
+MausBot, ni les Colocs, ne crée aucune conversation dans `fsp-colocs:*` et ne lit pas la liste
+des bots. `loader/src/work/plan-core.js` porte la logique pure (`window.fsPlanCore`, sans DOM ni
+stockage) : bornes `MAX_TASKS` 50, `MAX_NAME` 80, `MAX_PROMPT` 4000, `MAX_RUNS` 8,
+`MAX_RUN_TEXT` 12000 ; `FREQUENCIES` `['once', 'daily', 'weekly', 'monthly']` ; `WEEKDAYS`
+(7 entrées `{value, label, short, en, enShort}` avec `value` = numéro `getDay`, 0 = dimanche,
+1 = lundi) ; `CATEGORIES` (6 entrées dont `all` : `all`, `veille`, `quotidien`, `etudes`,
+`travail`, `perso`) ; `TEMPLATES` (10 modèles `{id, label, emoji, category, hint, frequency,
+time, weekday?, day?, offsetDays?, prompt}` : `veille-ia`, `veille-sujet`, `points-matin`,
+`plan-demain`, `motivation`, `bilan-semaine`, `suivi-projet`, `idees-contenu`, `quiz-revision`,
+`point-budget`). Helpers : `dayKey`, `isDayKey`, `parseDay`, `addDays`, `diffDays`, `timeValid`,
+`parseTime`, `newId`, `clipText`, `cleanName`, `cleanPrompt`, `templateById`, `templatesIn`,
+`templateDraft(templateId, now)`. Planification : `computeNextRun(task, from)` renvoie la
+prochaine date locale strictement après `from` (une fois : date + heure, `null` si passée ;
+quotidien : aujourd'hui ou demain à l'heure dite ; hebdomadaire : prochain jour `weekday` à
+l'heure dite, la semaine suivante si l'heure est passée ; mensuel : jour `day` borné au dernier
+jour du mois, ex. 31 → 28/29 février, sur 24 mois). `dueTasks(tasks, nowMs)` liste les tâches
+actives dont `nextAt` est dû, triées par `nextAt`. `advanceAfterRun(task, now)` désactive une
+tâche `once` (`enabled: false`, `nextAt: 0`) et donne aux récurrentes leur prochain créneau.
+`addRun(task, run)` ajoute un run en tête (max `MAX_RUNS`) et met à jour `lastRunAt` ; un run
+propre vaut exactement `{id, at, ok, text, error}`. `makeTask(input, now)`,
+`updateTask(task, patch, now)` (recalcule toujours `nextAt` depuis `now`),
+`normalizeTask`/`normalizeTasks` (nettoie les tâches stockées, ignore d'anciens champs de bot,
+ids uniques, 50 tâches au plus) et `syncTasks(tasks, now)` (recalcule `nextAt` des récurrentes
+actives à 0). Libellés FR/EN : `scheduleLabel`, `shortSchedule`, `nextRunLabel`,
+`runTimeLabel`, `weekdayLabel`, `taskStats` (`{total, active, paused}`), `nextTask`.
 
-Données : `localStorage`, clés `fsp-plan:plans` (liste de plans `{id, title, emoji, tone,
-templateId, createdAt, tasks}` où chaque tâche vaut `{id, title, date, time, done, doneAt}`, date
-`AAAA-MM-JJ` ou vide, heure `HH:MM` ou vide) et `fsp-plan:selected` (plan ouvert, ou vide pour
-afficher la galerie de modèles). Chaque modèle de `TEMPLATES` vaut `{id, label, emoji, tone,
-category, hint, tasks: [{title, day, time?}]}` : `day` est un décalage en jours à partir
-d'aujourd'hui (0 = aujourd'hui), recopié en date réelle par `createPlanFromTemplate` ; `time` est
-facultatif. Pour ajouter un modèle, l'ajouter au tableau `TEMPLATES` de `plan-core.js` avec une
-catégorie de `CATEGORIES` (autre que `all`), un ton de `TONES`, un emoji et au moins une tâche
-`{title, day}` ; `tools/plan.test.mjs` vérifie la cohérence de la liste. Les fonctions
-`groupTasks(plan, today)` et `planStats(plan, today)` rangent les tâches en `overdue`, `today`,
-`tomorrow`, `upcoming`, `someday` et `done` et calculent la progression.
+Données : `localStorage`, clé unique `fsp-plan:tasks` (liste de tâches `{id, name, emoji,
+prompt, frequency, time, weekday, day, date, enabled, createdAt, nextAt, lastRunAt,
+templateId, runs}`, sans aucun champ de bot ; `date` `AAAA-MM-JJ` pour `once` seulement,
+`weekday` 0..6, `day` 1..31, `nextAt` en millisecondes ou 0 si inactive). Au chargement,
+`plan.js` supprime les anciennes clés `fsp-plan:plans` et `fsp-plan:selected` de l'ancienne
+version « tâches du quotidien ». Pour ajouter un modèle, l'ajouter à `TEMPLATES` avec une
+catégorie de `CATEGORIES` autre que `all`, une fréquence, une heure, un prompt et, selon la
+fréquence, `weekday`, `day` ou `offsetDays` ; `tools/plan.test.mjs` vérifie la cohérence de la
+liste.
 
-Interface (`plan.js`) : la racine `#fsw-plan.fsw-pl` est posée dans `body` au premier `open()` et
-affichée par `html[data-fsp-plan] #fsw-plan` (mêmes marges que `#fsw-colocs`, `z-index` 45, fond
-opaque `#0b0d12`). Comme pour les Colocs, `stripGlass` / `guardGlass` retirent les attributs
-`data-lg*` et le `backdrop-filter` en URL posés par l'effet de verre de l'application, et un
-`MutationObserver` les enlève à nouveau si le verre les repose. La colonne de gauche liste les
-plans, la zone principale affiche la galerie de modèles (filtre par catégorie, cartes d'aperçu,
-plan vide) ou le plan ouvert (en-tête, progression, ajout rapide titre/date/heure, sections,
-tâches à cocher, édition, suppression). Les modales (tâche, plan avec choix d'emoji, confirmation)
-sont des enfants de `#fsw-plan` (`.fsw-pl-modal`), les notifications `.fsw-pl-toast` sont posées
-dans `.fsw-pl-toasts` ; tout est construit avec `createElement` / `textContent`, sans HTML
-dynamique, en français ou en anglais selon la langue de la page.
+`loader/src/work/plan.js` gère l'état et l'interface (`window.fsWorkPlan = {open, close, toggle,
+isOpen}`), avec un `Set` `running` des tâches en cours. Le planificateur tourne en permanence
+tant que la page est ouverte : `loadState()` au démarrage du script, `tick()` toutes les 15 s
+(`TICK_MS`), premier contrôle 4 s après le lancement, `tick()` au retour de visibilité
+(`visibilitychange`) et à l'ouverture de l'onglet. `tick()` synchronise les tâches
+(`C.syncTasks`) puis lance les tâches dues (`C.dueTasks`). `executeTask(task, {auto})` avance
+`nextAt` AVANT l'appel réseau pour un lancement automatique ou une tâche `once` (elle ne peut
+pas se rejouer en boucle), appelle `runAiTask(task)`, puis enregistre le run avec `C.addRun`
+(succès ou erreur), sauvegarde, met à jour l'affichage, affiche un toast si l'onglet est ouvert
+et, pour un lancement automatique, tente une notification système `desktop_notify` en silencieux
+(`try/catch` et `.catch(() => {})`). Un événement `fsw-plan:run` (`{taskId, ok}`) est émis sur
+`window` à la fin de chaque exécution. Un lancement manuel d'une tâche récurrente ne change pas
+son prochain créneau.
+
+`runAiTask(task)` est autonome et sans lien avec les bots : il lit la session avec
+`window.__TAURI_INTERNALS__.invoke('desktop_session')`, prend le modèle actif de l'application
+(`fs.agentId`, validé par `window.fsColocsCore.modelById` s'il est présent, repli `-1002`) et
+envoie directement un `POST https://api.francestudent.org/chats/stream` avec les en-têtes de
+l'application (`authorization`, `francestudent-client-platform: web_fs_ai`,
+`francestudent-device-id` si présent), `agentId`, un `chatId` neuf, `enableCanvas: false`,
+`enableWebSearch: false`, `isIncognito: false`, `isPrivate: true` et `initialContent` contenant
+la consigne encadrée par une phrase de tâche planifiée (« Scheduled task... »). AUCUN
+`clientTools` n'est envoyé et `window.fsWorkColocs` n'est jamais appelé : aucune conversation
+n'est créée dans MausBot. Le flux SSE est lu localement (lecteur `res.body.getReader()` ou
+`res.text()`, blocs séparés par `\n\n`, lignes `data:` JSON : deltas
+`response.output_text.delta` accumulés, contenu final de `completed` avec `message.content`,
+erreurs `error`/`failed`/`response.failed`/`response.error`), avec un délai maximal de 180 s
+(`AbortController`). En `finally`, un `DELETE /chats/{chatId}` supprime silencieusement le chat
+créé côté serveur. Une réponse vide ou une erreur API fait échouer le run et affiche le message
+dans l'historique.
+
+Interface (`plan.js`, `plan.css`) : la racine `#fsw-plan.fsw-pl` est posée dans `body` au premier
+`open()` et affichée par `html[data-fsp-plan] #fsw-plan` (mêmes marges que `#fsw-colocs`,
+`z-index` 45, fond opaque `#0b0d12`). `stripGlass` / `guardGlass` neutralisent le verre de
+l'application en retirant UNIQUEMENT le style `backdrop-filter` contenant `url(` ; ils ne
+touchent JAMAIS aux attributs `data-lg*` (le scan du verre les réutilise : les retirer boucle à
+l'infini et fige la page). Un `MutationObserver` surveille seulement l'attribut `style`. La
+colonne de gauche (`.fsw-pl-side`) contient la marque, le bouton **Nouvelle** et la liste triée
+(en cours, actives par prochaine exécution, en pause, terminées) avec compteurs actives / en
+pause. La zone principale affiche soit l'accueil (héros, note sur l'application ouverte et le
+rattrapage, filtres de catégories, galerie des modèles), soit le détail d'une tâche (consignes,
+prochaine et dernière exécution, modèle de l'application, boutons **Exécuter maintenant**,
+**Mettre en pause / Réactiver**, **Modifier**, **Supprimer**, historique des runs avec
+**Afficher tout**). Les réponses de l'IA sont rendues en Markdown simple et sûr par les fonctions
+locales `appendInline` et `renderRichInto` (titres `h3`/`h4`, gras, code, liens `https`, listes,
+paragraphes, blocs de code), uniquement avec `createElement`, `textContent` et nœuds texte :
+jamais d'`innerHTML`. La modale (`kind: 'task'` pour créer/modifier : nom, consigne, fréquence
+avec champ conditionnel date / jour de semaine / jour du mois, heure ; `kind: 'confirm'` pour la
+suppression) est un enfant de `#fsw-plan` (`.fsw-pl-modal`), les toasts `.fsw-pl-toast` sont
+posés dans `.fsw-pl-toasts`. Tout est en français ou en anglais selon la langue de la page.
 
 Intégration à la barre du haut (`loader/src/work/app.js`) : quatrième bouton `#fsw-mode-plan` de
 `.fsw-switch` (après `#fsw-mode-chat`, `#fsw-mode-work` et `#fsw-mode-colocs`) ; `open()` /
 `close()` alimentent `planOpen()` et `refresh()`, qui pose ou retire `html[data-fsp-plan]`, masque
 les contrôles propres à Work (projet, agent, onglets, statut, Stop, panneau) et laisse
 `applyHome()` en repos, comme pour les Colocs. Les boutons Chat, Work et MausBot ferment l'onglet
-Planifier (`leavePlan()`) avant d'ouvrir leur vue, et `Alt+W` le ferme aussi.
+Planifier (`leavePlan()`) avant d'ouvrir leur vue, et `Alt+W` le ferme aussi. Les fichiers
+`plan-core.js` et `plan.js` sont ajoutés aux listes de `loader/build.rs` et `mac/build.rs`
+(après `colocs.js`, avant `comp.js` et `app.js`) et `plan.css` est concaténé après `work.css` et
+`colocs.css`. Tests : `tools/plan.test.mjs` (`node --test tools/plan.test.mjs`), 19 tests, sans
+DOM ni réseau.
 
 ## Compiler
 
