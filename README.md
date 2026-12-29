@@ -3,8 +3,8 @@
 </p>
 
 <p align="center">
-  <b><a href="../../releases/download/v1.0.0-rc.3/FS-Plus-Setup.exe">⬇️ Télécharger la release candidate pour Windows</a></b>
-  &nbsp;·&nbsp; <b><a href="../../releases/download/v1.0.0-rc.3/FS-Plus-macOS.dmg">🍎 Télécharger la release candidate pour macOS</a></b>
+  <b><a href="../../releases/download/v1.0.0-rc.4/FS-Plus-Setup.exe">⬇️ Télécharger la release candidate pour Windows</a></b>
+  &nbsp;·&nbsp; <b><a href="../../releases/download/v1.0.0-rc.4/FS-Plus-macOS.dmg">🍎 Télécharger la release candidate pour macOS</a></b>
   &nbsp;·&nbsp; <a href="../../releases">Nouveautés</a>
   &nbsp;·&nbsp; <a href="../../issues/new/choose">Signaler un problème</a>
 </p>
@@ -20,7 +20,7 @@ retire quand tu veux.
 
 ### Version 1.0 release candidate
 
-Cette version est une **release candidate** (`1.0.0-rc.3`) : c'est toujours une **pré-version**, en
+Cette version est une **release candidate** (`1.0.0-rc.4`) : c'est toujours une **pré-version**, en
 phase de test. Les fonctions peuvent encore changer avant la version finale `1.0.0`. Les retours et
 les corrections sont bienvenus avant cette finale.
 
@@ -47,11 +47,12 @@ les corrections sont bienvenus avant cette finale.
 | 📌 **Premier plan** | Une épingle garde l'application au-dessus des autres fenêtres. |
 | ⌨️ **Raccourci global** | `Ctrl+Alt+F` (`Ctrl+Option+F` sur Mac) montre ou cache l'application depuis n'importe où (à activer dans les réglages). |
 | 🔔 **Mises à jour au choix** | FS Plus te prévient, tu décides. Rien n'est téléchargé sans ton accord. Les nouveautés s'affichent dans l'app, et tu peux ne recevoir que les versions finales. |
+| 📊 **Quota d'usage** | Une pastille dans la barre du haut, visible sur toutes les pages (Chat, Work, Colocs, Planifier), montre le quota d'usage du jour : un anneau de progression et le pourcentage utilisé du budget chat quotidien, en orange à partir de 70 % et en rouge à partir de 90 %. Un clic ouvre le détail : budget chat (24 h), autres limites (transcription audio, invitations, appels API, génération d'images...), boosts de limites et heure de mise à jour. Lecture seule : FS Plus affiche le quota, il ne l'augmente pas. |
 
 ## Installer
 
 1. Installe d'abord **FranceStudent IA**. Si tu as encore **FranceStudent GPT**, son ancien nom, mets-la à jour.
-2. Télécharge [**FS-Plus-Setup.exe**](../../releases/download/v1.0.0-rc.3/FS-Plus-Setup.exe) et lance-le.
+2. Télécharge [**FS-Plus-Setup.exe**](../../releases/download/v1.0.0-rc.4/FS-Plus-Setup.exe) et lance-le.
 3. Ferme l'application, puis rouvre-la.
 
 Les réglages sont dans **Paramètres > Apparence**.
@@ -61,7 +62,7 @@ Les réglages sont dans **Paramètres > Apparence**.
 ### Sur macOS (alpha)
 
 1. Installe d'abord **FranceStudent IA**, puis ferme-la.
-2. Télécharge [**FS-Plus-macOS.dmg**](../../releases/download/v1.0.0-rc.3/FS-Plus-macOS.dmg), ouvre-le et glisse **FS Plus** dans Applications.
+2. Télécharge [**FS-Plus-macOS.dmg**](../../releases/download/v1.0.0-rc.4/FS-Plus-macOS.dmg), ouvre-le et glisse **FS Plus** dans Applications.
 3. Au premier lancement, fais un clic droit sur **FS Plus** puis **Ouvrir** (l'application n'est pas notariée). Si macOS refuse : **Réglages Système > Confidentialité et sécurité > Ouvrir quand même**.
 4. Ouvre ensuite **FS Plus** : il lance une copie de FranceStudent IA avec l'addon, sans modifier l'application installée.
 
@@ -346,15 +347,64 @@ panneau Planifier et ses fenêtres deviennent du verre dépoli teinté ambré tr
 - **Raccourcis globaux** : `Ctrl+Alt+W` ouvre Work, `Ctrl+Alt+C` ouvre Colocs et `Ctrl+Alt+P` ouvre
   Planifier.
 
+### Quota d'usage
+
+- **Pastille dans la barre du haut** : sur toutes les pages (Chat, Work, Colocs, Planifier), une
+  pastille **Quota** montre l'anneau de progression et le pourcentage utilisé du budget chat
+  quotidien (par exemple `0,4 %`). La couleur reste normale, puis passe à l'orange à partir de
+  70 % utilisé et au rouge à partir de 90 %. La souris sur la pastille rappelle le budget et le
+  temps avant la remise à zéro.
+- **Détail au clic** : le panneau **Utilisation et limites** affiche le **budget chat quotidien
+  (24 h)** avec sa barre, « X % utilisé » et « Réinitialisation dans 5 h 12 min » (ou
+  « Réinitialisation bientôt »), puis la liste **Autres limites (N)** : transcription audio en
+  texte, invitations récompensées, appels API, génération d'images, limites par modèle... Chacune
+  montre « utilisé / limite », sa barre et le nombre restant, ou « Vous n'avez pas encore utilisé
+  ... ». Le panneau indique aussi les **boosts de limites** (crédits disponibles et fin du boost
+  actif), « Vos limites sont temporairement doublées. » si un boost est actif et « La consommation
+  affichée est une estimation. » si le serveur le signale.
+- **Actualiser et réglages** : le bouton **Actualiser** relit le quota tout de suite ; le bouton
+  **Réglages** ouvre les réglages de l'application sur la page **Utilisation**. L'heure de la
+  dernière mise à jour est affichée en bas du panneau.
+- **Mise à jour** : le quota est relu toutes les 60 secondes quand l'application est visible, au
+  retour sur la fenêtre, après une réponse de Coloc ou une exécution de Planifier, et avec
+  **Actualiser**. La dernière valeur connue est gardée sur le PC (`fsp-quota:cache`) pour
+  s'afficher tout de suite au démarrage.
+- **Données** : FS Plus lit `GET https://api.francestudent.org/user/usage` et
+  `GET /user/rate-limit-credits` avec le jeton de la session de l'application, comme les Colocs.
+  Rien n'est envoyé ailleurs. Lecture seule : FS Plus affiche le quota, il ne l'augmente pas.
+- **Quand le quota n'est pas disponible** : la pastille affiche `—` et une info-bulle « Quota
+  indisponible ». Le quota quotidien se réinitialise à 5 h (heure de Paris) ; les modèles
+  Mistral ne comptent pas dans le budget chat.
+
 Limites connues de cette release candidate : le **Compagnon** reste indisponible sur macOS ; la
 version macOS n'est pas notariée (clic droit puis **Ouvrir** au premier lancement) ; il n'y a pas de
 lancement d'une tâche **Planifier** par le planificateur du système quand l'application est
 fermée ; le **Terminal** Work et les commandes de l'IA ne sont pas interactifs ; l'onglet
 **Browse** n'existe pas sur Mac ; une modification de fichier par l'IA n'affiche pas de diff à
 valider avant de s'appliquer ; les apps MCP « Prochainement » (Microsoft 365) ne sont pas encore
-connectables et on ne peut pas autoriser ou bloquer un outil précis d'un serveur MCP.
+connectables et on ne peut pas autoriser ou bloquer un outil précis d'un serveur MCP ; l'indicateur
+**Quota d'usage** dépend de l'API FranceStudent IA et reste en lecture seule (il ne change pas les
+limites du compte).
 
 ## Questions fréquentes
+
+<details>
+<summary><b>Comment voir mon quota d'usage ?</b></summary><br>
+
+La pastille **Quota** de la barre du haut est visible sur toutes les pages (Chat, Work, Colocs,
+Planifier). Elle affiche le pourcentage utilisé du budget chat quotidien (24 h) avec un anneau de
+progression : couleur normale, orange à partir de 70 % utilisé, rouge à partir de 90 %. Clique
+dessus pour ouvrir **Utilisation et limites** : budget chat avec sa barre et le temps avant la
+remise à zéro, autres limites (transcription audio en texte, invitations récompensées, appels
+API, génération d'images, limites par modèle...), boosts de limites et heure de dernière mise à
+jour. **Actualiser** relit le quota tout de suite et **Réglages** ouvre la page **Utilisation** des
+réglages de l'application. Le quota est aussi relu tout seul toutes les 60 secondes quand
+l'application est visible, après une réponse de Coloc ou une exécution de Planifier. FS Plus
+utilise la session de l'application et ne fait que lire ces chiffres : il n'augmente pas les
+limites. Le quota quotidien se réinitialise à 5 h (heure de Paris) et les modèles Mistral ne
+comptent pas dans le budget chat. Si l'API ne répond pas et qu'aucune valeur n'est encore connue, la pastille affiche
+`—` avec « Quota indisponible » ; sinon la dernière valeur connue reste affichée en attendant.
+</details>
 
 <details>
 <summary><b>Comment utiliser un serveur MCP local (Blender, Roblox Studio...) ?</b></summary><br>

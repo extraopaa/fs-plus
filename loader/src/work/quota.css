@@ -1,0 +1,398 @@
+/* Quota d'usage FS Plus : pastille globale dans la barre du haut et panneau déroulant.
+   Styles concaténés après extras.css. Tout est préfixé .fsw-quota. */
+
+.fsw-quota {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 6px;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  color: var(--muted-foreground, #b0b5bf);
+  background: transparent;
+  transition: background-color .12s, color .12s;
+}
+
+.fsw-quota:hover {
+  color: var(--foreground, #f3f4f7);
+  background: var(--accent, #ffffff14);
+}
+
+.fsw-quota[data-state=loading],
+.fsw-quota[data-state=error] .fsw-quota-value {
+  opacity: .65;
+}
+
+.fsw-quota-ring {
+  display: inline-flex;
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+.fsw-quota-ring svg {
+  width: 18px;
+  height: 18px;
+  transform: rotate(-90deg);
+}
+
+.fsw-quota-track {
+  stroke: color-mix(in srgb, var(--foreground, #fff) 18%, transparent);
+}
+
+.fsw-quota-arc {
+  stroke: #34d399;
+  stroke-linecap: round;
+  transition: stroke-dashoffset .35s ease, stroke .2s ease;
+}
+
+.fsw-quota[data-level=warn] .fsw-quota-arc {
+  stroke: #f59e0b;
+}
+
+.fsw-quota[data-level=danger] .fsw-quota-arc {
+  stroke: #ef4444;
+}
+
+.fsw-quota-text {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.fsw-quota-label {
+  font-size: 11.5px;
+  color: var(--muted-foreground, #b0b5bf);
+}
+
+.fsw-quota-value {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--foreground, #f3f4f7);
+}
+
+.fsw-quota[data-level=warn] .fsw-quota-value {
+  color: #f59e0b;
+}
+
+.fsw-quota[data-level=danger] .fsw-quota-value {
+  color: #ef4444;
+}
+
+/* --- Panneau déroulant ------------------------------------------------------------------------ */
+
+.fsw-quota-pop,
+.fsw-quota-pop * {
+  box-sizing: border-box;
+}
+
+.fsw-quota-pop[hidden] {
+  display: none !important;
+}
+
+.fsw-quota-pop {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 260;
+  width: 340px;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 64px);
+  overflow: auto;
+  padding: 14px;
+  border-radius: 14px;
+  color: var(--foreground, #f3f4f7);
+  background: color-mix(in srgb, var(--popover, #18181b) 94%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(1.3);
+  backdrop-filter: blur(18px) saturate(1.3);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, .45), inset 0 0 0 1px color-mix(in srgb, var(--foreground, #fff) 10%, transparent);
+  font-family: -apple-system, "SF Pro Text", "SF Pro Display", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  font-size: 12.5px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  animation: fsw-quota-in .14s ease;
+}
+
+.fsw-quota-pop button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.fsw-quota-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.fsw-quota-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: .01em;
+}
+
+.fsw-quota-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.fsw-quota-refresh,
+.fsw-quota-close {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  color: var(--muted-foreground, #a1a1aa);
+  background: transparent;
+  transition: background-color .12s, color .12s;
+}
+
+.fsw-quota-refresh:hover:not(:disabled),
+.fsw-quota-close:hover {
+  color: var(--foreground, #f3f4f7);
+  background: color-mix(in srgb, var(--foreground, #fff) 9%, transparent);
+}
+
+.fsw-quota-refresh:disabled {
+  cursor: default;
+}
+
+.fsw-quota-refresh svg,
+.fsw-quota-close svg {
+  width: 15px;
+  height: 15px;
+}
+
+.fsw-quota-refresh.is-spinning svg {
+  animation: fsw-quota-spin .8s linear infinite;
+}
+
+.fsw-quota-refresh:focus-visible,
+.fsw-quota-close:focus-visible,
+.fsw-quota-settings:focus-visible {
+  outline: 2px solid var(--ring, #3b8cff);
+  outline-offset: 1px;
+}
+
+.fsw-quota-body {
+  margin-top: 10px;
+}
+
+.fsw-quota-block {
+  margin-top: 2px;
+}
+
+.fsw-quota-sub {
+  margin: 0 0 2px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.fsw-quota-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--muted-foreground, #a1a1aa);
+}
+
+.fsw-quota-used {
+  color: var(--foreground, #f3f4f7);
+  font-variant-numeric: tabular-nums;
+}
+
+.fsw-quota-reset {
+  text-align: right;
+}
+
+.fsw-quota-bar {
+  height: 6px;
+  margin: 7px 0 0;
+  border-radius: 999px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--foreground, #fff) 12%, transparent);
+}
+
+.fsw-quota-fill {
+  display: block;
+  height: 100%;
+  width: 0;
+  border-radius: inherit;
+  background: #34d399;
+  transition: width .3s ease;
+}
+
+.fsw-quota-bar[data-level=warn] .fsw-quota-fill {
+  background: #f59e0b;
+}
+
+.fsw-quota-bar[data-level=danger] .fsw-quota-fill {
+  background: #ef4444;
+}
+
+.fsw-quota-note,
+.fsw-quota-limit-hint,
+.fsw-quota-loading {
+  margin: 5px 0 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--muted-foreground, #a1a1aa);
+}
+
+.fsw-quota-error {
+  margin: 2px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #f87171;
+}
+
+.fsw-quota-notice {
+  margin: 9px 0 0;
+  padding: 6px 8px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: #fbbf24;
+  background: color-mix(in srgb, #f59e0b 14%, transparent);
+}
+
+.fsw-quota-section {
+  margin: 14px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid color-mix(in srgb, var(--foreground, #fff) 8%, transparent);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: var(--muted-foreground, #a1a1aa);
+}
+
+.fsw-quota-limit {
+  padding: 8px 0 0;
+}
+
+.fsw-quota-limit + .fsw-quota-limit {
+  margin-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--foreground, #fff) 6%, transparent);
+}
+
+.fsw-quota-limit-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.fsw-quota-limit-label {
+  min-width: 0;
+  font-size: 12px;
+  color: var(--foreground, #f3f4f7);
+}
+
+.fsw-quota-limit-value {
+  flex: none;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground, #a1a1aa);
+}
+
+.fsw-quota-foot-note {
+  margin: 12px 0 0;
+  padding: 7px 9px;
+  border-radius: 9px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--muted-foreground, #c4c9d2);
+  background: color-mix(in srgb, var(--foreground, #fff) 5%, transparent);
+}
+
+.fsw-quota-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid color-mix(in srgb, var(--foreground, #fff) 8%, transparent);
+}
+
+.fsw-quota-updated {
+  min-width: 0;
+  font-size: 11px;
+  color: var(--muted-foreground, #a1a1aa);
+}
+
+.fsw-quota-settings {
+  flex: none;
+  padding: 4px 9px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  color: var(--foreground, #f3f4f7);
+  background: color-mix(in srgb, var(--foreground, #fff) 7%, transparent);
+  transition: background-color .12s;
+}
+
+.fsw-quota-settings:hover {
+  background: color-mix(in srgb, var(--foreground, #fff) 13%, transparent);
+}
+
+@keyframes fsw-quota-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fsw-quota-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (max-width: 820px) {
+  .fsw-quota {
+    padding: 0 7px;
+  }
+
+  .fsw-quota-label {
+    display: none;
+  }
+}
+
+html[data-fsp-eco] .fsw-quota-pop {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fsw-quota,
+  .fsw-quota-arc,
+  .fsw-quota-fill,
+  .fsw-quota-settings,
+  .fsw-quota-refresh,
+  .fsw-quota-close {
+    transition: none !important;
+  }
+
+  .fsw-quota-pop {
+    animation: none !important;
+  }
+
+  .fsw-quota-refresh.is-spinning svg {
+    animation: none !important;
+  }
+}

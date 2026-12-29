@@ -1000,6 +1000,44 @@ pure, `window.fsWorkExtrasCore`), `loader/src/work/extras.js` (interface et év�
   l'application est fermée, le terminal Work n'est pas interactif, Browse n'existe pas sur Mac et
   une modification de l'IA ne montre pas de diff à accepter avant de s'appliquer.
 
+### Quota d'usage (indicateur global)
+
+Nouveaux fichiers, autonomes et chargés en dernier : `loader/src/work/quota-core.js` (logique pure,
+`window.fsWorkQuotaCore`), `loader/src/work/quota.js` (interface, `window.__fspQuota`) et
+`loader/src/work/quota.css` (styles `.fsw-quota*`). Ils sont ajoutés aux listes de
+`loader/build.rs` et `mac/build.rs` (`quota-core.js` avec les helpers, `quota.js` après `extras.js` ;
+`quota.css` concaténé après `extras.css`). Tests : `tools/quota.test.mjs`
+(`node --test tools/quota.test.mjs`).
+
+- **Contrat de `window.fsWorkQuotaCore`** : `API` (`https://api.francestudent.org`), `CACHE_KEY`
+  (`fsp-quota:cache`), `BUCKET_LABELS`, `bucketLabel(bucket, lang)`, `bucketName(bucket, lang)`,
+  `clampPercent`, `level(usedPercent)` (`ok`, `warn` dès 70, `danger` dès 90), `formatPercent`,
+  `formatDuration` (« 5 h 12 min », « 12 min », « 45 s »), `resetText(resetAt, now, lang)`
+  (« Réinitialisation dans … » ou « Réinitialisation bientôt »), `normalizeUsage(raw)` (lit
+  `chatBudget` et `rateLimits` de `/user/usage` : `{ chat, limits, powerUp }`),
+  `normalizeCredits(raw, now)` (`{ available, active }` depuis `/user/rate-limit-credits`),
+  `otherLimits(usage)` (retire `chat-write-user-hourly-v1`, garde les buckets par modèle),
+  `quotaStatus(usage, lang)` (`{ percent, level, text }` pour la pastille) et
+  `buildView(usage, credits, now, lang)` (tous les textes du panneau : budget chat, autres limites,
+  boosts, notes). Le paramètre `lang` est une chaîne : `en…` donne l'anglais, tout le reste le
+  français.
+- **Interface (`quota.js`)** : IIFE `window.__fspQuota`, pastille `#fsw-quota-btn` insérée dans
+  `#fsw-topbar` avant `#fsw-winter-toggle` (anneau SVG `.fsw-quota-ring` / `.fsw-quota-arc`,
+  `data-level` et `data-state`), panneau `#fsw-quota-pop` (ajouté à `document.body`, fermé par
+  `Échap` ou un clic dehors) avec `#fsw-quota-refresh`, `#fsw-quota-close` et
+  `#fsw-quota-settings`. Le réglage ouvre les réglages de l'application (clic sur
+  `[data-testid="user-nav-button"]` puis `[data-testid="user-nav-item-settings"]`) et tente
+  d'ouvrir la page **Utilisation**. Les valeurs viennent de `GET /user/usage` et
+  `GET /user/rate-limit-credits` avec le jeton `desktop_session` (même appel que `colocs.js`) ;
+  échec de `/user/rate-limit-credits` toléré. Cache de la dernière réponse brute dans
+  `fsp-quota:cache` (`{ at, usage, credits }`) pour un affichage immédiat au démarrage.
+- **Rafraîchissement** : toutes les 60 s quand l'application est visible, au retour sur la fenêtre
+  (`visibilitychange`, `focus`, si la dernière lecture a plus de 15 s), après `fsw-colocs:reply`
+  et `fsw-plan:run` (2,5 s après), sur l'événement `fsw-quota:refresh` et par **Actualiser**
+  (bouton ignoré pendant une lecture ou moins de 5 s après la précédente). Le panneau ouvert se
+  redessine toutes les 30 s pour le compte à rebours. Sans donnée : la pastille affiche `—` et
+  l'info-bulle « Quota indisponible ».
+
 ## Compiler
 
 Il faut Rust (avec la cible `wasm32-unknown-unknown`), `wasm-bindgen-cli` 0.2.100 et Node.js, puis :

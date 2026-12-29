@@ -1,0 +1,297 @@
+// Logique pure de l'indicateur de quota d'usage FranceStudent IA : normalisation des
+// réponses de /user/usage et /user/rate-limit-credits, libellés, pourcentages, durées,
+// textes de la pastille et du panneau « Utilisation et limites ».
+// Aucun DOM ni stockage : testable seul avec node --test.
+(() => {
+  const API = 'https://api.francestudent.org';
+  const CACHE_KEY = 'fsp-quota:cache';
+
+  // Libellés des compteurs (repris de l'application FranceStudent IA).
+  const LABELS = {
+    'api-user-daily-v1': { fr: 'Limite d’appels API journalière', en: 'Daily API call limit' },
+    'chat-write-user-hourly-v1': { fr: 'Limite d’usage chat', en: 'Chat usage limit' },
+    'chat-write-user-claude-v1': { fr: 'Limite d’usage chat Claude', en: 'Claude chat usage limit' },
+    'chat-write-user-claude-mythos-v1': { fr: 'Limite d’usage chat Claude Fable', en: 'Claude Fable chat usage limit' },
+    'chat-write-user-gpt-6-astra-v1': { fr: 'Limite d’usage chat GPT 6 Astra', en: 'GPT 6 Astra chat usage limit' },
+    'chat-write-user-gemini-v1': { fr: 'Limite d’usage chat Gemini', en: 'Gemini chat usage limit' },
+    'image-generation-user-daily-v1': { fr: 'Génération d’images', en: 'Image generation' },
+    'transcript-upload-user-daily-v1': { fr: 'Transcription audio en texte', en: 'Audio transcription' },
+    'user-invite-user-monthly-v1': { fr: 'Invitations récompensées', en: 'Rewarded invites' },
+  };
+
+  // Noms avec article pour « Vous n'avez pas encore utilisé {name}. ».
+  const NAMES = {
+    'api-user-daily-v1': { fr: "l'API", en: 'the API' },
+    'chat-write-user-hourly-v1': { fr: 'le chat', en: 'chat' },
+    'chat-write-user-claude-v1': { fr: 'Claude', en: 'Claude' },
+    'chat-write-user-claude-mythos-v1': { fr: 'Fable', en: 'Fable' },
+    'chat-write-user-gpt-6-astra-v1': { fr: 'GPT 6 Astra', en: 'GPT 6 Astra' },
+    'chat-write-user-gemini-v1': { fr: 'Gemini', en: 'Gemini' },
+    'image-generation-user-daily-v1': { fr: "la génération d'images", en: 'image generation' },
+    'transcript-upload-user-daily-v1': { fr: 'la transcription audio', en: 'audio transcription' },
+    'user-invite-user-monthly-v1': { fr: 'les invitations récompensées', en: 'rewarded invites' },
+  };
+
+  const isEn = (lang) => String(lang || '').toLowerCase().startsWith('en');
+
+  const num = (value, fallback = 0) => {
+    const n = typeof value === 'number' ? value : Number(value);
+    return Number.isFinite(n) ? n : fallback;
+  };
+
+  const clampPercent = (n) => {
+    const v = typeof n === 'number' ? n : Number(n);
+    if (!Number.isFinite(v)) return 0;
+    return Math.max(0, Math.min(100, v));
+  };
+
+  const bucketLabel = (bucket, lang) => {
+    const key = String(bucket || '');
+    const entry = LABELS[key];
+    if (entry) return isEn(lang) ? entry.en : entry.fr;
+    return key.replace(/-v\d+$/, '').replace(/[-_]+/g, ' ').trim();
+  };
+
+  const bucketName = (bucket, lang) => {
+    const key = String(bucket || '');
+    const entry = NAMES[key];
+    if (entry) return isEn(lang) ? entry.en : entry.fr;
+    return bucketLabel(key, lang);
+  };
+
+  // Seuils de couleur : vert, orange dès 70 % utilisés, rouge dès 90 %.
+  const level = (usedPercent) => {
+    const v = typeof usedPercent === 'number' ? usedPercent : Number(usedPercent);
+    if (!Number.isFinite(v)) return 'ok';
+    if (v >= 90) return 'danger';
+    if (v >= 70) return 'warn';
+    return 'ok';
+  };
+
+  const formatPercent = (n, lang) => {
+    const v = clampPercent(n);
+    const nf = new Intl.NumberFormat(isEn(lang) ? 'en-US' : 'fr-FR', { maximumFractionDigits: 1 });
+    return `${nf.format(v)} %`;
+  };
+
+  // Durée compacte : « 45 s », « 12 min », « 5 h 12 min », « 2 j 3 h » (EN : « 2 d 3 h »).
+  const formatDuration = (ms, lang) => {
+    if (typeof ms !== 'number' || !Number.isFinite(ms) || ms <= 0) return '';
+    const en = isEn(lang);
+    if (ms < 60000) return `${Math.max(1, Math.floor(ms / 1000))} s`;
+    const total = Math.floor(ms / 60000);
+    const days = Math.floor(total / 1440);
+    const hours = Math.floor((total % 1440) / 60);
+    const mins = total % 60;
+    if (days > 0) return `${days} ${en ? 'd' : 'j'}${hours ? ` ${hours} h` : ''}`;
+    if (hours > 0) return `${hours} h${mins ? ` ${mins} min` : ''}`;
+    return `${mins} min`;
+  };
+
+  // « Réinitialisation dans 5 h 12 min », « Réinitialisation bientôt » ou ''.
+  const resetText = (resetAt, now, lang) => {
+    if (!resetAt || typeof resetAt !== 'string') return '';
+    const at = new Date(resetAt).getTime();
+    if (!Number.isFinite(at)) return '';
+    const base = typeof now === 'number' && Number.isFinite(now) ? now : Date.now();
+    const diff = at - base;
+    const en = isEn(lang);
+    if (diff <= 60000) return en ? 'Resets soon' : 'Réinitialisation bientôt';
+    return `${en ? 'Resets in' : 'Réinitialisation dans'} ${formatDuration(diff, lang)}`;
+  };
+
+  // Réponse de GET /user/usage → { chat, limits, powerUp } ou null si inexploitable.
+  const normalizeUsage = (raw) => {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+
+    let chat = null;
+    const cb = raw.chatBudget;
+    if (cb && typeof cb === 'object' && !Array.isArray(cb)) {
+      const usedRaw = Number(cb.usedPercent);
+      const remRaw = Number(cb.remainingPercent);
+      let used;
+      let remaining;
+      if (Number.isFinite(usedRaw)) {
+        used = clampPercent(usedRaw);
+        remaining = Number.isFinite(remRaw) ? clampPercent(remRaw) : clampPercent(100 - used);
+      } else if (Number.isFinite(remRaw)) {
+        remaining = clampPercent(remRaw);
+        used = clampPercent(100 - remaining);
+      } else {
+        used = 0;
+        remaining = 100;
+      }
+      chat = {
+        usedPercent: used,
+        remainingPercent: remaining,
+        resetAt: typeof cb.resetAt === 'string' ? cb.resetAt : '',
+        estimated: Boolean(cb.accountingUncertain),
+        shares: Array.isArray(cb.providerShares) ? cb.providerShares : [],
+      };
+    }
+
+    const limits = [];
+    if (Array.isArray(raw.rateLimits)) {
+      for (const item of raw.rateLimits) {
+        if (!item || typeof item !== 'object' || typeof item.bucket !== 'string' || !item.bucket) continue;
+        const limit = Math.max(0, num(item.limit, 0));
+        const used = Math.max(0, num(item.used, 0));
+        const remaining = Math.max(0, num(item.remaining, limit - used));
+        const up = num(item.usedPercent, limit ? (used / limit) * 100 : 0);
+        const rp = num(item.remainingPercent, 100 - up);
+        limits.push({
+          bucket: item.bucket,
+          type: typeof item.type === 'string' ? item.type : '',
+          limit,
+          used,
+          remaining,
+          resetAt: typeof item.resetAt === 'string' ? item.resetAt : '',
+          usedPercent: clampPercent(up),
+          remainingPercent: clampPercent(rp),
+        });
+      }
+    }
+
+    if (!chat && limits.length === 0) return null;
+    return { chat, limits, powerUp: Boolean(raw.rateLimitPowerUpActive) };
+  };
+
+  // Réponse de GET /user/rate-limit-credits → { available, active } (boosts de limites).
+  const normalizeCredits = (raw, now) => {
+    const out = { available: 0, active: null };
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+    const base = typeof now === 'number' && Number.isFinite(now) ? now : Date.now();
+    const avail = Math.floor(num(raw.availableCount, 0));
+    out.available = avail > 0 ? avail : 0;
+    const a = raw.active;
+    if (a === true) {
+      out.active = { expiresAt: '' };
+    } else if (a && typeof a === 'object' && !Array.isArray(a) && typeof a.expiresAt === 'string' && a.expiresAt) {
+      const at = new Date(a.expiresAt).getTime();
+      if (Number.isFinite(at) && at > base) out.active = { expiresAt: a.expiresAt };
+    }
+    return out;
+  };
+
+  // Limites affichées sous « Autres limites » : tout sauf la limite horaire du chat,
+  // remplacée par le budget chat quotidien.
+  const otherLimits = (usage) => {
+    if (!usage || !Array.isArray(usage.limits)) return [];
+    return usage.limits.filter((l) => l && l.bucket !== 'chat-write-user-hourly-v1');
+  };
+
+  // Valeur de la pastille : pourcentage utilisé du budget chat.
+  const quotaStatus = (usage, lang) => {
+    if (!usage || !usage.chat) return null;
+    const percent = clampPercent(usage.chat.usedPercent);
+    return { percent, level: level(percent), text: formatPercent(percent, lang) };
+  };
+
+  // Textes prêts à afficher dans le panneau « Utilisation et limites ».
+  const buildView = (usage, credits, now, lang) => {
+    if (!usage || typeof usage !== 'object') return null;
+    const en = isEn(lang);
+    const base = typeof now === 'number' && Number.isFinite(now) ? now : Date.now();
+
+    const hasChat = Boolean(usage.chat);
+    const p = hasChat ? clampPercent(usage.chat.usedPercent) : 0;
+
+    const others = otherLimits(usage).map((l) => {
+      const up = clampPercent(l.usedPercent);
+      const used = Math.max(0, num(l.used, 0));
+      const remaining = Math.max(0, num(l.remaining, 0));
+      const rem = Math.round(remaining);
+      let hint;
+      if (used <= 0) {
+        hint = en
+          ? `You have not used ${bucketName(l.bucket, lang)} yet.`
+          : `Vous n'avez pas encore utilisé ${bucketName(l.bucket, lang)}.`;
+      } else {
+        hint = en ? `${rem} left` : `${rem} restant${rem >= 2 ? 's' : ''}`;
+      }
+      return {
+        key: l.bucket,
+        label: bucketLabel(l.bucket, lang),
+        value: `${Math.round(used)} / ${Math.round(Math.max(0, num(l.limit, 0)))}`,
+        percent: up,
+        level: level(up),
+        reset: used <= 0 ? '' : resetText(l.resetAt, base, lang),
+        hint,
+      };
+    });
+
+    let creditsText = '';
+    let boostUntil = '';
+    const c = credits && typeof credits === 'object' ? credits : null;
+    if (c) {
+      const n = Math.max(0, Math.floor(num(c.available, 0)));
+      if (en) creditsText = n === 0 ? 'No credit available' : n === 1 ? '1 credit available' : `${n} credits available`;
+      else creditsText = n === 0 ? 'Aucun crédit disponible' : n === 1 ? '1 crédit disponible' : `${n} crédits disponibles`;
+      if (c.active) {
+        const exp = typeof c.active.expiresAt === 'string' ? c.active.expiresAt : '';
+        const at = exp ? new Date(exp).getTime() : NaN;
+        let date = '';
+        if (exp && Number.isFinite(at)) {
+          try {
+            date = new Intl.DateTimeFormat(en ? 'en-US' : 'fr-FR', {
+              day: 'numeric',
+              month: 'long',
+              year: 'numeric',
+            }).format(new Date(at));
+          } catch {
+            date = '';
+          }
+        }
+        if (date) boostUntil = en ? `Boost active until ${date}` : `Boost actif jusqu'au ${date}`;
+        else boostUntil = en ? 'Boost active' : 'Boost actif';
+      }
+    }
+
+    const boosted = Boolean(usage.powerUp) || Boolean(credits && credits.active);
+    const notice = boosted
+      ? en
+        ? 'Your limits are temporarily doubled.'
+        : 'Vos limites sont temporairement doublées.'
+      : null;
+
+    return {
+      chatTitle: hasChat ? (en ? 'Daily chat budget (24 h)' : 'Budget chat quotidien (24 h)') : '',
+      chatPercent: p,
+      chatPercentText: hasChat ? `${formatPercent(p, lang)}${en ? ' used' : ' utilisé'}` : '',
+      chatLevel: hasChat ? level(p) : 'ok',
+      chatReset: hasChat ? resetText(usage.chat.resetAt, base, lang) : '',
+      chatEstimated: hasChat ? Boolean(usage.chat.estimated) : false,
+      chatEstimatedText: hasChat && usage.chat.estimated
+        ? en
+          ? 'Displayed usage is an estimate.'
+          : 'La consommation affichée est une estimation.'
+        : '',
+      notice,
+      othersTitle: others.length
+        ? en
+          ? `Other limits (${others.length})`
+          : `Autres limites (${others.length})`
+        : '',
+      others,
+      creditsText,
+      boostUntil,
+    };
+  };
+
+  window.fsWorkQuotaCore = {
+    API,
+    CACHE_KEY,
+    bucketLabel,
+    bucketName,
+    clampPercent,
+    level,
+    formatPercent,
+    formatDuration,
+    resetText,
+    normalizeUsage,
+    normalizeCredits,
+    otherLimits,
+    quotaStatus,
+    buildView,
+  };
+})();
