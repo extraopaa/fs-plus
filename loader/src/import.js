@@ -4,10 +4,10 @@
 //   dans Chat (on quitte Work quand l'application navigue vers la nouvelle conversation).
 // - Codex (`https://chatgpt.com/s/cx_…`) et Claude (`https://claude.ai/share/…`) : le lien
 //   partagé est lu par le composant natif (op « import »), la conversation est gardée sur ce PC
-//   (`imports/<id>.json`) et s'ouvre dans Work. La page intercepte les appels `/chats` de
-//   l'application : la conversation locale s'affiche comme une conversation normale ; au premier
-//   message, son historique devient le contexte d'une vraie conversation, qui continue ensuite
-//   normalement côté serveur.
+//   (`imports/<id>.json`) et s'ouvre dans Work pour Codex, dans Chat pour Claude. La page
+//   intercepte les appels `/chats` de l'application : la conversation locale s'affiche comme une
+//   conversation normale ; au premier message, son historique devient le contexte d'une vraie
+//   conversation, qui continue ensuite normalement côté serveur.
 (() => {
   if (window.__fspImport) return;
   const C = window.fsWorkImportCore;
@@ -452,10 +452,15 @@
     if (!dlg) return;
     const claude = dlg.mode === 'claude';
     const label = claude ? 'Claude' : 'Codex';
-    dlg.blurb.textContent = T(
-      `Collez le lien d'une conversation ${label} partagée. Elle s'ouvrira dans Work et restera sur ce PC jusqu'à votre premier message.`,
-      `Paste a shared ${label} conversation link. It opens in Work and stays on this PC until your first message.`
-    );
+    dlg.blurb.textContent = claude
+      ? T(
+          "Collez le lien d'une conversation Claude partagée. Elle s'ouvrira dans Chat et restera sur ce PC jusqu'à votre premier message.",
+          'Paste a shared Claude conversation link. It opens in Chat and stays on this PC until your first message.'
+        )
+      : T(
+          "Collez le lien d'une conversation Codex partagée. Elle s'ouvrira dans Work et restera sur ce PC jusqu'à votre premier message.",
+          'Paste a shared Codex conversation link. It opens in Work and stays on this PC until your first message.'
+        );
     dlg.shareInput.placeholder = claude ? 'https://claude.ai/share/…' : 'https://chatgpt.com/s/cx_…';
     dlg.shareInput.setAttribute('aria-label', T(`Lien de la conversation ${label}`, `${label} conversation link`));
     const raw = dlg.shareInput.value.trim();
@@ -463,7 +468,8 @@
     dlg.field.classList.toggle('is-ok', link.ok);
     dlg.field.classList.toggle('is-bad', !link.ok && raw !== '');
     dlg.submit.disabled = dlg.busy || !link.ok;
-    dlg.submitLabel.textContent = dlg.busy ? T('Importation…', 'Importing…') : T('Importer dans Work', 'Import into Work');
+    if (dlg.busy) dlg.submitLabel.textContent = T('Importation…', 'Importing…');
+    else dlg.submitLabel.textContent = claude ? T('Importer dans Chat', 'Import into Chat') : T('Importer dans Work', 'Import into Work');
     if (dlg.busy) return;
     if (!raw || link.ok) showError('');
     else if (link.error === 'unsupported') {
@@ -691,7 +697,9 @@
   function openImported(record) {
     openPath('/chat/' + record.id);
     try {
-      window.fsWorkNav?.work?.();
+      // Codex s'ouvre dans Work ; Claude s'ouvre dans Chat.
+      if (record && record.source === 'claude') window.fsWorkNav?.chat?.();
+      else window.fsWorkNav?.work?.();
     } catch (error) {
       report(error);
     }

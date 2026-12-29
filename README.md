@@ -154,9 +154,9 @@ diff** et **Copier la liste des fichiers modifiés** complètent l'onglet.
   et **Claude** accepte un lien `https://claude.ai/share/…`. Les messages de l'utilisateur et les
   réponses de l'assistant sont gardés (sans le raisonnement ni les appels d'outils), et la
   conversation est enregistrée sur ce PC (`imports/*.json` dans le dossier FS Plus). Elle s'ouvre
-  dans **Work** et s'affiche comme une conversation normale ; au premier message, l'historique
-  importé devient le contexte de la conversation, qui continue ensuite côté France Student. La
-  supprimer l'efface aussi de ce PC.
+  dans **Work** pour Codex et dans **Chat** pour Claude, et s'affiche comme une conversation
+  normale ; au premier message, l'historique importé devient le contexte de la conversation, qui
+  continue ensuite côté France Student. La supprimer l'efface aussi de ce PC.
 - **Notifications** : en bas de la conversation, avec une icône (succès, erreur, information), une croix
   pour fermer et une barre de temps restant. Une erreur reste plus longtemps, une notification attend
   quand la souris est dessus, les doublons sont évités et une notification ne couvre jamais la zone de

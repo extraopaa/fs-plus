@@ -842,7 +842,8 @@ côté du mode Work.
   (`POST /chats/<id>`), crée la conversation par `POST /chats/stream` avec `chatId` = uuid local
   et   `initialContent` = `buildSeed` (transcription + « Nouveau message : … », source Codex ou
   Claude selon `chat.source`), puis renomme par
-  `PATCH /chats/<uuid> {title}`. `openImported` ouvre `/chat/<uuid>` puis `window.fsWorkNav.work()`.
+  `PATCH /chats/<uuid> {title}`. `openImported` ouvre `/chat/<uuid>` puis `window.fsWorkNav.work()`
+  pour Codex ou `window.fsWorkNav.chat()` pour Claude.
   Les erreurs (lien invalide, conversation introuvable ou vide) s'affichent dans `.fsw-imp-error`.
 - `tools/import.test.mjs` : tests de `import-core.js` (liens Codex et Claude, transcriptions,
   contexte du premier message, fusion avec la conversation du serveur).
