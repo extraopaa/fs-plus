@@ -63,17 +63,22 @@ pub fn set_auto(on: bool) {
     changed();
 }
 
-/// Les versions alpha sont proposées, sauf si la personne a choisi le canal stable.
+/// Par défaut, seules les versions finales sont proposées. Les versions alpha ne le sont
+/// que si la personne a activé le canal alpha.
 pub fn alpha_channel() -> bool {
-    !data("stable-only").is_some_and(|f| f.exists())
+    data("alpha-channel").is_some_and(|f| f.exists())
 }
 
 pub fn set_alpha(on: bool) {
-    if let Some(file) = data("stable-only") {
+    // Ancien marqueur du canal stable, désormais le défaut : on l'efface.
+    if let Some(old) = data("stable-only") {
+        let _ = fs::remove_file(old);
+    }
+    if let Some(file) = data("alpha-channel") {
         let _ = if on {
-            fs::remove_file(file)
-        } else {
             fs::write(file, "")
+        } else {
+            fs::remove_file(file)
         };
     }
     // Une version alpha déjà proposée n'a plus lieu d'être sur le canal stable.

@@ -23,7 +23,7 @@ Dans **Paramètres > Contrôle du PC**, l'option « Demander avant chaque action
 > Reste devant ton PC et ferme ce qui est privé : elle voit tout l'écran.
 
 - Les captures sont envoyées à France Student et au fournisseur du modèle. Elles sont enregistrées dans
-  tes fichiers France Student, avec un effacement prévu après un jour.
+  tes fichiers France Student, puis supprimées dès que l'IA a fini son tour (et au plus tard après un jour).
 - Chaque commande compte comme un message dans ta limite du jour, et une réponse en contient 25 au plus.
 - FS Plus refuse d'écrire ou de cliquer dans les terminaux, la fenêtre Exécuter et l'éditeur du registre. Il refuse aussi de taper ou coller dans un champ de mot de passe : demande-le à l'utilisateur.
 - Commandes utiles : `zoom x y w h` (voir une zone en plus grand), `paste "texte"` (coller un texte long ou accentué), `move x y` (survoler), `wait stable` (attendre que l'écran ne change plus), `windows` (lister les fenêtres ouvertes), `screens` (lister les écrans numérotés : taille, position, principal, sélectionné) et `journal [n]` (les 20 dernières actions de l'IA, 50 au plus, avec le nom de l'action et `done` ou `refused`, sans le texte tapé ni le titre des fenêtres). `screenshot N` choisit un écran et le garde pour les actions suivantes (coordonnées et clics). `fsplus help` donne la liste complète et `fsplus help <commande>` le détail d'une commande. `fsplus version` donne la version, `fsplus info` résume la fenêtre active, le pointeur de l'IA et les écrans, `fsplus elements [mot]` filtre les boutons et champs par nom, `fsplus windows [n] [mot]` choisit le nombre de fenêtres et filtre par titre, `fsplus zoom reset` annule le zoom et `fsplus journal clear` vide le journal.

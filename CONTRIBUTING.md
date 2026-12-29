@@ -419,7 +419,12 @@ le mémo de `loader/src/pc.js` les cite. Tests : `cargo test --manifest-path loa
 
 L'IA lance `fsplus …` avec `run_command`, un outil de l'application. `loader/src/pc.js` reconnaît cette
 commande et la transmet à `loader/src/control/`, qui agit puis capture l'écran. La page envoie la capture
-dans les fichiers du compte et la joint au résultat. Aucun port n'est ouvert. Le mémo des commandes
+dans les fichiers du compte (`POST /filesv2`, effacement de secours après 24 h) et la joint au
+résultat. Chaque conversation suivie garde la liste des captures jointes pendant son tour ; quand
+la réponse finale arrive (événement `completed` sans `toolCalls`), qu'une erreur survient ou que le
+flux s'arrête, `pc.js` supprime ces fichiers du stockage France Student (`DELETE /filesv2/{id}`, la
+même route que la médiathèque de l'application). Une capture jamais jointe (tour arrêté avant
+l'envoi du résultat) part après 5 minutes. Tests : `node --test tools/pc.test.mjs`. Aucun port n'est ouvert. Le mémo des commandes
 vit dans les instructions personnalisées du compte (bloc écrit par `notes.js`) ; `pc.js` abandonne une réponse native après
 120 s (message clair, sans laisser l'attente bloquée).
 
@@ -1209,8 +1214,10 @@ Sur macOS :
    Écrire le numéro du tag alpha avec deux chiffres (`v0.3.0-alpha.05`, `v0.3.0-alpha.21`) : GitHub
    trie les releases du même jour par nom de tag (ordre alphabétique), donc `alpha.9` passerait
    devant `alpha.20`. Les tags `v0.3.0-alpha.05` à `.09` ont été renommés pour cette raison.
-4. En dernier, envoyer `updates/` et `README.md` sur `main` : l'addon propose alors la version à
-   tout le monde.
+4. En dernier, envoyer `updates/` et `README.md` sur `main` : l'addon propose alors la version.
+   Par défaut, seules les versions finales sont proposées ; une pré-version n'est proposée
+   qu'aux personnes qui ont activé « Recevoir aussi les versions alpha » dans les réglages
+   (fichier `alpha-channel` dans les données de FS Plus).
 
 L'addon lit l'annonce à l'adresse de `loader/update-url.txt`, puis télécharge le fichier joint à la
 version GitHub. Pour un dérivé, y mettre son propre dépôt. Sans GitHub, placer `msimg32.dll` à côté

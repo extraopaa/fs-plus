@@ -16,6 +16,8 @@ struct State {
     status: String,
     new: String,
     hash: String,
+    /// Les versions alpha sont aussi proposées.
+    alpha: bool,
     /// Nouveautés de la version proposée, sans caractère `|`.
     notes: String,
 }
@@ -29,13 +31,14 @@ impl State {
         let status = next();
         let new = next();
         let hash = next();
-        let _alpha = next(); // Ancien canal alpha, sans réglage dans l'interface.
+        let alpha = next() == "1";
         Self {
             auto,
             version,
             status,
             new,
             hash,
+            alpha,
             notes: next(),
         }
     }
@@ -54,6 +57,10 @@ thread_local! {
 
 fn html(french: bool) -> String {
     let t = |fr: &'static str, en: &'static str| if french { fr } else { en };
+    let alpha = t(
+        "Recevoir aussi les versions alpha",
+        "Also receive alpha versions",
+    );
     let hotkey = if settings::mac() {
         t(
             "Raccourci global Ctrl+Option+F pour montrer ou cacher l'application",
@@ -73,6 +80,8 @@ fn html(french: bool) -> String {
   <div class=\"fs-line\"><span id=\"fs-status\" role=\"status\"></span>\
          <button type=\"button\" class=\"lg-button\" data-fs=\"check\">{check}</button></div>\
          <div id=\"fs-offer\"></div>\
+  <div class=\"fs-line\"><span>{alpha}<br><small class=\"text-muted-foreground\">{alpha_hint}</small></span>\
+  <button type=\"button\" role=\"switch\" class=\"lg-switch\" id=\"fs-alpha\" aria-label=\"{alpha}\"></button></div>\
   <div class=\"fs-line\"><span>{hotkey}</span>\
   <button type=\"button\" role=\"switch\" class=\"lg-switch\" id=\"fs-hotkey\" aria-label=\"{hotkey}\"></button></div>\
   <div class=\"fs-line\"><span id=\"fs-diag\" class=\"text-muted-foreground text-xs\"></span>\
@@ -84,6 +93,11 @@ fn html(french: bool) -> String {
         ),
         auto = t("Chercher les mises à jour au démarrage", "Look for updates at startup"),
         check = t("Vérifier maintenant", "Check now"),
+        alpha = alpha,
+        alpha_hint = t(
+            "Sinon, seules les versions finales sont proposées.",
+            "Otherwise, only final versions are offered."
+        ),
         hotkey = hotkey,
         reload = t("Recharger l'interface", "Reload the interface"),
         reload_hint = t(
@@ -257,6 +271,9 @@ fn show(doc: &Document) -> Result<(), JsValue> {
     if let Some(switch) = doc.get_element_by_id("fs-auto") {
         switch.set_attribute("aria-checked", if state.auto { "true" } else { "false" })?;
     }
+    if let Some(switch) = doc.get_element_by_id("fs-alpha") {
+        switch.set_attribute("aria-checked", if state.alpha { "true" } else { "false" })?;
+    }
     refresh_hotkey(doc);
     if let Some(line) = doc.get_element_by_id("fs-status") {
         line.set_text_content(Some(&sentence(&state, french)));
@@ -349,6 +366,10 @@ pub fn start(doc: &Document) -> Result<(), JsValue> {
         if target.id() == "fs-auto" {
             let on = target.get_attribute("aria-checked").as_deref() == Some("true");
             return desktop::update(if on { "manual" } else { "auto" });
+        }
+        if target.id() == "fs-alpha" {
+            let on = target.get_attribute("aria-checked").as_deref() == Some("true");
+            return desktop::update(if on { "stable" } else { "alpha" });
         }
         if target.id() == "fs-hotkey" {
             let on = target.get_attribute("aria-checked").as_deref() == Some("true");

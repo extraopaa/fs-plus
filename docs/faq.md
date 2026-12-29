@@ -232,7 +232,7 @@ puisse le vérifier.
 
 Il cherche si une nouvelle version existe, sur GitHub. Cette recherche se coupe dans
 **Paramètres > Apparence > FS Plus**. Si le contrôle du PC est allumé, il envoie aussi les captures
-demandées par l'IA à France Student.
+demandées par l'IA à France Student, puis les supprime de ton stockage dès que l'IA a fini son tour.
 </details>
 
 <details>

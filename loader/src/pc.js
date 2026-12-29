@@ -1,18 +1,25 @@
 // Contrôle du PC : l'IA lance `fsplus ...` avec run_command, un outil de l'application.
 // FS Plus y répond lui-même, puis joint la capture comme image au message suivant.
+// Chaque capture est supprimée du stockage France Student dès que l'IA n'en a plus besoin.
 // Le jeton du compte reste dans la page.
 {
   const API = 'https://api.francestudent.org';
   const DAY = 86400;
+  // Capture jamais jointe (tour arrêté avant l'envoi du résultat) : supprimée après ce délai.
+  const CAPTURE_LIFE = 5 * 60 * 1000;
+  const UUID = /^[0-9a-f-]{36}$/i;
   const real = window.fetch;
   const bridge = window.chrome.webview;
   const waiting = new Map();
   const captures = new Map();
+  // Captures jointes pendant un tour : conversation -> identifiants à supprimer à la fin.
+  const pending = new Map();
   // Attentes des commandes exécutées en arrière-plan (canal work, op « shell »).
   const jobs = new Map();
   let ready = false;
   let serial = 0;
   let shellSerial = 0;
+  let looseSerial = 0;
 
   bridge.addEventListener('message', ({ data }) => {
     if (typeof data !== 'string') return;
@@ -59,6 +66,117 @@
     return (await answer.json()).id;
   };
 
+  // Supprime des captures du stockage France Student. Au mieux : sans réseau ou sans session,
+  // l'effacement prévu après un jour reste le repli.
+  const forget = async (ids) => {
+    if (!ids.length) return;
+    let token = '';
+    try {
+      token = (await window.__TAURI_INTERNALS__.invoke('desktop_session'))?.accessToken || '';
+    } catch {
+      return;
+    }
+    if (!token) return;
+    for (const id of ids) {
+      try {
+        await real(`${API}/filesv2/${encodeURIComponent(id)}`, {
+          method: 'DELETE',
+          headers: { authorization: `Bearer ${token}`, accept: 'application/json' },
+        });
+      } catch {
+        // Le fichier expirera tout seul.
+      }
+    }
+  };
+
+  const remember = (chat, ids) => {
+    if (!ids.length) return;
+    let set = pending.get(chat);
+    if (!set) pending.set(chat, (set = new Set()));
+    for (const id of ids) set.add(id);
+  };
+
+  const release = (chat) => {
+    const ids = pending.get(chat);
+    if (!ids || !ids.size) return;
+    pending.delete(chat);
+    void forget([...ids]);
+  };
+
+  // Un tour se termine quand sa réponse n'appelle plus d'outil (réponse finale) ou échoue.
+  // Les captures jointes pendant ce tour partent alors du stockage.
+  const watch = (answer, chat, loose) => {
+    const end = (keep) => {
+      if (!keep || loose) release(chat);
+    };
+    return answer.then(
+      (res) => {
+        let reader = null;
+        try {
+          const type = res?.headers?.get?.('content-type') || '';
+          if (res?.ok && res.body && /text\/event-stream/i.test(type)) {
+            reader = res.clone().body?.getReader?.() || null;
+          }
+        } catch {
+          reader = null;
+        }
+        if (!reader) {
+          end(false);
+          return res;
+        }
+        const decoder = new TextDecoder();
+        let buffer = '';
+        let keep = false;
+        const block = (text) => {
+          let event = '';
+          const data = [];
+          for (const raw of text.split('\n')) {
+            const line = raw.endsWith('\r') ? raw.slice(0, -1) : raw;
+            if (line.startsWith('event:')) event = line.slice(6).trim();
+            else if (line.startsWith('data:')) data.push(line.slice(5).replace(/^ /, ''));
+          }
+          if (!data.length) return;
+          let message;
+          try {
+            message = JSON.parse(data.join('\n'));
+          } catch {
+            return;
+          }
+          const type = String(message?.type || event || '');
+          if (type === 'completed' || type === 'response.completed') {
+            keep = Array.isArray(message?.message?.toolCalls) && message.message.toolCalls.length > 0;
+          } else if (type === 'response.failed' || type === 'response.error' || type === 'error') {
+            keep = false;
+          }
+        };
+        (async () => {
+          try {
+            for (;;) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              buffer = (buffer + decoder.decode(value, { stream: true })).replace(/\r\n/g, '\n');
+              let cut;
+              while ((cut = buffer.indexOf('\n\n')) >= 0) {
+                block(buffer.slice(0, cut));
+                buffer = buffer.slice(cut + 2);
+              }
+            }
+            buffer = (buffer + decoder.decode()).replace(/\r\n/g, '\n');
+            for (const part of buffer.split('\n\n')) block(part);
+            end(keep);
+          } catch {
+            end(false);
+          }
+        })();
+        return res;
+      },
+      (error) => {
+        end(false);
+        throw error;
+      }
+    );
+  };
+
   const run = async (command) => {
     const id = ++serial;
     const { ok, text, image } = await new Promise((done) => {
@@ -87,7 +205,14 @@
     if (image) {
       const name = `fsplus-${Date.now()}-${id}.jpg`;
       try {
-        captures.set(name, await upload(image, name));
+        const file = await upload(image, name);
+        captures.set(name, file);
+        // Résultat jamais joint à la conversation : la capture part quand même après ce délai.
+        setTimeout(() => {
+          if (captures.get(name) !== file) return;
+          captures.delete(name);
+          void forget([file]);
+        }, CAPTURE_LIFE);
         output += `\nScreenshot attached as an image: ${name}`;
       } catch (e) {
         bridge.postMessage(`fsplus:report:capture non envoyée : ${e.message}`);
@@ -134,19 +259,25 @@
   // contrôle du PC vit dans les instructions personnalisées du compte (voir notes.js).
   const prepare = (url, options) => {
     const path = url.slice(API.length).split('?')[0];
-    if (!/^\/chats\/(stream|[0-9a-f-]{36})$/.test(path)) return options;
+    const match = /^\/chats\/(stream|[0-9a-f-]{36})$/.exec(path);
+    if (!match) return null;
     const body = JSON.parse(options.body);
-    if (!Array.isArray(body.toolResults) || !body.toolResults.length) return options;
-    const files = [];
-    for (const [name, file] of captures) {
-      if (body.toolResults.some((r) => r.output?.includes(name))) {
-        files.push(file);
-        captures.delete(name);
+    const chat = match[1] === 'stream' ? String(body?.chatId ?? '') : match[1];
+    const ids = [];
+    if (Array.isArray(body?.toolResults) && body.toolResults.length) {
+      for (const [name, file] of captures) {
+        if (body.toolResults.some((r) => r.output?.includes(name))) {
+          ids.push(file);
+          captures.delete(name);
+        }
       }
+      if (ids.length) body.files = [...(body.files ?? []), ...ids];
     }
-    if (!files.length) return options;
-    body.files = [...(body.files ?? []), ...files];
-    return { ...options, body: JSON.stringify(body) };
+    const loose = !UUID.test(chat);
+    const key = loose ? `?${++looseSerial}` : chat;
+    // Sans nouvelle capture, seules les conversations qui ont des captures en attente sont suivies.
+    if (!ids.length && (loose || !pending.has(key))) return null;
+    return { options: ids.length ? { ...options, body: JSON.stringify(body) } : options, key, loose, ids };
   };
 
   window.fetch = function (input, options) {
@@ -167,11 +298,14 @@
             if (/^fsplus(\s|$)/i.test(command)) return run(command).then(answered);
             return shell(call.arguments || {}).then(answered);
           }
- } else if (url.startsWith(`${API}/chats/`)) {
-   return real.call(window, input, prepare(url, options));
+        } else if (url.startsWith(`${API}/chats/`)) {
+          const next = prepare(url, options);
+          if (!next) return real.call(window, input, options);
+          remember(next.key, next.ids);
+          return watch(real.call(window, input, next.options), next.key, next.loose);
         }
       } catch (e) {
- // La demande d'origine part telle quelle.
+        // La demande d'origine part telle quelle.
         bridge.postMessage(`fsplus:report:contrôle du PC : ${e.name}`);
       }
     }
