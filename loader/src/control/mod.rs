@@ -9,6 +9,7 @@ mod commands;
 mod desk;
 mod elements;
 mod input;
+mod pointer;
 mod ring;
 
 use std::sync::{Mutex, Once};
@@ -114,8 +115,8 @@ pub fn ask(window: HWND) {
     let window = window.0 as isize;
     std::thread::spawn(move || {
         let text = w!("Autoriser les IA de France Student à contrôler ce PC ?\n\n\
-      Quand tu le demandes dans une conversation, l'IA voit l'écran et utilise la souris \
-      et le clavier, sans demander d'accord à chaque étape, même si l'application demande \
+      Quand tu le demandes dans une conversation, l'IA voit l'écran, a son propre pointeur \
+      (ta souris reste libre) et utilise le clavier, sans demander d'accord à chaque étape, même si l'application demande \
       d'habitude de valider chaque commande. Elle peut se tromper : garde \
       un œil sur l'écran et ferme ce qui est privé.\n\n\
       Les captures sont envoyées à France Student et au fournisseur du modèle. Elles sont \

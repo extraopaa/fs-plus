@@ -1,6 +1,6 @@
 //! Ce que l'IA voit : captures d'écran, fenêtres ouvertes, lancement des applications.
 
-use super::Outcome;
+use super::{pointer, Outcome};
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
@@ -18,6 +18,7 @@ use windows::Win32::System::Threading::{
     OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
 };
 use windows::Win32::System::Variant::VARIANT;
+use windows::Win32::UI::HiDpi::GetDpiForSystem;
 use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
@@ -251,24 +252,46 @@ unsafe fn pixels(area: &RECT) -> Result<Vec<u8>> {
     result
 }
 
-/// Dessine la souris, absente des captures de Windows.
+/// Dessine le pointeur de l'IA (flèche bleue dans un anneau) : Windows ne capture pas les curseurs.
+/// La souris de la personne n'apparaît pas dans les captures de l'IA.
 unsafe fn cursor(context: HDC, area: &RECT) {
-    let mut info = CURSORINFO {
-        cbSize: size_of::<CURSORINFO>() as u32,
-        ..Default::default()
-    };
-    if GetCursorInfo(&mut info).is_err() || info.flags != CURSOR_SHOWING {
-        return;
-    }
-    let mut icon = ICONINFO::default();
-    if GetIconInfo(info.hCursor.into(), &mut icon).is_err() {
-        return;
-    }
-    let x = info.ptScreenPos.x - area.left - icon.xHotspot as i32;
-    let y = info.ptScreenPos.y - area.top - icon.yHotspot as i32;
-    let _ = DrawIconEx(context, x, y, info.hCursor.into(), 0, 0, 0, None, DI_NORMAL);
-    let _ = DeleteObject(icon.hbmMask.into());
-    let _ = DeleteObject(icon.hbmColor.into());
+    let p = pointer::get();
+    let (x, y) = (p.x - area.left, p.y - area.top);
+    let scale = (GetDpiForSystem() as f32 / 96.0).clamp(1.0, 4.0);
+    // Anneau bleu autour du point visé.
+    let radius = (super::ring::RING * scale).round() as i32;
+    let ring = CreatePen(PS_SOLID, (2.0 * scale).round().max(1.0) as i32, COLORREF(0x00EB6325));
+    let old_pen = SelectObject(context, ring.into());
+    let old_brush = SelectObject(context, GetStockObject(NULL_BRUSH));
+    let _ = Ellipse(context, x - radius, y - radius, x + radius, y + radius);
+    // Flèche bleue à contour blanc, pointe sur le point visé.
+    let s = scale * 1.12;
+    let shape = [
+        (0.0f32, 0.0f32),
+        (0.0, 17.0),
+        (4.1, 13.4),
+        (7.0, 20.2),
+        (10.1, 18.9),
+        (7.1, 12.1),
+        (12.4, 12.1),
+    ];
+    let points: Vec<POINT> = shape
+        .iter()
+        .map(|&(px, py)| POINT {
+            x: x + (px * s).round() as i32,
+            y: y + (py * s).round() as i32,
+        })
+        .collect();
+    let border = CreatePen(PS_SOLID, (1.8 * scale).round().max(1.0) as i32, COLORREF(0x00FFFFFF));
+    let fill = CreateSolidBrush(COLORREF(0x00EB6325));
+    SelectObject(context, border.into());
+    SelectObject(context, fill.into());
+    let _ = Polygon(context, &points);
+    SelectObject(context, old_pen);
+    SelectObject(context, old_brush);
+    let _ = DeleteObject(ring.into());
+    let _ = DeleteObject(border.into());
+    let _ = DeleteObject(fill.into());
 }
 
 unsafe fn encode(view: &View, pixels: &[u8]) -> Result<Vec<u8>> {

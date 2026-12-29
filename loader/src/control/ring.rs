@@ -1,7 +1,9 @@
-//! Anneau lumineux autour de la souris pendant que l'IA travaille, pour la suivre des yeux.
-//! La souris saute d'un point à l'autre : l'anneau glisse jusqu'à elle, et pulse au clic.
+//! Pointeur propre à l'IA : une flèche bleue et un anneau lumineux qui suivent le pointeur
+//! virtuel pendant que l'IA travaille, pour la suivre des yeux. La souris de la personne
+//! n'est jamais déplacée. L'anneau glisse jusqu'au point visé et pulse au clic.
 //! Il laisse passer les clics et n'apparaît pas dans les captures envoyées à l'IA.
 
+use super::pointer;
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering::SeqCst};
 use std::sync::OnceLock;
@@ -10,7 +12,7 @@ use windows::core::{w, Result};
 use windows::Win32::Foundation::{COLORREF, HWND, POINT, SIZE};
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::UI::HiDpi::*;
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_ESCAPE, VK_LBUTTON};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_ESCAPE};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 /// Côté de la fenêtre à 100 %, avant mise à l'échelle du DPI.
@@ -19,18 +21,36 @@ const FRAME: Duration = Duration::from_millis(16);
 /// Affichage après le dernier geste, en millisecondes.
 const LINGER: u64 = 20_000;
 /// Rayon de l'anneau à 100 %, en pixels logiques.
-const RING: f32 = 22.0;
+pub(super) const RING: f32 = 26.0;
 /// Durée du fondu d'entrée et du fondu de sortie, en secondes.
 const FADE_IN: f32 = 0.14;
 const FADE_OUT: f32 = 0.26;
 
+/// Contour de la flèche : pointe en (0, 0), vers le bas et la droite.
+const ARROW: [(f32, f32); 7] = [
+    (0.0, 0.0),
+    (0.0, 17.0),
+    (4.1, 13.4),
+    (7.0, 20.2),
+    (10.1, 18.9),
+    (7.1, 12.1),
+    (12.4, 12.1),
+];
+
 static CALLS: AtomicUsize = AtomicUsize::new(0);
 /// Fin d'affichage après le dernier appel, en millisecondes depuis le lancement.
 static UNTIL: AtomicU64 = AtomicU64::new(0);
+/// Fin du clic en cours (l'anneau se contracte), en millisecondes depuis le lancement.
+static PULSE: AtomicU64 = AtomicU64::new(0);
 
 fn now() -> u64 {
     static START: OnceLock<Instant> = OnceLock::new();
     START.get_or_init(Instant::now).elapsed().as_millis() as u64
+}
+
+/// Un clic de l'IA : l'anneau se contracte puis revient.
+pub fn pulse() {
+    PULSE.store(now() + 55, SeqCst);
 }
 
 /// Échap pressé par l'IA elle-même : à ne pas prendre pour un arrêt.
@@ -66,7 +86,7 @@ pub fn start() {
     now();
     std::thread::spawn(|| {
         if let Err(e) = unsafe { run() } {
-            crate::log::line(&format!("anneau de la souris indisponible : {e}"));
+            crate::log::line(&format!("pointeur de l'IA indisponible : {e}"));
         }
     });
 }
@@ -76,6 +96,7 @@ unsafe fn run() -> Result<()> {
     SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     let scale = (GetDpiForSystem() as f32 / 96.0).clamp(1.0, 4.0);
     let size = (SIZE_PX as f32 * scale).round() as i32;
+    let arrow = arrow_mask(size, scale);
     let window = CreateWindowExW(
         WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
         w!("STATIC"),
@@ -139,7 +160,7 @@ unsafe fn run() -> Result<()> {
                 // Fondu de sortie : l'anneau s'éteint au lieu de disparaître d'un coup.
                 fade = (fade - dt / FADE_OUT).max(0.0);
                 if fade > 0.0 {
-                    draw(pixels, size, scale, pulse, fade);
+                    draw(pixels, size, scale, pulse, fade, &arrow);
                     update(window, context, size, place)?;
                 } else {
                     let _ = ShowWindow(window, SW_HIDE);
@@ -155,15 +176,10 @@ unsafe fn run() -> Result<()> {
             }
             continue;
         }
-        let mut mouse = POINT::default();
-        // Refusé pendant une demande d'administrateur ou l'écran verrouillé.
-        if GetCursorPos(&mut mouse).is_err() {
-            std::thread::sleep(FRAME * 10);
-            last = Instant::now();
-            continue;
-        }
-        let (x, y) = (mouse.x as f32, mouse.y as f32);
-        let clicked = GetAsyncKeyState(VK_LBUTTON.0 as i32) != 0;
+        // Le pointeur de l'IA, pas celui de la personne.
+        let target = pointer::get();
+        let (x, y) = (target.x as f32, target.y as f32);
+        let clicked = now() < PULSE.load(SeqCst);
         if !shown {
             place = (x, y);
             pulse = 1.0;
@@ -178,7 +194,7 @@ unsafe fn run() -> Result<()> {
             pulse = (pulse + 0.03).min(1.0);
         }
         fade = (fade + dt / FADE_IN).min(1.0);
-        draw(pixels, size, scale, pulse, fade);
+        draw(pixels, size, scale, pulse, fade, &arrow);
         update(window, context, size, place)?;
         if !shown {
             let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW;
@@ -224,9 +240,70 @@ fn smooth(p: f32) -> f32 {
     1.0 - (1.0 - p.clamp(0.0, 1.0)).powi(3)
 }
 
-/// Anneau net et lumineux, halo doux, fin disque teinté, et ondes qui s'élargissent au clic.
+/// Couverture de la flèche et de son contour, calculée une fois pour la taille de la fenêtre.
+struct Arrow {
+    shadow: Vec<f32>,
+    edge: Vec<f32>,
+    fill: Vec<f32>,
+}
+
+/// Distance signée d'un point au contour d'un polygone (négative à l'intérieur).
+fn signed_distance(px: f32, py: f32, poly: &[(f32, f32)]) -> f32 {
+    let mut distance = f32::MAX;
+    let mut inside = false;
+    for i in 0..poly.len() {
+        let (ax, ay) = poly[i];
+        let (bx, by) = poly[(i + 1) % poly.len()];
+        let (dx, dy) = (bx - ax, by - ay);
+        let len = dx * dx + dy * dy;
+        let t = if len > 0.0 {
+            (((px - ax) * dx + (py - ay) * dy) / len).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let (qx, qy) = (ax + t * dx, ay + t * dy);
+        distance = distance.min((px - qx).hypot(py - qy));
+        if (ay > py) != (by > py) && px < ax + (py - ay) / (by - ay) * (bx - ax) {
+            inside = !inside;
+        }
+    }
+    if inside {
+        -distance
+    } else {
+        distance
+    }
+}
+
+fn arrow_mask(size: i32, scale: f32) -> Arrow {
+    let middle = size as f32 / 2.0 - 0.5;
+    let s = scale * 1.12;
+    let poly: Vec<(f32, f32)> = ARROW.iter().map(|(x, y)| (x * s, y * s)).collect();
+    let width = 1.6 * scale;
+    let offset = 1.3 * scale;
+    let count = (size * size) as usize;
+    let mut mask = Arrow {
+        shadow: vec![0.0; count],
+        edge: vec![0.0; count],
+        fill: vec![0.0; count],
+    };
+    for i in 0..count {
+        let (px, py) = (
+            (i as i32 % size) as f32 - middle,
+            (i as i32 / size) as f32 - middle,
+        );
+        let d = signed_distance(px, py, &poly);
+        mask.fill[i] = (0.5 - d).clamp(0.0, 1.0);
+        mask.edge[i] = (width + 0.5 - d).clamp(0.0, 1.0);
+        let shadow = signed_distance(px - offset, py - offset, &poly);
+        mask.shadow[i] = (2.0 * scale + 0.5 - shadow).clamp(0.0, 1.0);
+    }
+    mask
+}
+
+/// Flèche bleue nette (contour blanc, ombre douce) dans un anneau lumineux, halo doux,
+/// fin disque teinté, et ondes qui s'élargissent au clic.
 /// `fade` (0 à 1) module l'opacité de toute la surcouche pour les fondus.
-fn draw(pixels: &mut [u32], size: i32, scale: f32, pulse: f32, fade: f32) {
+fn draw(pixels: &mut [u32], size: i32, scale: f32, pulse: f32, fade: f32, arrow: &Arrow) {
     let fade = fade.clamp(0.0, 1.0);
     let middle = size as f32 / 2.0 - 0.5;
     let r = RING * scale;
@@ -263,7 +340,7 @@ fn draw(pixels: &mut [u32], size: i32, scale: f32, pulse: f32, fade: f32) {
             blue = color.2 * a + blue * keep;
             alpha = a + alpha * keep;
         };
-        // Fin disque bleu très clair, pour détacher le curseur du fond.
+        // Fin disque bleu très clair, pour détacher le pointeur du fond.
         let disc = (ring - 1.2 * scale - distance).clamp(0.0, 1.0);
         over(disc * 0.065, (191.0, 219.0, 254.0));
         // Halo extérieur doux qui s'éteint progressivement.
@@ -291,9 +368,48 @@ fn draw(pixels: &mut [u32], size: i32, scale: f32, pulse: f32, fade: f32) {
                 (147.0, 197.0, 253.0),
             );
         }
+        // La flèche de l'IA : ombre, contour blanc, puis bleu.
+        over(arrow.shadow[i] * 0.32, (0.0, 0.0, 0.0));
+        over(arrow.edge[i], (255.0, 255.0, 255.0));
+        over(arrow.fill[i], (37.0, 99.0, 235.0));
         *pixel = ((alpha.clamp(0.0, 1.0) * 255.0) as u32) << 24
             | ((red.clamp(0.0, 255.0)) as u32) << 16
             | ((green.clamp(0.0, 255.0)) as u32) << 8
             | blue.clamp(0.0, 255.0) as u32;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rgba(pixel: u32) -> (u32, u32, u32, u32) {
+        (
+            (pixel >> 16) & 0xff,
+            (pixel >> 8) & 0xff,
+            pixel & 0xff,
+            pixel >> 24,
+        )
+    }
+
+    #[test]
+    fn arrow_and_ring_are_drawn() {
+        let size = 160;
+        let arrow = arrow_mask(size, 1.0);
+        let mut pixels = vec![0u32; (size * size) as usize];
+        draw(&mut pixels, size, 1.0, 1.0, 1.0, &arrow);
+        let at = |x: i32, y: i32| rgba(pixels[(y * size + x) as usize]);
+        // Blue fill inside the arrow, near the tip.
+        let (r, g, b, a) = at(82, 84);
+        assert!(a > 250 && b > 200 && r < 80 && g < 130, "fill: {r},{g},{b},{a}");
+        // White outline just outside the left edge of the arrow.
+        let (r, g, b, a) = at(79, 95);
+        assert!(a > 250 && r > 240 && g > 240 && b > 240, "edge: {r},{g},{b},{a}");
+        // Blue ring around the pointer.
+        let (r, g, b, a) = at(107, 80);
+        assert!(a > 180 && b > 150 && b > r + 60, "ring: {r},{g},{b},{a}");
+        // Nothing far from the pointer.
+        let (_, _, _, a) = at(0, 0);
+        assert_eq!(a, 0);
     }
 }

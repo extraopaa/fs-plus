@@ -1,10 +1,12 @@
-//! Ce que l'IA fait : souris et clavier, à vitesse visible.
+//! Ce que l'IA fait : son propre pointeur et le clavier, à vitesse visible.
+//! Le pointeur de l'IA ne déplace jamais la souris de la personne.
 //! Aucun envoi vers un terminal, la fenêtre Exécuter ou l'application France Student elle-même.
 
-use super::{allowed, desk, ring, Outcome};
+use super::{allowed, desk, elements, pointer, ring, Outcome};
 use std::time::Duration;
 use windows::core::w;
-use windows::Win32::Foundation::{HANDLE, HGLOBAL, HWND, POINT};
+use windows::Win32::Foundation::{HANDLE, HGLOBAL, HWND, LPARAM, POINT, WPARAM};
+use windows::Win32::Graphics::Gdi::ScreenToClient;
 use windows::Win32::System::DataExchange::{
     CloseClipboard, EmptyClipboard, GetClipboardData, OpenClipboard, SetClipboardData,
 };
@@ -13,6 +15,9 @@ use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 const STEP: Duration = Duration::from_millis(8);
+const MK_LBUTTON: usize = 0x0001;
+const MK_RBUTTON: usize = 0x0002;
+const MK_MBUTTON: usize = 0x0010;
 const TERMINALS: [&str; 17] = [
     "windowsterminal",
     "openconsole",
@@ -73,35 +78,21 @@ fn send(inputs: &[INPUT]) -> Outcome<()> {
     }
 }
 
-fn mouse(flags: MOUSE_EVENT_FLAGS, x: i32, y: i32, data: i32) -> INPUT {
-    INPUT {
-        r#type: INPUT_MOUSE,
-        Anonymous: INPUT_0 {
-            mi: MOUSEINPUT {
-                dx: x,
-                dy: y,
-                mouseData: data as u32,
-                dwFlags: flags,
-                ..Default::default()
-            },
-        },
-    }
+fn lp(x: i32, y: i32) -> isize {
+    ((y as isize) << 16) | (x as u16 as isize)
 }
 
-fn place(p: POINT) -> Outcome<()> {
-    let size = |n| unsafe { GetSystemMetrics(n) }.max(1) as i64;
-    let start = |n| unsafe { GetSystemMetrics(n) } as i64;
-    let (w, h) = (size(SM_CXVIRTUALSCREEN), size(SM_CYVIRTUALSCREEN));
-    let x = ((p.x as i64 - start(SM_XVIRTUALSCREEN)) * 65536 + w - 1) / w;
-    let y = ((p.y as i64 - start(SM_YVIRTUALSCREEN)) * 65536 + h - 1) / h;
-    let flags = MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK;
-    send(&[mouse(flags, x as i32, y as i32, 0)])
+fn post(window: HWND, message: u32, wp: usize, lparam: isize) -> Outcome<()> {
+    unsafe { PostMessageW(Some(window), message, WPARAM(wp), LPARAM(lparam)) }.map_err(|_| {
+        "Windows refused the input. An administrator prompt or the lock screen may be open: ask the user."
+            .into()
+    })
 }
 
-/// Amène la souris au point voulu, assez lentement pour être suivie des yeux.
+/// Amène le pointeur de l'IA au point voulu, assez lentement pour être suivi des yeux.
+/// La souris de la personne ne bouge pas.
 pub fn glide(to: POINT) -> Outcome<()> {
-    let mut from = POINT::default();
-    unsafe { GetCursorPos(&mut from) }.map_err(|e| format!("The mouse is not available ({e})."))?;
+    let from = pointer::get();
     let distance = ((to.x - from.x) as f64).hypot((to.y - from.y) as f64);
     let steps = (distance / 22.0).clamp(1.0, 45.0) as i32;
     for i in 1..=steps {
@@ -109,44 +100,104 @@ pub fn glide(to: POINT) -> Outcome<()> {
         let t = i as f64 / steps as f64;
         let t = t * t * (3.0 - 2.0 * t);
         let at = |a: i32, b: i32| a + ((b - a) as f64 * t).round() as i32;
-        place(POINT {
+        pointer::set(POINT {
             x: at(from.x, to.x),
             y: at(from.y, to.y),
-        })?;
+        });
         std::thread::sleep(STEP);
+    }
+    pointer::set(to);
+    Ok(())
+}
+
+/// Fenêtre sous le point, vérifiée (jamais l'app France Student, un terminal, etc.).
+fn target(p: POINT) -> Outcome<HWND> {
+    allowed()?;
+    let window = unsafe { WindowFromPoint(p) };
+    if window.0.is_null() {
+        return Err("There is no window at this point.".into());
+    }
+    check(window)?;
+    Ok(window)
+}
+
+fn client(window: HWND, p: POINT) -> (i32, i32) {
+    let mut c = p;
+    unsafe {
+        let _ = ScreenToClient(window, &mut c);
+    }
+    (c.x, c.y)
+}
+
+/// Met la fenêtre au premier plan, comme un vrai clic, pour que le clavier aille ensuite
+/// dans la bonne fenêtre. La souris de la personne ne bouge pas.
+fn front(window: HWND) -> Outcome<()> {
+    unsafe {
+        if IsIconic(window).as_bool() {
+            let _ = ShowWindow(window, SW_RESTORE);
+        }
+        if GetForegroundWindow() != window {
+            if !SetForegroundWindow(window).as_bool() || GetForegroundWindow() != window {
+                // Windows n'accepte qu'après une touche venue de nous.
+                send(&[stroke(VK_MENU, false), stroke(VK_MENU, true)])?;
+                let _ = SetForegroundWindow(window);
+            }
+            std::thread::sleep(Duration::from_millis(150));
+        }
+        if GetForegroundWindow() != window {
+            return Err("Windows kept another window in front. Click its taskbar button.".into());
+        }
     }
     Ok(())
 }
 
-fn under(p: POINT) -> Outcome<()> {
-    allowed()?;
-    check(unsafe { WindowFromPoint(p) })
+fn move_to(window: HWND, p: POINT, flags: usize) -> Outcome<()> {
+    let (x, y) = client(window, p);
+    post(window, WM_MOUSEMOVE, flags, lp(x, y))
 }
 
-/// Amène la souris au point sans cliquer (survol).
+/// Amène le pointeur de l'IA au point sans cliquer (survol).
 pub fn hover(p: POINT) -> Outcome<()> {
-    under(p)?;
+    target(p)?;
     glide(p)?;
-    // Ce qui est sous la souris a pu changer pendant le trajet.
-    under(p)?;
-    Ok(())
+    // Ce qui est sous le pointeur a pu changer pendant le trajet.
+    let window = target(p)?;
+    move_to(window, p, 0)
 }
 
 pub fn click(p: POINT, button: &str, count: i32) -> Outcome<()> {
-    under(p)?;
-    let (down, up) = match button {
-        "left" => (MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP),
-        "right" => (MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP),
-        "middle" => (MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP),
+    let (down, up, dbl, flag) = match button {
+        "left" => (WM_LBUTTONDOWN, WM_LBUTTONUP, Some(WM_LBUTTONDBLCLK), MK_LBUTTON),
+        "right" => (WM_RBUTTONDOWN, WM_RBUTTONUP, None, MK_RBUTTON),
+        "middle" => (WM_MBUTTONDOWN, WM_MBUTTONUP, None, MK_MBUTTON),
         _ => return Err("button must be left, right or middle.".into()),
     };
+    target(p)?;
     glide(p)?;
-    // Ce qui est sous la souris a pu changer pendant le trajet.
-    under(p)?;
-    for _ in 0..count.clamp(1, 3) {
-        send(&[mouse(down, 0, 0, 0)])?;
+    // Ce qui est sous le pointeur a pu changer pendant le trajet.
+    let window = target(p)?;
+    let root = unsafe { GetAncestor(window, GA_ROOT) };
+    front(root)?;
+    let window = target(p)?;
+    if elements::modern(window) {
+        // Application moderne : l'accessibilité fait le clic, sans la souris réelle.
+        if elements::tap(p, button, count)? {
+            return Ok(());
+        }
+    }
+    let (x, y) = client(window, p);
+    let at = lp(x, y);
+    let count = count.clamp(1, 3);
+    // Survol avant le clic : certains boutons s'allument au passage.
+    post(window, WM_MOUSEMOVE, 0, at)?;
+    std::thread::sleep(Duration::from_millis(20));
+    for n in 0..count {
+        allowed()?;
+        let message = if n > 0 { dbl.unwrap_or(down) } else { down };
+        ring::pulse();
+        post(window, message, flag, at)?;
         std::thread::sleep(Duration::from_millis(40));
-        send(&[mouse(up, 0, 0, 0)])?;
+        post(window, up, 0, at)?;
         std::thread::sleep(Duration::from_millis(60));
     }
     Ok(())
@@ -160,32 +211,83 @@ pub fn drag(path: &[POINT]) -> Outcome<()> {
     if rest.is_empty() {
         return Err("path needs at least two points.".into());
     }
-    under(*first)?;
+    target(*first)?;
     glide(*first)?;
-    under(*first)?;
-    send(&[mouse(MOUSEEVENTF_LEFTDOWN, 0, 0, 0)])?;
+    let window = target(*first)?;
+    let root = unsafe { GetAncestor(window, GA_ROOT) };
+    front(root)?;
+    let window = target(*first)?;
+    if elements::modern(window) {
+        return Err(
+            "This app does not accept the AI pointer for dragging. Use click, scroll or keys instead."
+                .into(),
+        );
+    }
+    let (x, y) = client(window, *first);
+    post(window, WM_MOUSEMOVE, 0, lp(x, y))?;
+    std::thread::sleep(Duration::from_millis(30));
+    ring::pulse();
+    post(window, WM_LBUTTONDOWN, MK_LBUTTON, lp(x, y))?;
     std::thread::sleep(Duration::from_millis(60));
-    let moved = rest.iter().try_for_each(|p| glide(*p));
+    let moved = (|| -> Outcome<()> {
+        for point in rest {
+            // Le pointeur de l'IA suit le chemin ; la fenêtre reçoit les déplacements.
+            let from = pointer::get();
+            let distance = ((point.x - from.x) as f64).hypot((point.y - from.y) as f64);
+            let steps = (distance / 22.0).clamp(1.0, 45.0) as i32;
+            for i in 1..=steps {
+                allowed()?;
+                let t = i as f64 / steps as f64;
+                let t = t * t * (3.0 - 2.0 * t);
+                let at = |a: i32, b: i32| a + ((b - a) as f64 * t).round() as i32;
+                let now = POINT {
+                    x: at(from.x, point.x),
+                    y: at(from.y, point.y),
+                };
+                pointer::set(now);
+                let (cx, cy) = client(window, now);
+                post(window, WM_MOUSEMOVE, MK_LBUTTON, lp(cx, cy))?;
+                std::thread::sleep(STEP);
+            }
+            pointer::set(*point);
+        }
+        Ok(())
+    })();
     std::thread::sleep(Duration::from_millis(60));
-    send(&[mouse(MOUSEEVENTF_LEFTUP, 0, 0, 0)])?;
-    moved
+    let last = *path.last().unwrap_or(first);
+    let (lx, ly) = client(window, last);
+    let up = post(window, WM_LBUTTONUP, 0, lp(lx, ly));
+    moved?;
+    up?;
+    Ok(())
 }
 
 pub fn scroll(p: POINT, direction: &str, amount: i32) -> Outcome<()> {
-    let (flags, sign) = match direction {
-        "up" => (MOUSEEVENTF_WHEEL, 1),
-        "down" => (MOUSEEVENTF_WHEEL, -1),
-        "right" => (MOUSEEVENTF_HWHEEL, 1),
-        "left" => (MOUSEEVENTF_HWHEEL, -1),
+    let (message, sign) = match direction {
+        "up" => (WM_MOUSEWHEEL, 120i16),
+        "down" => (WM_MOUSEWHEEL, -120),
+        "right" => (WM_MOUSEHWHEEL, 120),
+        "left" => (WM_MOUSEHWHEEL, -120),
         _ => return Err("direction must be up, down, left or right.".into()),
     };
-    under(p)?;
+    target(p)?;
     glide(p)?;
-    // Ce qui est sous la souris a pu changer pendant le trajet.
-    under(p)?;
+    // Ce qui est sous le pointeur a pu changer pendant le trajet.
+    let window = target(p)?;
+    let root = unsafe { GetAncestor(window, GA_ROOT) };
+    front(root)?;
+    let window = target(p)?;
+    if elements::modern(window) {
+        if elements::scroll_at(p, direction, amount)? {
+            return Ok(());
+        }
+    }
+    // La fenêtre sous le point reçoit la molette (coordonnées écran dans lParam).
+    let at = lp(p.x, p.y);
+    let delta = ((sign as u16 as usize) << 16) & 0xffff_ffff;
     for _ in 0..amount.clamp(1, 30) {
         allowed()?;
-        send(&[mouse(flags, 0, 0, sign * WHEEL_DELTA as i32)])?;
+        post(window, message, delta, at)?;
         std::thread::sleep(Duration::from_millis(30));
     }
     Ok(())
@@ -449,20 +551,7 @@ pub fn focus(title: &str) -> Outcome<String> {
         let titles: Vec<&str> = list.iter().map(|(_, t)| t.as_str()).collect();
         return Err(format!("No such window. Open: {}", titles.join(" | ")));
     };
-    unsafe {
-        if IsIconic(*window).as_bool() {
-            let _ = ShowWindow(*window, SW_RESTORE);
-        }
-        if !SetForegroundWindow(*window).as_bool() || GetForegroundWindow() != *window {
-            // Windows n'accepte qu'après une touche venant de nous.
-            send(&[stroke(VK_MENU, false), stroke(VK_MENU, true)])?;
-            let _ = SetForegroundWindow(*window);
-        }
-        std::thread::sleep(Duration::from_millis(150));
-        if GetForegroundWindow() != *window {
-            return Err("Windows kept another window in front. Click its taskbar button.".into());
-        }
-    }
+    front(*window)?;
     Ok(title.clone())
 }
 

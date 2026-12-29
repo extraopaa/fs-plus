@@ -8,13 +8,15 @@
   const PC_NOTE =
     "FS Plus est installé sur mon PC et j'ai activé son contrôle du PC. Quand ton outil run_command " +
     "est disponible, il lance les commandes sur ce PC : avec la commande `fsplus`, tu vois mon écran " +
-    'et tu utilises ma souris et mon clavier ; sinon, ignore cette consigne. Commandes : ' +
+    'tu as ton propre pointeur (ma souris reste libre) et tu utilises mon clavier ; sinon, ignore cette consigne. Commandes : ' +
     '`screenshot`, `screens`, `zoom x y w h` (ou `zoom reset`), `elements [mot]`, `read`, ' +
     '`windows [n] [mot]`, `info`, `open`, `url`, `focus`, `move x y`, `click x y` ou ' +
     '`click "Nom"`, `drag`, `scroll`, `type` / `paste "texte" [in "Champ"]`, `keys`, `wait`, ' +
     '`wait stable`, `waitfor "texte"`, `journal [n|clear]`, `version`, `help [commande]`. Chaque ' +
     'commande renvoie une capture ; ses coordonnées sont celles de la dernière capture. ' +
     "`screenshot N` choisit l'écran (voir `screens`) et le garde pour les actions suivantes. " +
+    "Le pointeur de l'IA est une flèche bleue, visible sur l'écran et dans les captures. " +
+    "Dans certaines applications Windows modernes, le glisser n'est pas disponible : utilise click, scroll ou keys. " +
     'Regarde chaque capture avant de continuer, utilise `elements` ou `zoom` pour viser juste, ' +
     '`paste` pour les textes longs et `wait stable` après un chargement. Ne tape jamais de mot de ' +
     "passe. `fsplus help` donne la liste complète, `fsplus help <commande>` le détail d'une commande.";

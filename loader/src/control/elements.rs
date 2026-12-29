@@ -3,6 +3,7 @@
 
 use super::desk::{self, View};
 use super::Outcome;
+use std::time::Duration;
 use windows::core::{Interface, Result};
 use windows::Win32::Foundation::{HWND, POINT};
 use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_ALL};
@@ -317,6 +318,214 @@ unsafe fn describe(element: &IUIAutomationElement) -> Result<Option<Found>> {
         enabled: element.CachedIsEnabled()?.as_bool(),
         password: element.CachedIsPassword().map(|b| b.as_bool()).unwrap_or(false),
     }))
+}
+
+/// Applications modernes (UWP, WinUI, îlots XAML) : elles ignorent les messages souris postés.
+/// Le pointeur de l'IA y agit par l'interface d'accessibilité, sans toucher à la souris réelle.
+pub fn modern(window: HWND) -> bool {
+    const CLASSES: [&str; 6] = [
+        "Windows.UI.Core.CoreWindow",
+        "ApplicationFrameInputSinkWindow",
+        "WinUIDesktopWin32WindowClass",
+        "ApplicationFrameWindow",
+        "Windows.UI.Composition.DesktopWindowContentBridge",
+        "Microsoft.UI.Content.DesktopChildSiteBridge",
+    ];
+    CLASSES.contains(&desk::class(window).as_str())
+}
+
+unsafe fn service() -> Result<IUIAutomation> {
+    let service: IUIAutomation = CoCreateInstance(&CUIAutomation8, None, CLSCTX_ALL)?;
+    if let Ok(service) = service.cast::<IUIAutomation2>() {
+        let _ = service.SetTransactionTimeout(6_000);
+    }
+    Ok(service)
+}
+
+/// Élément sous un point de l'écran, puis ses parents, du plus proche au plus loin.
+unsafe fn chain(service: &IUIAutomation, point: POINT, depth: usize) -> Vec<IUIAutomationElement> {
+    let mut list = Vec::new();
+    let Ok(mut element) = service.ElementFromPoint(point) else {
+        return list;
+    };
+    let walker = service.RawViewWalker().ok();
+    for _ in 0..depth {
+        let parent = walker
+            .as_ref()
+            .and_then(|w| w.GetParentElement(&element).ok());
+        list.push(element);
+        match parent {
+            Some(parent) => element = parent,
+            None => break,
+        }
+    }
+    list
+}
+
+/// L'équivalent d'un clic de souris sur un élément accessible (bouton, case, onglet, curseur...).
+unsafe fn press_element(element: &IUIAutomationElement, point: POINT) -> Option<bool> {
+    if let Ok(pattern) =
+        element.GetCurrentPatternAs::<IUIAutomationInvokePattern>(UIA_InvokePatternId)
+    {
+        if pattern.Invoke().is_ok() {
+            return Some(true);
+        }
+    }
+    if let Ok(pattern) = element.GetCurrentPatternAs::<IUIAutomationTogglePattern>(UIA_TogglePatternId)
+    {
+        if pattern.Toggle().is_ok() {
+            return Some(true);
+        }
+    }
+    if let Ok(pattern) =
+        element.GetCurrentPatternAs::<IUIAutomationSelectionItemPattern>(UIA_SelectionItemPatternId)
+    {
+        let selected = pattern
+            .CurrentIsSelected()
+            .map(|b| b.as_bool())
+            .unwrap_or(false);
+        if selected || pattern.Select().is_ok() {
+            return Some(true);
+        }
+    }
+    if let Ok(pattern) = element
+        .GetCurrentPatternAs::<IUIAutomationExpandCollapsePattern>(UIA_ExpandCollapsePatternId)
+    {
+        if let Ok(state) = pattern.CurrentExpandCollapseState() {
+            let done = if state == ExpandCollapseState_Expanded {
+                pattern.Collapse()
+            } else {
+                pattern.Expand()
+            };
+            if done.is_ok() {
+                return Some(true);
+            }
+        }
+    }
+    if let Ok(pattern) =
+        element.GetCurrentPatternAs::<IUIAutomationRangeValuePattern>(UIA_RangeValuePatternId)
+    {
+        let read_only = pattern
+            .CurrentIsReadOnly()
+            .map(|b| b.as_bool())
+            .unwrap_or(true);
+        if !read_only {
+            if let (Ok(min), Ok(max), Ok(rect)) = (
+                pattern.CurrentMinimum(),
+                pattern.CurrentMaximum(),
+                element.CurrentBoundingRectangle(),
+            ) {
+                let width = (rect.right - rect.left) as f64;
+                let height = (rect.bottom - rect.top) as f64;
+                if width > 0.0 && height > 0.0 && max > min {
+                    // La valeur suit la position du clic sur le curseur.
+                    let fraction = if width >= height {
+                        (point.x - rect.left) as f64 / width
+                    } else {
+                        (rect.bottom - point.y) as f64 / height
+                    };
+                    let value = min + fraction.clamp(0.0, 1.0) * (max - min);
+                    if pattern.SetValue(value).is_ok() {
+                        return Some(true);
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Clic dans une application moderne par son interface accessible, sans la souris réelle.
+pub fn tap(point: POINT, button: &str, count: i32) -> Outcome<bool> {
+    unsafe {
+        let service = service().map_err(|e| format!("This window cannot be read ({e})."))?;
+        match button {
+            "left" => {
+                let mut done = false;
+                for _ in 0..count.clamp(1, 3) {
+                    let elements = chain(&service, point, 16);
+                    let mut hit = false;
+                    for element in &elements {
+                        if let Some(ok) = press_element(element, point) {
+                            hit = ok;
+                            break;
+                        }
+                    }
+                    if !hit && !elements.is_empty() {
+                        // Champ, texte, document : le focus suffit pour taper ensuite.
+                        for element in &elements {
+                            if element.SetFocus().is_ok() {
+                                hit = true;
+                                break;
+                            }
+                        }
+                    }
+                    done |= hit;
+                    std::thread::sleep(Duration::from_millis(80));
+                }
+                Ok(done)
+            }
+            "right" => {
+                let elements = chain(&service, point, 16);
+                let focused = elements.iter().any(|element| element.SetFocus().is_ok());
+                if !focused {
+                    return Err("This app does not accept a right click from the AI pointer. \
+            Use keys (menu) instead."
+                        .into());
+                }
+                // Touche Menu : ouvre le menu contextuel de l'élément actif.
+                super::input::press("shift+f10", 1)?;
+                Ok(true)
+            }
+            _ => Err("The middle button is not available in this app with the AI pointer: \
+      use click or keys."
+                .into()),
+        }
+    }
+}
+
+/// Molette dans une application moderne, par son interface accessible.
+pub fn scroll_at(point: POINT, direction: &str, amount: i32) -> Outcome<bool> {
+    unsafe {
+        let service = service().map_err(|e| format!("This window cannot be read ({e})."))?;
+        let elements = chain(&service, point, 20);
+        for element in &elements {
+            let Ok(pattern) =
+                element.GetCurrentPatternAs::<IUIAutomationScrollPattern>(UIA_ScrollPatternId)
+            else {
+                continue;
+            };
+            let (horizontal, vertical) = match direction {
+                "up" => (ScrollAmount_NoAmount, ScrollAmount_SmallDecrement),
+                "down" => (ScrollAmount_NoAmount, ScrollAmount_SmallIncrement),
+                "left" => (ScrollAmount_SmallDecrement, ScrollAmount_NoAmount),
+                "right" => (ScrollAmount_SmallIncrement, ScrollAmount_NoAmount),
+                _ => return Err("direction must be up, down, left or right.".into()),
+            };
+            let along = |flag: Result<windows::core::BOOL>| flag.map(|b| b.as_bool()).unwrap_or(false);
+            let can = match direction {
+                "up" | "down" => along(pattern.CurrentVerticallyScrollable()),
+                _ => along(pattern.CurrentHorizontallyScrollable()),
+            };
+            if !can {
+                // Rien à faire défiler ici, comme une molette sur une page fixe.
+                return Ok(true);
+            }
+            // Une encoche de molette vaut environ trois petites lignes.
+            let steps = (amount.clamp(1, 30) * 3).min(90);
+            let mut moved = false;
+            for _ in 0..steps {
+                super::allowed()?;
+                if pattern.Scroll(horizontal, vertical).is_err() {
+                    break;
+                }
+                moved = true;
+                std::thread::sleep(Duration::from_millis(15));
+            }
+            return Ok(moved);
+        }
+        Ok(false)
+    }
 }
 
 /// Le champ qui a le focus est-il un champ mot de passe ? (Pour refuser `type` et `paste`.)
