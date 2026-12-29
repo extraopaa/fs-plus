@@ -44,13 +44,15 @@ test('constantes : bornes, tons, emojis et prénoms', () => {
   assert.equal(C.NAMES.length, 40);
 });
 
-test('presets : les 18 vrais bots OpenMausBot adaptés en français, plus 3 modèles FS Plus', () => {
-  assert.equal(C.PRESETS.length, 21);
+test('presets : les 18 vrais bots OpenMausBot adaptés en français, 3 modèles FS Plus et 4 modèles Roblox', () => {
+  assert.equal(C.PRESETS.length, 25);
   eq(C.PRESETS.slice(0, 18).map((p) => p.id), READY_IDS);
   eq(C.PRESETS.slice(0, 18).map((p) => p.label), READY_NAMES);
-  eq(C.PRESETS.slice(18).map((p) => p.id), ['revisions', 'emploi', 'budget']);
-  eq(C.PRESETS.slice(18).map((p) => p.label), ['Révisions', 'Emploi', 'Budget']);
-  eq(C.CATEGORIES.map((c) => c.id), ['everyday', 'work', 'writing', 'design', 'sales', 'personal']);
+  eq(C.PRESETS.slice(18, 21).map((p) => p.id), ['revisions', 'emploi', 'budget']);
+  eq(C.PRESETS.slice(18, 21).map((p) => p.label), ['Révisions', 'Emploi', 'Budget']);
+  eq(C.PRESETS.slice(21).map((p) => p.id), ['roblox-script', 'roblox-build', 'roblox-ui', 'roblox-qa']);
+  eq(C.PRESETS.slice(21).map((p) => p.label), ['Luau', 'Brick', 'Pixel', 'Playtest']);
+  eq(C.CATEGORIES.map((c) => c.id), ['everyday', 'work', 'writing', 'design', 'sales', 'personal', 'roblox']);
   for (const cat of C.CATEGORIES) assert.ok(cat.label && cat.labelEn, cat.id);
   const catIds = new Set(C.CATEGORIES.map((c) => c.id));
   const forbidden = /(gmail|notion|slack|postiz|google calendar|discord|figma|hubspot|linear|gong|integrationlist|coordinate_bots|start_thread|attach_file|list_bots)/i;
@@ -78,6 +80,13 @@ test('presets : les 18 vrais bots OpenMausBot adaptés en français, plus 3 mod�
   eq(byId['plant-care'].category, 'personal');
   eq(byId['call-coach'].category, 'sales');
   eq(byId['design-critic'].category, 'design');
+  for (const id of ['roblox-script', 'roblox-build', 'roblox-ui', 'roblox-qa']) {
+    assert.equal(byId[id].category, 'roblox', id);
+  }
+  eq(byId['roblox-script'].tools, { edit: true, run: true });
+  eq(byId['roblox-build'].tools, { edit: false, run: false });
+  eq(byId['roblox-ui'].tools, { edit: false, run: false });
+  eq(byId['roblox-qa'].tools, { edit: false, run: false });
   // Fidélité minimale aux rôles upstream.
   assert.match(byId.coder.instructions, /tests/);
   assert.match(byId.checker.instructions, /valide/i);
@@ -91,14 +100,26 @@ test('presets : recherche par id et par catégorie, équipe conseillée', () => 
   assert.equal(C.presetById('inconnu'), null);
   assert.equal(C.presetsIn('writing').map((p) => p.id).join(','), 'writer,editor,checker,humanizer');
   assert.equal(C.presetsIn('everyday').map((p) => p.id).join(','), 'assistant,research,revisions');
-  assert.equal(C.presetsIn('all').length, 21);
-  assert.equal(C.presetsIn('').length, 21);
-  assert.equal(C.presetsIn(undefined).length, 21);
+  assert.equal(C.presetsIn('all').length, 25);
+  assert.equal(C.presetsIn('').length, 25);
+  assert.equal(C.presetsIn(undefined).length, 25);
+  assert.equal(C.presetsIn('roblox').map((p) => p.id).join(','), 'roblox-script,roblox-build,roblox-ui,roblox-qa');
   assert.equal(C.presetById('revisions').category, 'everyday');
   assert.equal(C.presetById('emploi').category, 'work');
   assert.equal(C.presetById('budget').category, 'personal');
   eq(C.TEAM_PRESETS, ['research', 'writer', 'checker', 'coder', 'ops']);
   for (const id of C.TEAM_PRESETS) assert.ok(C.presetById(id), id);
+  eq(C.ROBLOX_TEAM_PRESETS, ['roblox-script', 'roblox-build', 'roblox-ui', 'roblox-qa']);
+  eq(C.TEAM_TEMPLATES.map((tpl) => tpl.id), ['general', 'roblox']);
+  for (const tpl of C.TEAM_TEMPLATES) {
+    assert.ok(tpl.label && tpl.labelEn && tpl.hint, tpl.id);
+    assert.ok(tpl.presets.length >= 4, tpl.id);
+    for (const id of tpl.presets) assert.ok(C.presetById(id), `${tpl.id}: ${id}`);
+  }
+  eq(C.teamTemplateById('roblox').presets, ['roblox-script', 'roblox-build', 'roblox-ui', 'roblox-qa']);
+  eq(C.teamTemplateById('general').presets, ['research', 'writer', 'checker', 'coder', 'ops']);
+  eq(C.teamTemplateById('inconnu').id, 'general');
+  eq(C.teamTemplateById().id, 'general');
 });
 
 test('modèles : catalogue réel des 14 modèles FranceStudent IA', () => {
@@ -846,6 +867,62 @@ test('groupes : normalisation, titre et membres présents', () => {
   eq(C.groupMembers(group, []), []);
 });
 
+test('groupes : conversations classiques membres (normalisation, ordre, limite)', () => {
+  const A = '11111111-1111-4111-8111-111111111111';
+  const B = '22222222-2222-4222-8222-222222222222';
+  const Cc = '33333333-3333-4333-8333-333333333333';
+  assert.equal(C.normalizeGroup({ name: 'Vide', members: [], chats: [] }), null);
+  assert.equal(C.normalizeGroup({ name: 'Nul', chats: [{ id: 'pas-un-uuid', title: 'x' }] }), null);
+  const onlyChats = C.normalizeGroup({
+    id: 'g3',
+    name: 'Duo',
+    emoji: '🚀',
+    chats: [
+      { id: A, title: '  Roblox STMG  ', agentId: -2004 },
+      { id: A.toUpperCase(), title: 'doublon' },
+      { id: B, title: '' },
+      null,
+      'x',
+    ],
+  });
+  eq(onlyChats, {
+    id: 'g3',
+    name: 'Duo',
+    emoji: '🚀',
+    members: [],
+    createdAt: 0,
+    chats: [
+      { id: A, title: 'Roblox STMG', agentId: -2004 },
+      { id: B, title: 'Conversation' },
+    ],
+  });
+  assert.equal('agentId' in onlyChats.chats[1], false);
+  const mixed = C.normalizeGroup({ id: 'g4', name: 'Mix', members: ['c1', 'c2'], chats: [{ id: A, title: 'A' }] });
+  eq(mixed.chats, [{ id: A, title: 'A' }]);
+  assert.equal('chats' in C.normalizeGroup({ id: 'g5', name: 'Bots', members: ['c1'] }), false);
+  const full = C.normalizeGroup({
+    id: 'g6',
+    name: 'Plein',
+    members: Array.from({ length: 10 }, (_, i) => `c${i}`),
+    chats: [{ id: A, title: 'A' }, { id: B, title: 'B' }, { id: Cc, title: 'C' }],
+  });
+  assert.equal(full.members.length, 10);
+  eq(full.chats.map((c) => c.title), ['A', 'B']);
+  const manyChats = C.normalizeGroup({
+    id: 'g7',
+    name: 'Chats',
+    members: [],
+    chats: Array.from({ length: 20 }, (_, i) => ({ id: `aaaaaaaa-aaaa-4aaa-8aaa-${String(i).padStart(12, '0')}`, title: `T${i}` })),
+  });
+  assert.equal(manyChats.chats.length, C.MAX_GROUP_MEMBERS);
+  eq(C.normalizeGroups([mixed, onlyChats]).map((g) => g.id), ['g4', 'g3']);
+  eq(C.groupChats(onlyChats).map((c) => c.title), ['Roblox STMG', 'Conversation']);
+  eq(C.groupChats({ members: ['c1'] }), []);
+  eq(C.groupChats(null), []);
+  assert.equal(C.groupSize(mixed, [{ id: 'c1' }, { id: 'c2' }]), 3);
+  assert.equal(C.groupSize(onlyChats, []), 2);
+});
+
 test('sortThreads : épinglées d’abord, ordre stable sinon', () => {
   const list = [{ id: 'a' }, { id: 'b', pinned: true }, { id: 'c' }, { id: 'd', pinned: true }];
   eq(C.sortThreads(list).map((t) => t.id), ['b', 'd', 'a', 'c']);
@@ -1125,4 +1202,41 @@ test('filtre des mémoires et suggestions de groupe', () => {
   eq(C.groupSuggestions(false), plain(C.GROUP_SUGGESTIONS.en));
   assert.equal(C.groupSuggestions().length, 3);
   assert.equal(C.groupSuggestions(false).length, 3);
+});
+
+test("file d'attente : ajout, retrait, modification, ordre et plafond", () => {
+  assert.equal(C.MAX_QUEUE, 20);
+  const item = (id, text) => ({ id, text });
+  let q = C.normalizeQueue([item('a', 'Un'), { id: 'a', text: 'doublon' }, { id: '', text: 'x' }, { id: 'b', text: '   ' }, null]);
+  eq(q, [{ id: 'a', text: 'Un' }]);
+  q = C.queueAdd(q, item('b', 'Deux'));
+  q = C.queueAdd(q, item('c', 'Trois'));
+  eq(q.map((one) => one.id), ['a', 'b', 'c']);
+  q = C.queueAdd(q, item('b', 'Encore'));
+  eq(q.map((one) => one.id), ['a', 'b', 'c']);
+  q = C.queueEdit(q, 'b', 'Deux modifié');
+  eq(q.find((one) => one.id === 'b').text, 'Deux modifié');
+  q = C.queueEdit(q, 'b', '   ');
+  eq(q.find((one) => one.id === 'b').text, 'Deux modifié');
+  q = C.queueMove(q, 'c', 'a');
+  eq(q.map((one) => one.id), ['c', 'a', 'b']);
+  q = C.queueFront(q, 'b');
+  eq(q.map((one) => one.id), ['b', 'c', 'a']);
+  q = C.queueRemove(q, 'c');
+  eq(q.map((one) => one.id), ['b', 'a']);
+  const { head, rest } = C.queueShift(q);
+  eq(head.id, 'b');
+  eq(rest.map((one) => one.id), ['a']);
+  eq(C.queueShift([]), { head: null, rest: [] });
+  const filesOnly = { id: 'f', text: '', files: [{ name: 'a.png', kind: 'images' }] };
+  eq(C.queueAdd([], filesOnly).map((one) => one.id), ['f']);
+  let full = [];
+  for (let i = 0; i < 25; i++) full = C.queueAdd(full, { id: 'i' + i, text: 'Demande ' + i });
+  assert.equal(full.length, 20);
+  eq(full[19].id, 'i19');
+  // Les fonctions ne modifient pas la liste d'origine.
+  const base = C.queueAdd([], item('x', 'Un'));
+  C.queueAdd(base, item('y', 'Deux'));
+  C.queueRemove(base, 'x');
+  eq(base.map((one) => one.id), ['x']);
 });

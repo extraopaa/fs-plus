@@ -8,28 +8,14 @@
     const real = window.fetch;
     const waiting = new Map();
     const captures = new Map();
-    const told = new Set();
     let ready = false;
-    let servers = [];
-    let listed = '';
     let serial = 0;
 
     bridge.addEventListener('message', ({ data }) => {
       if (typeof data !== 'string') return;
       if (data.startsWith('fsplus:mcp-servers:')) {
-        try {
-          const next = JSON.parse(data.slice(19)).servers;
-          if (!Array.isArray(next)) return;
-          const key = JSON.stringify(next);
-          const changed = key !== listed;
-          listed = key;
-          servers = next.map(String);
-          ready = true;
-          // La liste a changé : les prochaines conversations recevront la nouvelle consigne.
-          if (changed) told.clear();
-        } catch {
-          // Message illisible : ignoré.
-        }
+        // Liste des serveurs locaux : sa consigne est gérée par notes.js (instructions personnalisées).
+        ready = true;
       } else if (data.startsWith('fsplus:mcp:')) {
         let answer;
         try {
@@ -138,52 +124,27 @@
       },
     };
 
-    // Message vers une conversation : consigne au premier message, images avec les résultats d'outils.
+    // Message vers une conversation : images jointes aux résultats d'outils. La consigne des
+    // serveurs MCP vit dans les instructions personnalisées du compte (voir notes.js).
     const prepare = (url, options) => {
       const path = url.slice(API.length).split('?')[0];
       if (!/^\/chats\/(stream|[0-9a-f-]{36})$/.test(path)) return options;
       const body = JSON.parse(options.body);
-      if (body.toolResults?.length) {
-        const files = [];
-        for (const [name, file] of captures) {
-          if (body.toolResults.some((r) => r.output?.includes(name))) {
-            files.push(file);
-            captures.delete(name);
-          }
+      if (!Array.isArray(body.toolResults) || !body.toolResults.length) return options;
+      const files = [];
+      for (const [name, file] of captures) {
+        if (body.toolResults.some((r) => r.output?.includes(name))) {
+          files.push(file);
+          captures.delete(name);
         }
-        if (!files.length) return options;
-        body.files = [...(body.files ?? []), ...files];
-      } else {
-        const chat = path === '/chats/stream' ? body.chatId : path.slice(7);
-        const field = path === '/chats/stream' ? 'initialContent' : 'content';
-        const able = ready && servers.length > 0 && body.clientTools?.includes('run_command');
-        if (!able || told.has(chat) || !body[field]) return options;
-        told.add(chat);
-        // Consigne propre au serveur Roblox Studio, ajoutée seulement s'il est configuré.
-        const roblox = servers.some((name) => /^roblox_studio$/i.test(String(name)));
-        body[field] +=
-          '\n\n(Des serveurs MCP locaux sont installés sur mon PC et branchés dans FS Plus : ' +
-          servers.join(', ') +
-          '. Ton outil run_command peut les utiliser : `fsmcp list` liste leurs outils, ' +
-          '`fsmcp find <mot>` cherche un outil par mot, ' +
-          "`fsmcp tools <serveur> [mot]` donne les arguments d'un outil, et " +
-          "`fsmcp call <serveur> <outil> '<json>'` appelle un outil. Si un serveur ne répond pas ou " +
-          'bloque, `fsmcp ping <serveur>` mesure sa réponse et `fsmcp restart <serveur>` le relance. ' +
-          "Si un outil n'a qu'un seul " +
-          'texte ou code (par exemple execute_blender_code), ne mets pas de JSON : écris ' +
-          '`fsmcp call blender execute_blender_code` suivi du code directement, même sur plusieurs ' +
-          'lignes. Lance toujours la commande fsmcp telle quelle, sans python ni heredoc. ' +
-          'Utilise-les quand ma demande en a besoin ; si un appel échoue, dis-le simplement.' +
-          (roblox
-            ? " Pour Roblox Studio : commence par `fsmcp call Roblox_Studio list_roblox_studios '{}'` (pas d'autre argument), puis passe l'`id` du Studio dans `studio_id` à chaque autre outil Roblox. Si la liste est vide, dis à l'utilisateur d'ouvrir Roblox Studio et d'activer « Enable Studio as MCP server » dans Assistant > … > Manage MCP Servers (ou Settings > MCP Servers). Si un Studio indique `state: \"Place is not open\"`, ouvre un projet avec `list_place` puis `open_place`, ou demande à l'utilisateur d'en ouvrir un."
-            : '') +
-          ')';
       }
+      if (!files.length) return options;
+      body.files = [...(body.files ?? []), ...files];
       return { ...options, body: JSON.stringify(body) };
     };
 
     window.fetch = function (input, options) {
-      // Appels des Colocs : ni consigne ni interception.
+      // Appels des Colocs : aucune interception.
       if (window.__fspColocCall) return real.call(window, input, options);
       const url = typeof input === 'string' ? input : (input?.href ?? '');
       if (options?.method === 'POST' && typeof options.body === 'string') {

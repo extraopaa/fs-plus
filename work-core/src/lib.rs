@@ -3,6 +3,7 @@
 //! Tout reste dans le dossier de travail choisi dans l'application. Les sauvegardes
 //! pour annuler sont dans `<données FS Plus>/work` ; rien n'est envoyé sur le réseau.
 
+pub mod codex;
 mod drop;
 mod files;
 mod git;

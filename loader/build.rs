@@ -35,17 +35,21 @@ fn main() {
     println!("cargo:rerun-if-changed={}", glue.display());
     println!("cargo:rerun-if-changed={}", module.display());
     println!("cargo:rerun-if-changed=../loader/src/page.js");
+    println!("cargo:rerun-if-changed=../loader/src/notes.js");
     println!("cargo:rerun-if-changed=../loader/src/pc.js");
     println!("cargo:rerun-if-changed=../loader/src/follow.js");
     println!("cargo:rerun-if-changed=../loader/src/actions.js");
     println!("cargo:rerun-if-changed=../loader/src/mcp.js");
+    println!("cargo:rerun-if-changed=../loader/src/appqueue.js");
+    println!("cargo:rerun-if-changed=../loader/src/import.js");
     println!("cargo:rerun-if-changed=src/shim.js");
     println!("cargo:rerun-if-changed=src/work/work.css");
     println!("cargo:rerun-if-changed=src/work/colocs.css");
     println!("cargo:rerun-if-changed=src/work/plan.css");
     println!("cargo:rerun-if-changed=src/work/extras.css");
     println!("cargo:rerun-if-changed=src/work/quota.css");
-    for part in ["logic.js", "ui.js", "skills.js", "market.js", "colocs-core.js", "colocs.js", "plan-core.js", "quota-core.js", "plan.js", "comp.js", "app.js", "extras-core.js", "extras.js", "quota.js"] {
+    println!("cargo:rerun-if-changed=src/work/import.css");
+    for part in ["logic.js", "ui.js", "skills.js", "market.js", "colocs-core.js", "colocs.js", "plan-core.js", "quota-core.js", "import-core.js", "plan.js", "comp.js", "app.js", "extras-core.js", "extras.js", "quota.js"] {
         println!("cargo:rerun-if-changed=src/work/{part}");
     }
     let read = |path: &Path| {
@@ -71,8 +75,12 @@ fn main() {
             css.push('\n');
             css.push_str(&extra);
         }
+        if let Ok(extra) = fs::read_to_string(work_dir.join("import.css")) {
+            css.push('\n');
+            css.push_str(&extra);
+        }
         work.push_str(&format!("window.__fspWorkCss = \"{}\";\n", escape(&css)));
-        for part in ["logic.js", "ui.js", "skills.js", "market.js", "colocs-core.js", "colocs.js", "plan-core.js", "quota-core.js", "plan.js", "comp.js", "app.js", "extras-core.js", "extras.js", "quota.js"] {
+        for part in ["logic.js", "ui.js", "skills.js", "market.js", "colocs-core.js", "colocs.js", "plan-core.js", "quota-core.js", "import-core.js", "plan.js", "comp.js", "app.js", "extras-core.js", "extras.js", "quota.js"] {
             if let Ok(source) = fs::read_to_string(work_dir.join(part)) {
                 work.push_str(&source);
                 work.push('\n');
@@ -80,11 +88,14 @@ fn main() {
         }
     }
     let page = read(Path::new("../loader/src/page.js"))
+        .replace("/*NOTES*/", &guard("consignes", &read(Path::new("../loader/src/notes.js"))))
         .replace("/*PC*/", &guard("pc", &read(Path::new("../loader/src/pc.js"))))
         .replace("/*FOLLOW*/", &guard("suivi", &read(Path::new("../loader/src/follow.js"))))
         .replace("/*ACTIONS*/", &guard("cartes", &read(Path::new("../loader/src/actions.js"))))
         .replace("/*MCP*/", &guard("mcp", &read(Path::new("../loader/src/mcp.js"))))
         .replace("/*WORK*/", &guard("mode Work", &work))
+        .replace("/*QUEUE*/", &guard("file app", &read(Path::new("../loader/src/appqueue.js"))))
+        .replace("/*IMPORT*/", &guard("import", &read(Path::new("../loader/src/import.js"))))
         .replace("/*MODULE*/", &read(&module))
         .replace("/*GLUE*/", &read(&glue));
     fs::write(

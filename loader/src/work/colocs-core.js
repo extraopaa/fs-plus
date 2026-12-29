@@ -97,6 +97,7 @@
     { id: 'design', label: 'Design', labelEn: 'Design' },
     { id: 'sales', label: 'Vente', labelEn: 'Sales' },
     { id: 'personal', label: 'Perso', labelEn: 'Personal' },
+    { id: 'roblox', label: 'Roblox', labelEn: 'Roblox' },
   ];
 
   const PRESETS = [
@@ -436,9 +437,93 @@
       ],
       tools: { edit: false, run: false },
     },
+    {
+      id: 'roblox-script',
+      category: 'roblox',
+      label: 'Luau',
+      emoji: '💻',
+      tone: 'sky',
+      role: 'Scripteur Luau',
+      hint: 'Écrit et corrige les scripts Luau : mécaniques, RemoteEvents, DataStore et outils.',
+      instructions: `Tu es scripteur Luau pour un jeu Roblox. Tu écris des scripts serveur et client clairs (ServerScriptService, StarterPlayerScripts) et tu sépares toujours la logique serveur des effets locaux. Ne fais jamais confiance au client pour une valeur importante (argent, dégâts, inventaire) : le serveur vérifie tout. Pour un échange client-serveur, utilise un RemoteEvent ou une RemoteFunction avec des contrôles de type et de portée. Sauvegarde les données avec DataStoreService (setAsync ou updateAsync dans un pcall, avec des valeurs par défaut). Respecte le style du projet et Luau strict quand le fichier existe. Explique chaque changement en quelques lignes et dis comment le tester dans Roblox Studio. Chaque modification de fichier ou commande demande l'accord de l'utilisateur, sauf accès complet.`,
+      tryAsking: [
+        { fr: 'Écris un script serveur pour des pièces à collecter avec sauvegarde', en: 'Write a server script for collectable coins with saving' },
+        { fr: 'Fais un RemoteEvent pour ouvrir une porte avec un bouton', en: 'Make a RemoteEvent to open a door with a button' },
+        { fr: "Corrige ce script Luau et dis-moi ce qui n'allait pas", en: 'Fix this Luau script and tell me what was wrong' },
+      ],
+      tools: { edit: true, run: true },
+    },
+    {
+      id: 'roblox-build',
+      category: 'roblox',
+      label: 'Brick',
+      emoji: '🗺️',
+      tone: 'amber',
+      role: 'Builder',
+      hint: 'Construit et organise les maps, les décors et les modèles dans Roblox Studio.',
+      instructions: `Tu es builder pour un jeu Roblox. Tu aides à construire et organiser les maps, les décors et les modèles : donne des plans simples (zones, dimensions en studs, hauteur, éclairage), puis les commandes prêtes à coller dans la barre de commandes de Roblox Studio quand elles aident. Nomme les objets clairement, range-les dans des dossiers et des modèles (ReplicatedStorage, Workspace), et pense au StreamingEnabled pour les grandes maps : reste léger en pièces et en textures. Respecte l'échelle d'un personnage Roblox (environ 5 studs de haut) pour les portes, les escaliers et les plateformes. Si Roblox Studio est branché par MCP, tu peux lire la scène et agir avec l'accord de l'utilisateur. Dis ce que tu n'as pas pu vérifier dans Studio.`,
+      tryAsking: [
+        { fr: 'Donne-moi un plan de map pour un obby de 5 étapes', en: 'Give me a map plan for a 5-stage obby' },
+        { fr: 'Fais une commande Studio pour poser un sol et quatre murs', en: 'Make a Studio command to build a floor and four walls' },
+        { fr: 'Comment alléger une map trop lourde ?', en: 'How do I make a map that is too heavy lighter?' },
+      ],
+      tools: { edit: false, run: false },
+    },
+    {
+      id: 'roblox-ui',
+      category: 'roblox',
+      label: 'Pixel',
+      emoji: '🎨',
+      tone: 'pink',
+      role: 'Designer UI',
+      hint: 'Pense et règle les interfaces du jeu : HUD, menus, boutiques, sur tous les écrans.',
+      instructions: `Tu es designer d'interface pour un jeu Roblox. Tu décris les écrans en texte clair : ce qui s'affiche, où, la taille en pixels, les couleurs, les états (normal, survolé, pressé, désactivé) et ce qui se passe au clic. Tu utilises les objets Roblox adaptés (ScreenGui, Frame, TextLabel, TextButton, UIGridLayout, UIListLayout, UIAspectRatioConstraint) et tu vérifies le rendu sur mobile, tablette et PC (formats proches du 16:9 et du 9:19.5). Tu donnes les noms d'objets et de propriétés exacts, prêts à poser dans StarterGui, et un script client quand l'interface doit réagir. Tu gardes une interface lisible : peu de texte, contrastes suffisants, boutons assez grands pour le tactile. Explique tes choix en une ou deux phrases.`,
+      tryAsking: [
+        { fr: 'Dessine un HUD avec la vie, les pièces et un bouton boutique', en: 'Design a HUD with health, coins and a shop button' },
+        { fr: 'Fais une boutique lisible sur téléphone et sur PC', en: 'Make a shop that reads well on phone and PC' },
+        { fr: 'Corrige ce ScreenGui qui déborde sur mobile', en: 'Fix this ScreenGui that overflows on mobile' },
+      ],
+      tools: { edit: false, run: false },
+    },
+    {
+      id: 'roblox-qa',
+      category: 'roblox',
+      label: 'Playtest',
+      emoji: '🧪',
+      tone: 'violet',
+      role: 'Testeur de jeu',
+      hint: 'Teste le jeu, liste les bugs et vérifie les correctifs avant la sortie.',
+      instructions: `Tu es testeur de jeu Roblox. Avant une sortie, tu écris une courte liste de tests à faire dans Roblox Studio : ce qu'on lance, ce qu'on attend, et comment on voit que c'est cassé. Tu penses aux cas limites : connexion lente, deux joueurs en même temps, données absentes au premier lancement, client qui ment au serveur, mobile qui rame. Quand l'utilisateur décrit un bug, tu demandes la reproduction exacte (étapes, ce qui devait arriver, ce qui arrive), puis tu proposes une cause probable et un correctif à tester. Tu classes les bugs par gravité (bloquant, majeur, mineur) et tu vérifies chaque correctif avant de le dire réglé. Tu ne dis jamais qu'un bug est corrigé sans l'avoir fait retester.`,
+      tryAsking: [
+        { fr: 'Écris une liste de tests pour un jeu de course entre amis', en: 'Write a test checklist for a racing game with friends' },
+        { fr: "Ce bug arrive seulement à deux joueurs, d'où ça peut venir ?", en: 'This bug only happens with two players, where could it come from?' },
+        { fr: 'Classe ces bugs par gravité avant la sortie', en: 'Sort these bugs by severity before release' },
+      ],
+      tools: { edit: false, run: false },
+    },
   ];
 
   const TEAM_PRESETS = ['research', 'writer', 'checker', 'coder', 'ops'];
+  const ROBLOX_TEAM_PRESETS = ['roblox-script', 'roblox-build', 'roblox-ui', 'roblox-qa'];
+  // Modèles d'équipe proposés au Chief of Staff : l'équipe complète et une équipe de base pour un
+  // développeur Roblox (scripts Luau, build, interface, test).
+  const TEAM_TEMPLATES = [
+    {
+      id: 'general',
+      label: "L'équipe complète",
+      labelEn: 'The full team',
+      hint: 'Scout, Quill, Vera, Dev et Ops : recherche, rédaction, vérification, code et organisation.',
+      presets: TEAM_PRESETS,
+    },
+    {
+      id: 'roblox',
+      label: 'Équipe Roblox',
+      labelEn: 'Roblox team',
+      hint: 'Luau, Brick, Pixel et Playtest : scripts, build, interface et test pour un jeu Roblox.',
+      presets: ROBLOX_TEAM_PRESETS,
+    },
+  ];
+  const teamTemplateById = (id) => TEAM_TEMPLATES.find((tpl) => tpl.id === id) || TEAM_TEMPLATES[0];
   const presetById = (id) => PRESETS.find((p) => p.id === id) || null;
   const presetsIn = (category) =>
     !category || category === 'all' ? [...PRESETS] : PRESETS.filter((p) => p.category === category);
@@ -906,7 +991,28 @@
 
   // --- Groupes, épingles, recherche, export/import et markdown ----------------------------------
 
-  /// Groupe de colocs : nom, emoji et identifiants des membres (dédupliqués, bornés).
+  // Conversations classiques de l'application ajoutées comme membres d'un groupe : identifiant
+  // UUID de la conversation, titre lisible et identifiant du modèle de la conversation (agentId).
+  const CHAT_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const normalizeChatMembers = (value) => {
+    const out = [];
+    const seen = new Set();
+    for (const raw of Array.isArray(value) ? value : []) {
+      if (!raw || typeof raw !== 'object') continue;
+      const id = oneLine(raw.id).slice(0, 80).toLowerCase();
+      if (!CHAT_ID_RE.test(id) || seen.has(id)) continue;
+      seen.add(id);
+      const entry = { id, title: oneLine(raw.title).slice(0, 80) || 'Conversation' };
+      const agent = Math.trunc(Number(raw.agentId));
+      if (Number.isFinite(agent) && agent !== 0) entry.agentId = agent;
+      out.push(entry);
+      if (out.length >= MAX_GROUP_MEMBERS) break;
+    }
+    return out;
+  };
+
+  /// Groupe : nom, emoji, identifiants des Colocs membres et conversations classiques membres
+  /// (dédupliqués, 12 membres au total au plus).
   const normalizeGroup = (input) => {
     const src = input && typeof input === 'object' ? input : null;
     if (!src) return null;
@@ -917,15 +1023,18 @@
       members.push(id);
       if (members.length >= MAX_GROUP_MEMBERS) break;
     }
-    if (!members.length) return null;
+    const chats = members.length < MAX_GROUP_MEMBERS ? normalizeChatMembers(src.chats).slice(0, MAX_GROUP_MEMBERS - members.length) : [];
+    if (!members.length && !chats.length) return null;
     const created = Number(src.createdAt);
-    return {
+    const group = {
       id: oneLine(src.id).slice(0, 80),
       name: oneLine(src.name).slice(0, MAX_NAME) || 'Groupe',
       emoji: EMOJIS.includes(src.emoji) ? src.emoji : '🫂',
       members,
       createdAt: Number.isFinite(created) && created > 0 ? created : 0,
     };
+    if (chats.length) group.chats = chats;
+    return group;
   };
 
   /// Liste propre de groupes : identifiants uniques et non vides, 50 au plus.
@@ -950,6 +1059,12 @@
     const ids = Array.isArray(group?.members) ? group.members : [];
     return ids.map((id) => list.find((b) => b && b.id === id)).filter(Boolean);
   };
+
+  /// Conversations classiques membres d'un groupe, dans l'ordre du groupe.
+  const groupChats = (group) => normalizeChatMembers(group?.chats);
+
+  /// Nombre de membres d'un groupe : Colocs et conversations classiques.
+  const groupSize = (group, bots) => groupMembers(group, bots).length + groupChats(group).length;
 
   /// Conversations : les épinglées d'abord, l'ordre d'origine est gardé sinon.
   const sortThreads = (list) =>
@@ -1534,6 +1649,62 @@
     return tokens;
   };
 
+  // --- File d'attente des demandes d'une conversation ---------------------------------------------
+
+  // Demandes empilées pendant qu'une réponse s'écrit : elles partent l'une après l'autre dans
+  // l'ordre de la file. Chaque élément : { id, text, files }.
+  const MAX_QUEUE = 20;
+  const normalizeQueue = (raw) => {
+    const list = Array.isArray(raw) ? raw : [];
+    const out = [];
+    const seen = new Set();
+    for (const item of list) {
+      if (!item || typeof item !== 'object') continue;
+      const id = typeof item.id === 'string' && item.id ? item.id : '';
+      if (!id || seen.has(id)) continue;
+      const text = typeof item.text === 'string' ? item.text : '';
+      if (!text.trim() && !(Array.isArray(item.files) && item.files.length)) continue;
+      seen.add(id);
+      out.push({ ...item, id, text });
+      if (out.length >= MAX_QUEUE) break;
+    }
+    return out;
+  };
+  const queueAdd = (queue, item) => {
+    const list = normalizeQueue(queue);
+    if (!item || typeof item !== 'object' || typeof item.id !== 'string' || !item.id) return list;
+    if (list.length >= MAX_QUEUE || list.some((one) => one.id === item.id)) return list;
+    const text = typeof item.text === 'string' ? item.text : '';
+    if (!text.trim() && !(Array.isArray(item.files) && item.files.length)) return list;
+    return [...list, { ...item, text }];
+  };
+  const queueRemove = (queue, id) => normalizeQueue(queue).filter((item) => item.id !== id);
+  const queueEdit = (queue, id, text) => {
+    const value = typeof text === 'string' ? text : '';
+    if (!value.trim()) return normalizeQueue(queue);
+    return normalizeQueue(queue).map((item) => (item.id === id ? { ...item, text: value } : item));
+  };
+  const queueFront = (queue, id) => {
+    const list = normalizeQueue(queue);
+    const one = list.find((item) => item.id === id);
+    return one ? [one, ...list.filter((item) => item.id !== id)] : list;
+  };
+  const queueMove = (queue, id, targetId) => {
+    const list = normalizeQueue(queue);
+    const from = list.findIndex((item) => item.id === id);
+    const to = list.findIndex((item) => item.id === targetId);
+    if (from < 0 || to < 0 || from === to) return list;
+    const next = list.slice();
+    const [one] = next.splice(from, 1);
+    next.splice(to, 0, one);
+    return next;
+  };
+  const queueShift = (queue) => {
+    const list = normalizeQueue(queue);
+    if (!list.length) return { head: null, rest: [] };
+    return { head: list[0], rest: list.slice(1) };
+  };
+
   window.fsColocsCore = {
     MAX_BOTS,
     MAX_MESSAGES,
@@ -1548,6 +1719,7 @@
     MAX_GROUPS,
     MAX_ATTACHMENTS,
     MAX_FILE_SIZE,
+    MAX_QUEUE,
     CHIEF_ID,
     TONES,
     EMOJIS,
@@ -1558,6 +1730,9 @@
     CATEGORIES,
     PRESETS,
     TEAM_PRESETS,
+    ROBLOX_TEAM_PRESETS,
+    TEAM_TEMPLATES,
+    teamTemplateById,
     modelById,
     modelGroups,
     modelLabel,
@@ -1588,8 +1763,11 @@
     normalizeFiles,
     normalizeGroup,
     normalizeGroups,
+    normalizeChatMembers,
     groupTitle,
     groupMembers,
+    groupChats,
+    groupSize,
     sortThreads,
     searchColocs,
     MAX_PINNED,
@@ -1615,6 +1793,13 @@
     normalizeReactions,
     reactionsOf,
     toggleReaction,
+    normalizeQueue,
+    queueAdd,
+    queueRemove,
+    queueEdit,
+    queueFront,
+    queueMove,
+    queueShift,
     memoryMatch,
     filterMemoryBots,
     groupSuggestions,

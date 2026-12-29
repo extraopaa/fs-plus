@@ -1,0 +1,30 @@
+/* Import de conversations : choix ChatGPT / Codex dans la fenêtre « Importer une conversation ». */
+.fsw-imp-choice { display: flex; gap: 8px; margin: 0 0 16px; }
+.fsw-imp-tab { appearance: none; -webkit-appearance: none; flex: 1 1 0; display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 42px; margin: 0; padding: 0 12px; border: 1px solid var(--border, #e4e4e7); border-radius: 12px; background: transparent; color: var(--muted-foreground, #71717a); font: inherit; font-size: 14px; font-weight: 500; line-height: 1; cursor: pointer; transition: border-color .15s ease, background-color .15s ease, color .15s ease; }
+.fsw-imp-tab:hover { color: var(--foreground, #09090b); background: var(--muted, rgba(127, 127, 127, .08)); }
+.fsw-imp-tab[aria-selected="true"] { border-color: var(--primary, #18181b); background: var(--muted, rgba(127, 127, 127, .1)); color: var(--foreground, #09090b); box-shadow: inset 0 0 0 1px var(--primary, #18181b); }
+.fsw-imp-tab:focus-visible { outline: 2px solid var(--ring, #6366f1); outline-offset: 2px; }
+.fsw-imp-ico { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; flex: none; }
+.fsw-imp-ico svg { display: block; width: 18px; height: 18px; }
+.fsw-imp-panel[hidden], .fsw-imp-error[hidden] { display: none !important; }
+.fsw-imp-codex form { display: none !important; }
+.fsw-imp-codex [data-fsw-imp-desc] { display: none !important; }
+.fsw-imp-desc { margin: 0 0 14px; color: var(--muted-foreground, #71717a); font-size: 13px; line-height: 1.5; }
+.fsw-imp-field { display: flex; align-items: center; gap: 6px; height: 48px; padding: 0 6px 0 12px; border: 1px solid var(--border, #e4e4e7); border-radius: 12px; background: var(--background, #fff); transition: border-color .15s ease, box-shadow .15s ease; }
+.fsw-imp-field:focus-within { border-color: var(--ring, #6366f1); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring, #6366f1) 30%, transparent); }
+.fsw-imp-field.is-ok { border-color: #22c55e; }
+.fsw-imp-field.is-bad { border-color: var(--destructive, #dc2626); }
+.fsw-imp-link { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; flex: none; color: var(--muted-foreground, #71717a); }
+.fsw-imp-link svg { display: block; width: 16px; height: 16px; }
+.fsw-imp-field input { flex: 1 1 auto; width: 100%; min-width: 0; height: 100%; margin: 0; padding: 0 4px; border: 0; outline: 0; background: transparent; color: var(--foreground, #09090b); font: inherit; font-size: 14px; line-height: 1.4; box-shadow: none; }
+.fsw-imp-field input::placeholder { color: var(--muted-foreground, #71717a); opacity: .8; }
+.fsw-imp-paste { appearance: none; -webkit-appearance: none; flex: none; display: inline-flex; align-items: center; gap: 6px; height: 34px; margin: 0; padding: 0 10px; border: 0; border-radius: 9px; background: var(--muted, rgba(127, 127, 127, .12)); color: var(--foreground, #09090b); font: inherit; font-size: 12px; font-weight: 500; cursor: pointer; }
+.fsw-imp-paste:hover { background: var(--border, rgba(127, 127, 127, .2)); }
+.fsw-imp-paste:focus-visible { outline: 2px solid var(--ring, #6366f1); outline-offset: 2px; }
+.fsw-imp-paste .fsw-imp-ico, .fsw-imp-paste .fsw-imp-ico svg { width: 14px; height: 14px; }
+.fsw-imp-error { margin: 8px 0 0; color: var(--destructive, #dc2626); font-size: 12px; line-height: 1.45; }
+.fsw-imp-submit { appearance: none; -webkit-appearance: none; display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 46px; margin: 18px 0 0; padding: 0 16px; border: 0; border-radius: 12px; background: var(--primary, #18181b); color: var(--primary-foreground, #fafafa); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; transition: opacity .15s ease, filter .15s ease; }
+.fsw-imp-submit:hover:not(:disabled) { filter: brightness(1.08); }
+.fsw-imp-submit:disabled { opacity: .45; cursor: default; }
+.fsw-imp-submit:focus-visible { outline: 2px solid var(--ring, #6366f1); outline-offset: 2px; }
+.fsw-imp-submit .fsw-imp-ico svg { width: 16px; height: 16px; }

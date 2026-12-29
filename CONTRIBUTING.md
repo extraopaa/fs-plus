@@ -24,6 +24,23 @@ boutons gardent la même place (`top` et `right` à 8 px) dans une fenêtre norm
 restent ainsi sur la ligne du bouton « + » de l'en-tête. Sur macOS, sans ce message, la taille de la
 page sert de repli.
 
+### Consignes FS Plus (`loader/src/notes.js`)
+
+Les consignes données à l'IA (contrôle du PC, serveurs MCP locaux) ne sont plus ajoutées à la fin du
+premier message de chaque conversation : `loader/src/notes.js` (isolé par `guard("consignes")`,
+placé avant `pc.js` dans `page.js` donc wrapper `fetch` le plus proche du réseau) tient un bloc
+`<fsplus>…</fsplus>` à la fin de `customInstructions` (`GET` puis `PATCH /user/instructions` avec le
+jeton `desktop_session`) sans toucher au texte personnel. Le bloc est recalculé (débounce 700 ms,
+5 réessais) d'après les messages du pont : `fsplus:control:ready` (contrôle du PC prêt, sinon la
+consigne est retirée) et `fsplus:mcp-servers:{"servers": [...]}` (liste des serveurs, envoyée quand
+la page est prête et après chaque commande). Le texte conditionne chaque consigne à la présence de
+`run_command` (« Quand ton outil run_command est disponible… sinon, ignore cette consigne ») car les
+instructions personnalisées s'appliquent aussi hors FS Plus. Les anciennes conversations gardent la
+consigne dans leurs messages : sur `GET /chats/{uuid}`, `stripChat`/`stripNotes` retirent les
+paragraphes finaux `(FS Plus …)` et `(Des serveurs MCP …)` (plusieurs à la suite possibles, texte
+entre parenthèses du message intact) et renvoient une `Response` recopiée. Tests :
+`node --test tools/notes.test.mjs`.
+
 ### MCP locaux
 
 FS Plus donne à l'IA les serveurs MCP installés sur le PC (Blender, Roblox Studio...) sans serveur
@@ -32,10 +49,9 @@ La page (`loader/src/mcp.js`, isolé par `guard("mcp")`, placé avant le mode Wo
 s'appliquent) intercepte `desktop_tools_run` quand `name` vaut `run_command` et que la commande
 commence par `fsmcp`, envoie `fsplus:mcp:<numéro>|<commande>` au natif, puis renvoie la réponse
 `{id, ok, text, image, mime}` (`fsplus:mcp:<json>`) à l'application ; une image est téléversée en
-fichier du compte et jointe au message suivant comme pour le contrôle du PC. Au premier message
-d'une conversation (si `clientTools` contient `run_command`), `mcp.js` ajoute une courte consigne
-avec les noms des serveurs (`fsplus:mcp-servers:{"servers": [...]}`, envoyé quand la page est prête
-et après chaque commande).
+fichier du compte et jointe au message suivant comme pour le contrôle du PC. La consigne avec les
+noms des serveurs (`fsplus:mcp-servers:{"servers": [...]}`) est écrite par `notes.js` dans les
+instructions personnalisées, pas dans les messages.
 
 Tout est dans `work-core/src/mcp.rs` (partagé Windows/macOS). FS Plus est autonome : il lit
 uniquement son propre fichier `<données FS Plus>/mcp.json` (format `mcpServers` : `command`,
@@ -94,7 +110,7 @@ MCP). Le pont `mcpcfg` accepte deux opérations de plus : `roblox_check` ->
 `{ "roblox": {...} }` et `roblox_connect` -> `{ "servers": [...], "roblox": {...} }`
 (`loader/src/mcp.rs` et `mac/src/mcp.rs`). La page interroge `roblox_check` toutes les 3 s (8 s une
 fois connecté) tant que le panneau MCP est ouvert ; la carte n'est redessinée que quand son état
-change (`mcpCfgRobloxPaint`). `loader/src/mcp.js` ajoute aussi à la consigne des serveurs locaux,
+change (`mcpCfgRobloxPaint`). `loader/src/notes.js` ajoute aussi à la consigne des serveurs locaux,
 quand `Roblox_Studio` est présent, de commencer par `fsmcp call Roblox_Studio list_roblox_studios
 '{}'`, de passer l'`id` du Studio en `studio_id` à chaque outil Roblox et d'ouvrir un projet
 (`list_place` puis `open_place`) si `state` vaut « Place is not open ». Tests :
@@ -397,8 +413,8 @@ le mémo de `loader/src/pc.js` les cite. Tests : `cargo test --manifest-path loa
 
 L'IA lance `fsplus …` avec `run_command`, un outil de l'application. `loader/src/pc.js` reconnaît cette
 commande et la transmet à `loader/src/control/`, qui agit puis capture l'écran. La page envoie la capture
-dans les fichiers du compte et la joint au résultat. Aucun port n'est ouvert. La note ajoutée au premier
-message de la conversation donne le mémo des commandes ; `pc.js` abandonne une réponse native après
+dans les fichiers du compte et la joint au résultat. Aucun port n'est ouvert. Le mémo des commandes
+vit dans les instructions personnalisées du compte (bloc écrit par `notes.js`) ; `pc.js` abandonne une réponse native après
 120 s (message clair, sans laisser l'attente bloquée).
 
 Les commandes `fsplus` sont les mêmes sur Windows et sur Mac (`HELP` dans
@@ -453,6 +469,8 @@ latérale n'est remesurée que toutes les ~450 ms ; sans génération connue, l'
 de suite. Le suivi garde aussi la tâche vivante quand on quitte la conversation : `window.fetch`
 mémorise le signal d'abandon des envois (`/chats/stream`, `/chats/{id}`), `AbortController.abort`
 ignore l'abandon d'un signal suivi sauf après un `POST /chats/{id}/stream/cancel` récent, et
+les appels des modules internes (`window.__fspColocCall` : Colocs, Plan, MCP) ne sont ni suivis ni
+gardés (leur `abort` passe normalement), et
 `francestudent:start-new-chat` est bloqué tant qu'une tâche de la conversation est vivante. Un
 clone de chaque flux (envoi, reprise) nourrit l'état `lives` (étapes, outils, texte, chrono) :
 pastille en bas à droite hors de la conversation, carte `#fsw-follow-live` dans la conversation
@@ -705,11 +723,14 @@ côté du mode Work.
   modèles FranceStudent IA (`{id, apiId, label, provider}`), avec `resolveModel(profileModel,
   appModel)`, `modelLabel`, `modelGroups`, `supportsTools` et `toolsFor(profile, model)` (seuls
   OpenAI et Anthropic reçoivent des outils, comme dans l'app officielle ; Ministral 3 14B répond en
-  texte seul). `PRESETS` contient 21 modèles : les 18 bots repris de `ready-bots.ts` et adaptés en
+  texte seul). `PRESETS` contient 25 modèles : les 18 bots repris de `ready-bots.ts` et adaptés en
   français (`id`, `category`, `label`, `emoji`, `tone`, `role`, `hint`, `instructions`, `tryAsking`,
-  `tools`), puis 3 modèles propres à FS Plus (`revisions`, `emploi`, `budget`) ; `CATEGORIES` leurs
-  6 catégories, `TEAM_PRESETS` l'équipe proposée et `createChief()` le profil Colocs Chief of Staff
-  (`chief: true`, non supprimable, emoji 🫂). `normalizeProfile` borne aussi
+  `tools`), puis 3 modèles propres à FS Plus (`revisions`, `emploi`, `budget`) et 4 modèles Roblox
+  (`roblox-script`, `roblox-build`, `roblox-ui`, `roblox-qa` : Luau, Brick, Pixel, Playtest) ;
+  `CATEGORIES` leurs 7 catégories (dont `roblox`), `TEAM_PRESETS` l'équipe complète,
+  `ROBLOX_TEAM_PRESETS` et `TEAM_TEMPLATES` les modèles d'équipe (`general`, `roblox`,
+  `teamTemplateById`) et `createChief()` le profil Colocs Chief of Staff (`chief: true`, non
+  supprimable, emoji 🫂). `normalizeProfile` borne aussi
   `model` (0 = modèle de l'application), `memory` (4000 caractères), `access` (`ask` ou `full`),
   `grants`, `chief` et `presetId`. Il migre aussi automatiquement un ancien profil chief nommé
   `MausBot` vers `Colocs` (nom et emoji 🫂, et préfixe des instructions). Approbations : `grantKey`, `isGranted`, `addGrant`,
@@ -726,7 +747,9 @@ côté du mode Work.
   épinglées (`pinned`) en tête ; chaque conversation garde `pinned` et `archived`. Recherche :
   `searchColocs({bots, groups, threads, query})` cherche sans accents dans les noms, rôles,
   mémoires, titres et messages (groupes compris) et renvoie au plus 40 résultats cliquables
-  (`{kind, ownerId, threadId, name, emoji, title, snippet}`). Profils : `profileExport(profile)` et
+  (`{kind, ownerId, threadId, name, emoji, title, snippet}`). File d'attente : `MAX_QUEUE` 20,
+  `normalizeQueue`, `queueAdd`, `queueRemove`, `queueEdit`, `queueFront`, `queueMove` et
+  `queueShift` manipulent une liste `[{ id, text, files }]` sans la modifier. Profils : `profileExport(profile)` et
   `parseProfileFile(raw)` lisent et écrivent le JSON `fsplus-coloc` version 1 (sans id, ni chief, ni
   grants ; un profil importé est recréé avec un id neuf). Export : `threadToMarkdown(owner,
   messages, french)` produit le Markdown d'une conversation de Coloc ou de groupe (pièces jointes et
@@ -749,14 +772,25 @@ côté du mode Work.
   Délégation : le bouton **Déléguer** du compositeur envoie la question à un autre Coloc (son
   modèle, sa mémoire, ses instructions, sans outils), la réponse coule dans un message `role:
   'delegate'` de la conversation d'origine (« Colocs → Scout ») et peut être arrêtée.
-  Groupes : bouton **Nouveau groupe** (`fsw-cl-new-grp`), modale (nom, emoji, 2 à 12 membres),
+  Groupes : bouton **Nouveau groupe** (`fsw-cl-new-grp`), modale (nom, emoji, 2 à 12 membres :
+  Colocs et/ou conversations classiques, `group.chats = [{id, title, agentId}]`, choisies dans
+  la liste du compte `GET /chats?limit=40&sortedBy=lastMessageAt` avec `cursor_chat_id` pour la
+  suite ; une conversation membre reçoit la question par `POST /chats/{id}`
+  `{content, enableCanvas, enableWebSearch, agentId, files}` et sa réponse arrive en carte
+  `role: 'group'` avec `botId: 'chat:<uuid>'` ; cette conversation n'est jamais supprimée),
   `state.groups` sauvegardé dans `fsp-colocs:groups`, section **Groupes** de la barre latérale,
   envoi à tous les membres en parallèle (`Promise.allSettled`, un `AbortController` par membre,
   `run.controllers`), streaming carte par carte (`role: 'group'` avec `botId`, `name`, `emoji`,
   `text`, `state`), **Stop** global et erreurs par membre ; les membres répondent en texte seul
   (sans `clientTools`), avec `buildPrompt` et leur propre modèle et mémoire. Autres fonctions :
   trombone et pièces jointes (`MAX_ATTACHMENTS` 10, `MAX_FILE_SIZE` 25 Mo) téléversées vers
-  `/filesv2` puis ajoutées dans `body.files` de `/chats/stream` et `/chats/{id}` ; export de la
+  `/filesv2` puis ajoutées dans `body.files` de `/chats/stream` et `/chats/{id}` ; **file d'attente**
+  par conversation (`state.queues`, `buildQueue` au-dessus du composeur : glisser pour réordonner,
+  **↵** « Envoyer maintenant » via `sendQueuedNow` et `stopThreadRuntime(threadId, true)`, crayon,
+  corbeille) : `submitComposer` empile quand une réponse tourne ou que la file n'est pas vide,
+  `drainQueue` envoie la première demande à la fin de `runTurn`/`runGroupTurn` (sauf après
+  **Arrêter**, qui met la file en pause) et `sendMessage`/`sendGroupMessage` acceptent un
+  `threadId` pour répondre dans la conversation d'origine ; export de la
   conversation en Markdown ; export/import de profil JSON ; **Modifier** un message utilisateur
   (remet le texte et renvoie après suppression de la suite) et **Régénérer** la dernière réponse
   d'un Coloc ; recherche globale dans la barre latérale (`searchColocs`) ; **Épingler** et
@@ -764,12 +798,55 @@ côté du mode Work.
   modale avec **Enregistrer** / **Vider** par Coloc). À la fin d'une réponse (bot ou groupe),
   `sendNotify` appelle `desktop_notify` si la conversation n'est pas affichée (échec ignoré) et
   l'événement `fsw-colocs:reply` (`{ok}`) est émis sur `window` pour le Compagnon.
+- `loader/src/appqueue.js` (slot `/*QUEUE*/`, après le mode Work dans `page.js`) : file d'attente
+  de l'application pour **tous les modes de discussion hors Colocs** (Chat classique et Work).
+  Réutilise `window.fsColocsCore` (`normalizeQueue`, `queueAdd`, `queueRemove`, `queueEdit`,
+  `queueFront`, `queueMove`, `queueShift`, `MAX_QUEUE`) et les styles `.fsw-cl-queue*` de
+  `colocs.css` dans le panneau `#fsp-aq`, inséré avant `.app-composer-bar` (surveillé par
+  `MutationObserver` + `setInterval` 400 ms). Une conversation est occupée quand
+  `[data-testid="stop-button"]` est dans `.app-composer-bar` ou que `#fsw-stop` est visible
+  (`data-stopped` différent de `true`). Pendant ce temps, `keydown` Entrée sur
+  `textarea[data-testid="multimodal-input"]` est intercepté en capture (sauf si le menu Work
+  `#fsw-menu` est ouvert, si `data-fsp-colocs` ou `data-fsp-plan` est sur `<html>`, ou si un
+  autre champ est visé) : le texte est empilé par conversation (`Map` en mémoire, clé = uuid de
+  `/chat/{uuid}`), le champ vidé par le setter natif + événement `input`, le panneau
+  s'affiche. À la fin de la réponse (occupé → libre), `pump()` remplit le champ avec la première
+  demande, clique `[data-testid="send-button"]` (ou Entrée) et remet le brouillon éventuel après
+  l'envoi ; si rien ne part en 2,5 s, la demande revient en tête et la file se met en pause.
+  Arrêter (`stop-button` ou `#fsw-stop`) met la file en pause (`paused`), **↵** (`sendNow`) passe
+  la demande en tête et coupe la réponse en cours (`forceNext`) ; un clic sur Envoyer avec une
+  file en attente empile le texte puis suit la file (`enqueue`). Chaque ligne : glisser pour
+  réordonner, **↵**, crayon, corbeille.
+- `loader/src/import.js` (slot `/*IMPORT*/`, après la file d'attente dans `page.js`) et
+  `loader/src/work/import-core.js` (partie Work, avant `app.js`) : import des conversations. Dans
+  la fenêtre « Importer une conversation » de l'application (`#external-chat-url`, suivie par
+  `MutationObserver`), un sélecteur `.fsw-imp-choice` ajoute **ChatGPT | Codex** (styles
+  `.fsw-imp-*` dans `loader/src/work/import.css`, logos `/icons/openai.svg` et
+  `/icons/codex-openai.svg` en SVG inline). En mode ChatGPT, le formulaire de l'application reste
+  tel quel ; un clic sur son bouton d'envoi arme `pendingChatGpt` et, quand l'application navigue
+  vers `/chat/<uuid>` (hors conversation locale), `window.fsWorkNav.chat()` repasse en mode Chat.
+  En mode Codex : le lien de partage `https://chatgpt.com/s/cx_<32 hex>` est validé par
+  `parseCodexLink`, la transcription publique est lue par l'op native `codex`
+  (`work-core/src/codex.rs`, canal `fsplus:work`, act `fetch` = `GET
+  https://chatgpt.com/backend-api/wham/shared_threads/cx_…`), puis rangée dans `<données FS
+  Plus>/imports/<uuid>.json` (`save`, `load`, `list`, `delete`, clé `chatId`) ;
+  `codexThreadToChat` garde `userMessage` et `agentMessage` (ignore `reasoning` et `fileChange`).
+  L'interception de `window.fetch` (la plus externe, posée après le mode Work) répond à
+  `GET /chats/<id>` (`detailOf`, ou `mergeDetail` = historique local + premier message + messages
+  serveur `slice(1)` une fois la conversation envoyée), injecte les conversations non envoyées
+  dans `GET /chats` (`summaryOf`), gère `PATCH`/`DELETE` locaux et, au premier message
+  (`POST /chats/<id>`), crée la conversation par `POST /chats/stream` avec `chatId` = uuid local
+  et `initialContent` = `buildSeed` (transcription + « Nouveau message : … »), puis renomme par
+  `PATCH /chats/<uuid> {title}`. `openImported` ouvre `/chat/<uuid>` puis `window.fsWorkNav.work()`.
+  Les erreurs (lien invalide, conversation introuvable ou vide) s'affichent dans `.fsw-imp-error`.
+- `tools/import.test.mjs` : tests de `import-core.js` (lien Codex, transcription, contexte du
+  premier message, fusion avec la conversation du serveur).
 - `loader/src/work/colocs.css` : styles `.fsw-cl-*` et `#fsw-colocs` (menus modèle et conversations,
   groupes, messages, pièces jointes, mémoires, palette de recherche, modale, mémoire, délégation,
   carte d'accord). En Liquid Glass (`html[data-lg-on]`), le panneau
   reçoit `data-lg="panel"` et un `backdrop-filter` de flou posés par `glass/src/lib.rs`, avec une
   teinte bleutée translucide définie dans ce fichier.
-- `tools/colocs.test.mjs` : tests de la logique pure (`node --test tools/colocs.test.mjs`), 36 tests
+- `tools/colocs.test.mjs` : tests de la logique pure (`node --test tools/colocs.test.mjs`), 44 tests
   (profils, presets, groupes, pièces jointes, épingles/archives, recherche, profils JSON, Markdown).
 
 Intégration à la barre du haut (`loader/src/work/app.js`) : troisième bouton `#fsw-mode-colocs` de
@@ -793,8 +870,8 @@ ouvre une conversation temporaire côté FranceStudent IA (`POST /chats/stream` 
 `POST /chats/{id}` avec `toolResults`), lit le flux SSE (`response.output_text.delta`, `completed`,
 erreurs), puis supprime la conversation (`DELETE /chats/{id}`) ; l'historique local de la
 conversation est renvoyé dans le prompt. Les appels passent par le wrapper `fetch` avec
-`window.__fspColocCall` pour contourner les préparations de `pc.js`, `mcp.js` et `app.js` (aucune
-consigne Work/PC ajoutée). Outils : `clientTools` n'est envoyé que pour un modèle OpenAI ou
+`window.__fspColocCall` pour contourner les préparations de `pc.js`, `mcp.js` et `app.js` et le
+suivi de `follow.js` (aucune consigne Work/PC ajoutée, arrêt et file d'attente immédiats). Outils : `clientTools` n'est envoyé que pour un modèle OpenAI ou
 Anthropic (`toolsFor`) et l'API n'accepte que les 6 outils fixes (`list_directory`, `read_file`,
 `search_files`, `edit_file`, `write_file`, `run_command`) ; exécution par
 `invoke('desktop_tools_run')` avec le même drapeau pour les cinq premiers et op native `shell` du

@@ -20,7 +20,7 @@ retire quand tu veux.
 
 ### Version 1.0 release candidate
 
-Cette version est une **release candidate** (`1.0.0-rc.5`) : c'est toujours une **pré-version**, en
+Cette version est une **release candidate** (`1.0.0-rc.6`) : c'est toujours une **pré-version**, en
 phase de test. Les fonctions peuvent encore changer avant la version finale `1.0.0`. Les retours et
 les corrections sont bienvenus avant cette finale.
 
@@ -34,7 +34,7 @@ les corrections sont bienvenus avant cette finale.
 | 🎓 **Marketplace de skills** | Dans **Skills**, un bloc **Marketplace** (badge FS PLUS) propose 15 skills prêts à l'emploi : fiche de révision, quiz d'entraînement, tuteur maths, plan de devoirs, dissertation, explication simple, correction de devoir, vocabulaire de langue, Grand oral, résumé de livre, recherche fiable, prise de notes. Le bouton **Ajouter** enregistre vraiment le skill dans ton compte FranceStudent : il arrive dans **Mes skills**, devient actif dans le chat et s'appelle avec `$Nom-du-skill`. Filtres par catégorie, bouton **Masquer** et mention **Ajouté** pour les skills déjà dans ton compte. Des pastilles donnent aussi accès aux marketplaces Anthropic (**Anthropic Skills**, **Anthropic Travail**, **Anthropic Plugins**) et **+ Ajouter** accepte un marketplace personnalisé par son dépôt GitHub : **Ajouter** installe le skill avec ses fichiers annexes. |
 | 🐾 **Compagnon** | Un compagnon de bureau (Windows) : une petite fenêtre transparente, toujours au-dessus des autres fenêtres, affiche le personnage de ton choix parmi les 60 pets de FranceStudent IA (Ours, Lapin, Chat, Dinosaure, Renard, Pingouin, Chevalier, Robot facteur...). Il suit l'activité réelle de l'IA : au repos il cligne des yeux et regarde vers la souris, quand l'IA réfléchit puis travaille il s'anime avec une bulle « Réfléchit… » puis « Au travail… », à la fin d'une réponse il rebondit avec « Prêt », en cas d'erreur il secoue la tête avec « Bloqué ». Clique dessus pour une petite réaction, glisse-le où tu veux (sa place est retenue), clic droit pour le menu (choisir un personnage, masquer, projet d'origine). Le bouton patte dans la barre du haut règle tout : personnage, taille, bulles. Adapté du projet open source [Compagnon France Student IA (non officiel)](https://github.com/leo51500/Compagnon-France-Student-IA-Non-Officiel) de **leo51500**. |
 | 🧪 **Mode Work (ultra expérimental)** | Un espace de travail intégré à l'application : agents (Plan, Build, Équipe, Codeur, Reviewer, Testeur), fil d'activité en direct avec chrono et sous-agents, fichiers modifiés avec Git (**Commit**, **Push**, **Créer une PR**), fichiers du projet, actions de l'IA avec annulation (**Tout annuler**), terminal et sessions. La barre supérieure et le panneau de droite prennent leur place sans rien recouvrir. Détails ci-dessous. |
-| 🫂 **Colocs** | L'onglet Colocs : un portage réel et adapté d'[OpenMausBot](https://github.com/milind-soni/OpenMausBot) (Apache 2.0). **Colocs**, Chief of Staff intégré, et 21 modèles prêts à l'emploi : les 18 bots OpenMausBot (Assistant, Inbox, Scout, Dev, Quill, Vera, Sigma, Atlas, Sage...) et 3 modèles FS Plus (Révisions, Emploi, Budget). Choisis le modèle FranceStudent IA de chaque Coloc (14 modèles, ou modèle de l'application), garde plusieurs conversations par Coloc, crée des **groupes** où plusieurs Colocs répondent ensemble, joins des **pièces jointes**, édite sa mémoire, réponds **Autoriser / Refuser / Toujours autoriser** ou donne-lui l'accès complet, **délègue** une question, épingle ou archive une conversation et exporte-la en Markdown. Détails ci-dessous. |
+| 🫂 **Colocs** | L'onglet Colocs : un portage réel et adapté d'[OpenMausBot](https://github.com/milind-soni/OpenMausBot) (Apache 2.0). **Colocs**, Chief of Staff intégré, et 25 modèles prêts à l'emploi : les 18 bots OpenMausBot (Assistant, Inbox, Scout, Dev, Quill, Vera, Sigma, Atlas, Sage...), 3 modèles FS Plus (Révisions, Emploi, Budget) et 4 modèles Roblox (Luau, Brick, Pixel, Playtest) avec leur modèle d'équipe **Équipe Roblox**. Choisis le modèle FranceStudent IA de chaque Coloc (14 modèles, ou modèle de l'application), garde plusieurs conversations par Coloc, crée des **groupes** où plusieurs Colocs répondent ensemble, joins des **pièces jointes**, édite sa mémoire, réponds **Autoriser / Refuser / Toujours autoriser** ou donne-lui l'accès complet, **délègue** une question, épingle ou archive une conversation et exporte-la en Markdown. Détails ci-dessous. |
 | 🗓️ **Planifier** | Un onglet séparé des conversations des Colocs pour planifier des tâches que **Colocs** fait tout seul : veille d'info hebdomadaire, points du matin, bilan du vendredi, quiz de révision... 13 modèles prêts à l'emploi rangés par catégories, ou tes propres consignes, avec **choix du modèle d'IA pour chaque tâche** (modèle de l'application ou l'un des 14 modèles FranceStudent IA), une fréquence (une fois, chaque jour, chaque semaine sur un ou plusieurs jours choisis, chaque mois) et une heure. Chaque exécution garde sa réponse dans l'historique de la tâche. Une tâche se duplique, s'arrête en cours d'exécution, se met en pause avec toutes les autres en un clic et s'exporte en Markdown. L'application doit être ouverte à l'heure prévue (une tâche manquée démarre au prochain lancement). Tout reste sur ton PC. Détails ci-dessous. |
 | ⌨️ **Palette et aide** | La loupe de la barre du haut (ou `Ctrl+K`) ouvre une palette de commandes : Chat, Work, Colocs, Planifier, export en Markdown, effet hiver, mode économie, Compagnon, sauvegarde, restauration et aide. `F1` ou le bouton **?** ouvre le centre d'aide : verre, contrôle du PC, MCP, Work, Colocs, Planifier, Compagnon, sauvegarde et raccourcis. |
 | 💾 **Sauvegarde et restauration** | Un fichier JSON `fs-plus` garde tes données FS Plus (Colocs et groupes, tâches Planifier, Compagnon, photo de profil, réglages de l'interface). La restauration demande confirmation, remet les données puis recharge la page. Tout reste sur ton PC. |
@@ -147,6 +147,14 @@ diff** et **Copier la liste des fichiers modifiés** complètent l'onglet.
   **Copier la sortie** copie le texte du terminal et **Relancer** rejoue une commande.
 - **Browse** (Windows seulement) : un navigateur intégré que l'IA peut lire, cliquer et remplir.
 - **Sessions** : des onglets pour passer d'une conversation Work à l'autre sans les fermer.
+- **Importer une conversation Codex** : dans la fenêtre **Importer une conversation** de
+  l'application (barre latérale **Importer**), un sélecteur **ChatGPT | Codex** choisit le type de
+  conversation. **ChatGPT** garde l'import habituel et ouvre la conversation dans **Chat** ;
+  **Codex** accepte un lien de partage `https://chatgpt.com/s/cx_…`, garde les messages de
+  l'utilisateur et les réponses de l'agent (sans le raisonnement), et enregistre la conversation
+  sur ce PC (`imports/*.json` dans le dossier FS Plus). Elle s'ouvre dans **Work** et s'affiche
+  comme une conversation normale ; au premier message, l'historique importé devient le contexte de
+  la conversation, qui continue ensuite côté France Student. La supprimer l'efface aussi de ce PC.
 - **Notifications** : en bas de la conversation, avec une icône (succès, erreur, information), une croix
   pour fermer et une barre de temps restant. Une erreur reste plus longtemps, une notification attend
   quand la souris est dessus, les doublons sont évités et une notification ne couvre jamais la zone de
@@ -186,10 +194,13 @@ fenêtres deviennent du verre dépoli teinté bleu translucide.
   Atlas (voyage), Sage (études), Echo (humanisation), Lens (critique design), Coach (appels),
   Fern (plantes). S'y ajoutent 3 modèles propres à FS Plus : **Révisions** (révisions et quiz
   d'entraînement), **Emploi** (candidatures et recherche d'emploi) et **Budget** (dépenses et
-  économies). Dans **Nouveau**, filtre ces modèles par catégorie, choisis-en un puis règle ce que
-  tu veux (prénom, rôle, emoji, couleur, instructions, mémoire, modèle, accès, outils) ; un dé
-  tire un prénom. **Importer un profil (.json)** crée un Coloc depuis un profil exporté. **Créer
-  l'équipe complète** ajoute Scout, Quill, Vera, Dev et Ops en un clic.
+  économies), puis 4 modèles Roblox (catégorie **Roblox**) : **Luau** (scripteur Luau), **Brick**
+  (builder), **Pixel** (designer UI) et **Playtest** (testeur de jeu). Dans **Nouveau**, filtre ces
+  modèles par catégorie, choisis-en un puis règle ce que tu veux (prénom, rôle, emoji, couleur,
+  instructions, mémoire, modèle, accès, outils) ; un dé tire un prénom. **Importer un profil
+  (.json)** crée un Coloc depuis un profil exporté. **Créer l'équipe complète** ajoute Scout,
+  Quill, Vera, Dev et Ops en un clic ; **Équipe Roblox** ajoute Luau, Brick, Pixel et Playtest en
+  un clic (modèle d'équipe de base pour développeur Roblox).
 - **Choix du modèle** : chaque Coloc a son propre modèle FranceStudent IA. Le bouton du modèle dans
   l'en-tête ouvre un menu groupé (OpenAI, Anthropic, Autres) avec les 14 modèles de l'application
   (dont GPT 6 Luna, GPT 6.3 Astra, Claude Sonnet 5.6, Claude Opus 5.6, Ministral 3 14B) et
@@ -203,11 +214,17 @@ fenêtres deviennent du verre dépoli teinté bleu translucide.
   (**Archiver** : elle se range derrière **Afficher les archives**), ou supprimer une conversation
   (titre tiré du premier message). Tout est gardé sur ce PC.
 - **Groupes** : **Nouveau groupe** dans la barre latérale crée un groupe (nom, emoji, 2 à 12
-  Colocs), rangé dans la section **Groupes**. Un message envoyé au groupe part en même temps à
+  membres), rangé dans la section **Groupes**. Un message envoyé au groupe part en même temps à
   chaque membre ; chaque réponse arrive dans sa propre carte au nom et à l'emoji du membre, avec
-  **Stop** pour tout arrêter et les erreurs signalées membre par membre. Les membres répondent en
-  texte seul, avec leur propre modèle, mémoire et instructions, sans outils. Un groupe garde
-  plusieurs conversations, se modifie et se supprime.
+  **Stop** pour tout arrêter et les erreurs signalées membre par membre. Les membres Colocs
+  répondent en texte seul, avec leur propre modèle, mémoire et instructions, sans outils. Un
+  groupe garde plusieurs conversations, se modifie et se supprime.
+  Tu peux aussi ajouter une **conversation classique** du compte comme membre (bouton
+  **Ajouter une conversation classique** dans la modale du groupe, liste des conversations du
+  compte avec recherche). Quand le groupe reçoit un message, la question continue cette
+  conversation (`POST /chats/{id}`) avec son historique et son modèle ; la réponse s'affiche
+  dans le fil du groupe et la suite s'ajoute dans la conversation. La conversation n'est jamais
+  supprimée. Une conversation supprimée entre-temps s'affiche en erreur dans sa carte.
 - **Pièces jointes** : le trombone de la zone de saisie ajoute des fichiers (10 au plus, 25 Mo
   chacun) à un message de Coloc ou de groupe. Les fichiers sont envoyés avec ta session à
   FranceStudent IA et joints à la conversation ; leurs noms s'affichent dans le message et le
@@ -229,6 +246,18 @@ fenêtres deviennent du verre dépoli teinté bleu translucide.
   ↑ ↓, Échap pour fermer, message surligné) ; une épingle garde jusqu'à 3 messages en haut du fil ;
   chaque réponse a **Copier** et des réactions rapides (👍 ❤️ 😂 🤔) ; les brouillons sont gardés par
   conversation et le compteur affiche les mots et caractères.
+- **File d'attente** : pendant qu'un Coloc (ou un groupe) répond, écris tes demandes suivantes :
+  Entrée les empile au-dessus du champ de saisie (20 au plus) et chacune part dès que la réponse
+  précédente est finie. Chaque ligne a une poignée pour glisser et réordonner, **↵** pour envoyer
+  tout de suite (la réponse en cours est coupée), un crayon pour modifier et une corbeille pour
+  retirer. **Arrêter** coupe la réponse en cours et met la file en pause ; **↵** ou une nouvelle
+  demande la relance. La file reste en mémoire pendant que tu changes de conversation.
+  La file marche aussi dans **Chat** et **Work** : pendant qu'une réponse de l'application s'écrit
+  (ou qu'un outil Work tourne), Entrée dans sa zone de saisie empile la demande au-dessus du
+  champ, sans l'envoyer tout de suite. Chaque demande part seule quand la réponse précédente est
+  finie, dans la même conversation ; **Arrêter** met la file en pause et **↵** sur une demande
+  coupe la réponse en cours pour l'envoyer tout de suite. Texte seul (les fichiers restent dans
+  la zone de saisie), une file par conversation.
 - **Liste des Colocs** : une étoile met un Coloc en favori et le sélecteur trie la liste (Récents,
   Nom, Favoris). Quand une conversation est vide, des suggestions remplissent la zone de saisie
   sans envoyer le message.
@@ -605,9 +634,13 @@ menu Démarrer, ou relance `FS-Plus-Setup.exe` : il propose de corriger l'ancien
 <summary><b>FS Plus voit-il mes conversations ?</b></summary><br>
 
 L'addon s'exécute dans la page de l'application, mais il n'enregistre pas tes conversations et ne les
-envoie nulle part ailleurs. Quand le contrôle du PC est allumé, il ajoute une courte consigne à ton
-premier message, joint les captures à la conversation et utilise pour cela la session de l'application,
-seulement avec France Student. Le code est public pour que chacun puisse le vérifier.
+envoie nulle part ailleurs. Quand le contrôle du PC est allumé (ou que des serveurs MCP locaux sont
+branchés), il écrit ses consignes dans tes **Instructions personnalisées** (Paramètres >
+Personnalisation, bloc `<fsplus>` mis à jour tout seul, retiré quand il n'y a plus ni contrôle du PC
+ni serveur MCP), joint les captures à la conversation et utilise pour cela la session de
+l'application, seulement avec France Student. Tes messages restent sans consigne, et les anciennes
+conversations qui en gardaient une s'affichent sans ce bloc. Le code est public pour que chacun
+puisse le vérifier.
 </details>
 
 <details>

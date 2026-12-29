@@ -3,25 +3,11 @@
 // Le jeton du compte reste dans la page.
 {
   const API = 'https://api.francestudent.org';
-  const NOTE =
-    '\n\n(FS Plus est installé sur mon PC et j\'ai activé son contrôle du PC. Ton outil run_command ' +
-    'lance les commandes sur ce PC : avec la commande `fsplus`, tu vois mon écran et tu utilises ' +
-    'ma souris et mon clavier. Commandes : `screenshot`, `screens`, `zoom x y w h` (ou `zoom reset`), ' +
-    '`elements [mot]`, `read`, `windows [n] [mot]`, `info`, `open`, `url`, `focus`, `move x y`, ' +
-    '`click x y` ou `click "Nom"`, `drag`, `scroll`, ' +
-    '`type` / `paste "texte" [in "Champ"]`, `keys`, `wait`, `wait stable`, `waitfor "texte"`, ' +
-    '`journal [n|clear]`, `version`, `help [commande]`. Chaque commande renvoie une capture ; ses ' +
-    'coordonnées sont celles de la dernière capture. ' +
-    '`screenshot N` choisit l\'écran (voir `screens`) et le garde pour les actions suivantes. ' +
-    'Regarde chaque capture avant de continuer, utilise `elements` ou `zoom` pour viser juste, ' +
-    '`paste` pour les textes longs et `wait stable` après un chargement. Ne tape jamais de mot de ' +
-    'passe. `fsplus help` donne la liste complète, `fsplus help <commande>` le détail d\'une commande.)';
   const DAY = 86400;
   const real = window.fetch;
   const bridge = window.chrome.webview;
   const waiting = new Map();
   const captures = new Map();
-  const told = new Set();
   // Attentes des commandes exécutées en arrière-plan (canal work, op « shell »).
   const jobs = new Map();
   let ready = false;
@@ -32,7 +18,6 @@
     if (typeof data !== 'string') return;
     if (data.startsWith('fsplus:control:')) {
       ready = data.startsWith('fsplus:control:ready');
-      if (!ready) told.clear();
     } else if (data.startsWith('fsplus:pc:')) {
       const answer = JSON.parse(data.slice(10));
       waiting.get(answer.id)?.(answer);
@@ -145,34 +130,27 @@
       }
     });
 
-  // Message vers une conversation : consigne au premier, captures avec les résultats d'outils.
+  // Message vers une conversation : captures jointes aux résultats d'outils. La consigne du
+  // contrôle du PC vit dans les instructions personnalisées du compte (voir notes.js).
   const prepare = (url, options) => {
     const path = url.slice(API.length).split('?')[0];
     if (!/^\/chats\/(stream|[0-9a-f-]{36})$/.test(path)) return options;
     const body = JSON.parse(options.body);
-    if (body.toolResults?.length) {
-      const files = [];
-      for (const [name, file] of captures) {
-        if (body.toolResults.some((r) => r.output?.includes(name))) {
-   files.push(file);
-   captures.delete(name);
-        }
+    if (!Array.isArray(body.toolResults) || !body.toolResults.length) return options;
+    const files = [];
+    for (const [name, file] of captures) {
+      if (body.toolResults.some((r) => r.output?.includes(name))) {
+        files.push(file);
+        captures.delete(name);
       }
-      if (!files.length) return options;
-      body.files = [...(body.files ?? []), ...files];
-    } else {
-      const chat = path === '/chats/stream' ? body.chatId : path.slice(7);
-      const field = path === '/chats/stream' ? 'initialContent' : 'content';
-      const able = ready && body.clientTools?.includes('run_command');
-      if (!able || told.has(chat) || !body[field]) return options;
-      told.add(chat);
-      body[field] += NOTE;
     }
+    if (!files.length) return options;
+    body.files = [...(body.files ?? []), ...files];
     return { ...options, body: JSON.stringify(body) };
   };
 
   window.fetch = function (input, options) {
-    // Appels des Colocs : ni consigne ni interception.
+    // Appels des Colocs : aucune interception.
     if (window.__fspColocCall) return real.call(window, input, options);
     const url = typeof input === 'string' ? input : (input?.href ?? '');
     if (options?.method === 'POST' && typeof options.body === 'string') {

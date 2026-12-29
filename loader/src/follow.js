@@ -462,6 +462,9 @@
   };
 
   window.fetch = function (input, options) {
+    // Modules internes (Colocs, Plan, MCP…) : ils gèrent leurs flux et leurs arrêts eux-mêmes.
+    // On ne les suit pas, et on ne bloque pas leur abandon.
+    if (window.__fspColocCall) return real.apply(this, arguments);
     const answer = real.apply(this, arguments);
     try {
       const url = typeof input === 'string' ? input : (input?.url ?? input?.href ?? '');

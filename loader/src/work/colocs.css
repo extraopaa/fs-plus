@@ -950,6 +950,125 @@ html[data-lg-on] #fsw-colocs {
   background: #d43627;
 }
 
+/* --- File d'attente du composeur : demandes empilées pendant une réponse -------------------- */
+
+.fsw-cl-queue {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 6px 5px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--foreground, #fff) 4%, transparent);
+  border: 1px solid color-mix(in srgb, var(--foreground, #fff) 8%, transparent);
+}
+
+.fsw-cl-queue-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 0 4px 1px;
+  min-width: 0;
+}
+
+.fsw-cl-queue-title {
+  flex: none;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted-foreground, #a1a1aa);
+}
+
+.fsw-cl-queue-hint {
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  font-size: 10.5px;
+  color: var(--muted-foreground, #8b909a);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fsw-cl-queue-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 5px 5px 5px 4px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--foreground, #fff) 6%, transparent);
+  border: 1px solid transparent;
+}
+
+.fsw-cl-queue-row.is-drag {
+  opacity: .55;
+}
+
+.fsw-cl-queue-row.is-over {
+  border-color: color-mix(in srgb, var(--ring, #3b8cff) 65%, transparent);
+}
+
+.fsw-cl-q-grip {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  color: var(--muted-foreground, #8b909a);
+  font-size: 9px;
+  letter-spacing: -1px;
+  line-height: 1;
+  cursor: grab;
+  user-select: none;
+}
+
+.fsw-cl-q-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12.5px;
+  color: var(--foreground, #f3f4f7);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fsw-cl-q-input {
+  flex: 1;
+  min-width: 0;
+  padding: 2px 5px;
+  border: 0;
+  border-radius: 6px;
+  outline: none;
+  background: color-mix(in srgb, var(--foreground, #fff) 8%, transparent);
+  color: var(--foreground, #f3f4f7);
+  font: inherit;
+  font-size: 12.5px;
+}
+
+.fsw-cl-q-acts {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.fsw-cl-q-act {
+  width: 24px;
+  height: 24px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 7px;
+  color: var(--muted-foreground, #a1a1aa);
+  transition: background-color .12s, color .12s;
+}
+
+.fsw-cl-q-act svg {
+  width: 13px;
+  height: 13px;
+}
+
+.fsw-cl-q-act:hover {
+  background: color-mix(in srgb, var(--foreground, #fff) 10%, transparent);
+  color: var(--foreground, #f3f4f7);
+}
+
 .fsw-cl-hint {
   font-size: 10.5px;
   color: var(--muted-foreground, #8b909a);
@@ -2666,6 +2785,92 @@ html[data-lg-on] #fsw-colocs {
   width: 13px;
   height: 13px;
   color: #60a5fa;
+}
+
+/* Conversations classiques membres d'un groupe */
+
+.fsw-cl-group-chats {
+  max-height: 190px;
+}
+
+.fsw-cl-group-chat {
+  cursor: default;
+}
+
+.fsw-cl-chat-title {
+  min-width: 0;
+  flex: 1;
+  font-size: 12px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fsw-cl-group-chat .fsw-cl-group-member-role,
+.fsw-cl-chat-row .fsw-cl-group-member-role {
+  flex: none;
+  font-size: 10.5px;
+}
+
+.fsw-cl-group-chat-x {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 6px;
+  color: var(--muted-foreground, #9aa1ad);
+}
+
+.fsw-cl-group-chat-x:hover {
+  background: color-mix(in srgb, var(--foreground, #fff) 9%, transparent);
+  color: var(--foreground, #f3f4f7);
+}
+
+.fsw-cl-group-chat-x svg {
+  width: 12px;
+  height: 12px;
+  color: inherit;
+}
+
+.fsw-cl-group-add-chat {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.fsw-cl-chat-pick {
+  max-height: 260px;
+}
+
+.fsw-cl-chat-row[data-on="false"] .fsw-cl-chat-check {
+  visibility: hidden;
+}
+
+.fsw-cl-chat-note {
+  padding: 8px 6px;
+  font-size: 11.5px;
+  color: var(--muted-foreground, #9aa1ad);
+}
+
+.fsw-cl-chat-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.fsw-cl-chat-count {
+  flex: 1;
+  text-align: right;
+  font-size: 11.5px;
+  color: var(--muted-foreground, #9aa1ad);
+}
+
+.fsw-cl-dialog-foot .fsw-cl-chat-count {
+  text-align: left;
 }
 
 /* --- Colocs : favoris, tri, recherche, épingles, réactions, brouillons et mémoires ---------- */

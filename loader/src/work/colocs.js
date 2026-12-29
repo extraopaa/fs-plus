@@ -81,6 +81,7 @@
     dot: 'M12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4',
     close: 'M6 6l12 12M18 6L6 18',
     users: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75',
+    cube: 'M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 3v18M4 7.5l8 4.5 8-4.5',
     block: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M6 6l12 12',
     crown: 'M4 18h16M5 8l4 4 3-6 3 6 4-4-1 8H6z',
     chevron: 'M6 9l6 6 6-6',
@@ -96,6 +97,8 @@
     copy: 'M9 9h10v10H9zM5 15V5h10',
     up: 'M18 15l-6-6-6 6',
     down: 'M6 9l6 6 6-6',
+    grip: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01',
+    enter: 'M20 5v8a3 3 0 0 1-3 3H4M8 12l-4 4 4 4',
   };
 
   function icon(name, className) {
@@ -164,6 +167,8 @@
     errors: new Map(),
     cleared: new Map(),
     delegations: new Map(),
+    queues: {}, // file d'attente par conversation : threadId -> [{ id, text, files }]
+    queueEdit: null,
     modelMenu: '',
     threadsMenu: '',
     delegate: null,
@@ -870,7 +875,7 @@
     if (state.groups.length) {
       sideList.append(el('div', 'fsw-cl-side-title', t('Groupes', 'Groups')));
       for (const group of state.groups) {
-        const members = C.groupMembers(group, state.bots);
+        const count = C.groupSize(group, state.bots);
         const item = button('fsw-cl-item fsw-cl-group-item', '', () => selectGroup(group.id));
         item.dataset.on = String(group.id === state.selected);
         item.dataset.id = group.id;
@@ -883,7 +888,7 @@
         const top = el('span', 'fsw-cl-item-top');
         top.append(
           el('b', 'fsw-cl-item-name', C.groupTitle(group)),
-          el('span', 'fsw-cl-item-role', `${members.length} ${members.length > 1 ? t('membres', 'members') : t('membre', 'member')}`),
+          el('span', 'fsw-cl-item-role', `${count} ${count > 1 ? t('membres', 'members') : t('membre', 'member')}`),
         );
         const running = botRunning(group.id);
         const preview = running
@@ -1277,7 +1282,11 @@
     add.append(icon('plus'), el('span', '', t('Ajouter un coloc', 'Add a Coloc')));
     const team = button('fsw-cl-team', '', () => createTeam());
     team.append(icon('users'), el('span', '', t("Créer l'équipe complète", 'Create the full team')));
-    actions.append(add, team);
+    const roblox = button('fsw-cl-team', '', () => createTeam('roblox'));
+    roblox.dataset.team = 'roblox';
+    roblox.title = t('Modèle de base pour un développeur Roblox : scripts Luau, build, interface et test.', 'Basic template for a Roblox developer: Luau scripts, build, UI and testing.');
+    roblox.append(icon('cube'), el('span', '', t('Équipe Roblox', 'Roblox team')));
+    actions.append(add, team, roblox);
     box.append(actions);
     box.append(
       el(
@@ -1349,7 +1358,11 @@
       add.append(icon('plus'), el('span', '', t('Ajouter un coloc', 'Add a Coloc')));
       const team = button('fsw-cl-team', '', () => createTeam());
       team.append(icon('users'), el('span', '', t("Créer l'équipe complète", 'Create the full team')));
-      actions.append(add, team);
+      const roblox = button('fsw-cl-team', '', () => createTeam('roblox'));
+      roblox.dataset.team = 'roblox';
+      roblox.title = t('Modèle de base pour un développeur Roblox : scripts Luau, build, interface et test.', 'Basic template for a Roblox developer: Luau scripts, build, UI and testing.');
+      roblox.append(icon('cube'), el('span', '', t('Équipe Roblox', 'Roblox team')));
+      actions.append(add, team, roblox);
       hero.append(actions);
       hero.append(
         el(
@@ -1552,10 +1565,16 @@
     av.dataset.tone = 'sky';
     head.append(av);
     const members = C.groupMembers(group, state.bots);
+    const chats = C.groupChats(group);
     const info = el('div', 'fsw-cl-head-info');
     info.append(
       el('b', '', C.groupTitle(group)),
-      el('small', '', members.map((m) => `${m.emoji || '🤖'} ${m.name}`).join(', ') || t('Aucun membre', 'No member')),
+      el(
+        'small',
+        '',
+        [...members.map((m) => `${m.emoji || '🤖'} ${m.name}`), ...chats.map((c) => `💬 ${c.title}`)].join(', ') ||
+          t('Aucun membre', 'No member'),
+      ),
     );
     head.append(info);
     const actions = el('div', 'fsw-cl-head-actions');
@@ -1605,16 +1624,18 @@
       badge.append(icon('users'));
       box.append(badge, el('h2', '', C.groupTitle(group)));
       const members = C.groupMembers(group, state.bots);
+      const chats = C.groupChats(group);
+      const names = [...members.map((m) => m.name), ...chats.map((c) => `💬 ${c.title}`)];
       box.append(
         el(
           'p',
           '',
-          members.length
+          names.length
             ? t(
-                `Pose une question au groupe : ${members.map((m) => m.name).join(', ')}. Chaque membre répond avec son propre modèle et sa mémoire.`,
-                `Ask the group a question: ${members.map((m) => m.name).join(', ')}. Each member answers with its own model and memory.`,
+                `Pose une question au groupe : ${names.join(', ')}. Chaque membre répond avec son propre modèle et sa mémoire ; une conversation classique répond avec son historique.`,
+                `Ask the group a question: ${names.join(', ')}. Each member answers with its own model and memory; a classic chat answers with its history.`,
               )
-            : t('Ce groupe ne contient plus de coloc. Modifie-le ou supprime-le.', 'This group has no Coloc left. Edit or delete it.'),
+            : t('Ce groupe ne contient plus de membre. Modifie-le ou supprime-le.', 'This group has no member left. Edit or delete it.'),
         ),
       );
       const suggestions = el('div', 'fsw-cl-suggests');
@@ -1661,13 +1682,14 @@
         card.dataset.state = stateName;
         card.dataset.mid = message.id || '';
         card.dataset.bot = message.botId || '';
+        const isChat = String(message.botId || '').startsWith('chat:');
         const member = state.bots.find((b) => b.id === message.botId);
         const h = el('div', 'fsw-cl-gmsg-head');
-        const av = el('span', 'fsw-cl-avatar fsw-cl-avatar-sm', member ? member.emoji || '🤖' : message.emoji || '🤖');
-        av.dataset.tone = member ? member.tone || 'teal' : message.tone || 'teal';
+        const av = el('span', 'fsw-cl-avatar fsw-cl-avatar-sm', member ? member.emoji || '🤖' : message.emoji || (isChat ? '💬' : '🤖'));
+        av.dataset.tone = member ? member.tone || 'teal' : message.tone || (isChat ? 'sky' : 'teal');
         h.append(
           av,
-          el('b', 'fsw-cl-gmsg-name', member ? member.name : message.name || t('Coloc', 'Coloc')),
+          el('b', 'fsw-cl-gmsg-name', member ? member.name : message.name || (isChat ? t('Conversation', 'Conversation') : t('Coloc', 'Coloc'))),
           el('small', 'fsw-cl-gmsg-time', clock(message.at)),
         );
         card.append(h);
@@ -1879,11 +1901,179 @@
     inputEl.style.height = `${Math.min(160, Math.max(34, inputEl.scrollHeight || 34))}px`;
   }
 
+  // --- File d'attente : demandes empilées pendant une réponse ------------------------------------
+
+  const queueFor = (threadId) => (threadId && Array.isArray(state.queues[threadId]) ? state.queues[threadId] : []);
+  const setQueue = (threadId, list) => {
+    if (!threadId) return;
+    if (Array.isArray(list) && list.length) state.queues[threadId] = list;
+    else delete state.queues[threadId];
+  };
+  const ownerOfThread = (threadId) => {
+    const bot = state.bots.find((b) => threadById(b.id, threadId));
+    if (bot) return { bot };
+    const group = state.groups.find((g) => threadById(g.id, threadId));
+    return group ? { group } : null;
+  };
+
+  // Envoie la première demande en attente de la conversation, s'il n'y a rien en cours.
+  function drainQueue(threadId) {
+    if (!threadId || state.running.has(threadId)) return false;
+    const list = queueFor(threadId);
+    if (!list.length) return false;
+    const owner = ownerOfThread(threadId);
+    if (!owner) {
+      setQueue(threadId, []);
+      return false;
+    }
+    const { head, rest } = C.queueShift(list);
+    setQueue(threadId, rest);
+    if (!head) return false;
+    if (owner.group) sendGroupMessage(owner.group, head.text, head.files || [], threadId);
+    else sendMessage(owner.bot, head.text, head.files || [], threadId);
+    return true;
+  }
+
+  // « Envoyer maintenant » : cette demande passe en tête et part tout de suite ; la réponse en
+  // cours est coupée et la file continue ensuite.
+  function sendQueuedNow(threadId, itemId) {
+    const list = queueFor(threadId);
+    if (!list.some((item) => item.id === itemId)) return;
+    setQueue(threadId, C.queueFront(list, itemId));
+    state.queueEdit = null;
+    if (state.running.has(threadId)) stopThreadRuntime(threadId, true);
+    else drainQueue(threadId);
+    if (state.open) renderMain();
+  }
+
+  function removeQueued(threadId, itemId) {
+    setQueue(threadId, C.queueRemove(queueFor(threadId), itemId));
+    if (state.queueEdit && state.queueEdit.id === itemId) state.queueEdit = null;
+    if (state.open) renderMain();
+    focusComposer();
+  }
+
+  // Liste des demandes en attente, au-dessus du champ de saisie : glisser pour réordonner,
+  // ↵ pour envoyer tout de suite, crayon pour modifier, corbeille pour retirer.
+  function buildQueue(threadId) {
+    const list = queueFor(threadId);
+    if (!list.length) return null;
+    const wrap = el('div', 'fsw-cl-queue');
+    wrap.dataset.queue = threadId;
+    const running = state.running.has(threadId);
+    const head = el('div', 'fsw-cl-queue-head');
+    head.append(
+      el('span', 'fsw-cl-queue-title', t(`File d'attente (${list.length})`, `Queue (${list.length})`)),
+      el(
+        'small',
+        'fsw-cl-queue-hint',
+        running
+          ? t('part après la réponse en cours', 'starts after the current reply')
+          : t('en attente : ↵ pour lancer', 'waiting: ↵ to start'),
+      ),
+    );
+    wrap.append(head);
+    let dragId = '';
+    const editing = state.queueEdit && state.queueEdit.threadId === threadId ? state.queueEdit.id : '';
+    for (const item of list) {
+      const row = el('div', 'fsw-cl-queue-row');
+      row.dataset.queueId = item.id;
+      row.draggable = editing !== item.id;
+      row.addEventListener('dragstart', (e) => {
+        dragId = item.id;
+        row.classList.add('is-drag');
+        try {
+          e.dataTransfer.setData('text/plain', item.id);
+          e.dataTransfer.effectAllowed = 'move';
+        } catch (err) {
+          // Glisser non disponible.
+        }
+      });
+      row.addEventListener('dragend', () => {
+        dragId = '';
+        row.classList.remove('is-drag');
+        for (const node of wrap.querySelectorAll('.is-over')) node.classList.remove('is-over');
+      });
+      row.addEventListener('dragover', (e) => {
+        if (dragId && dragId !== item.id) {
+          e.preventDefault();
+          row.classList.add('is-over');
+        }
+      });
+      row.addEventListener('dragleave', () => row.classList.remove('is-over'));
+      row.addEventListener('drop', (e) => {
+        e.preventDefault();
+        row.classList.remove('is-over');
+        if (!dragId || dragId === item.id) return;
+        setQueue(threadId, C.queueMove(queueFor(threadId), dragId, item.id));
+        dragId = '';
+        if (state.open) renderMain();
+      });
+      const grip = el('span', 'fsw-cl-q-grip', '⋮⋮');
+      grip.title = t('Glisser pour réordonner', 'Drag to reorder');
+      grip.setAttribute('aria-hidden', 'true');
+      row.append(grip);
+      if (editing === item.id) {
+        const input = el('input', 'fsw-cl-q-input');
+        input.type = 'text';
+        input.value = item.text;
+        input.maxLength = C.MAX_TEXT;
+        input.setAttribute('aria-label', t('Modifier la demande en attente', 'Edit the queued prompt'));
+        const save = () => {
+          if (!state.queueEdit || state.queueEdit.id !== item.id) return;
+          state.queueEdit = null;
+          setQueue(threadId, C.queueEdit(queueFor(threadId), item.id, input.value));
+          if (state.open) renderMain();
+          focusComposer();
+        };
+        input.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' && !e.isComposing) {
+            e.preventDefault();
+            save();
+          } else if (e.key === 'Escape') {
+            e.preventDefault();
+            state.queueEdit = null;
+            if (state.open) renderMain();
+            focusComposer();
+          }
+        });
+        input.addEventListener('blur', save);
+        row.append(input);
+        setTimeout(() => {
+          input.focus();
+          input.select();
+        }, 0);
+      } else {
+        const text = el('span', 'fsw-cl-q-text', item.text || t('(fichiers)', '(files)'));
+        text.title = item.text || '';
+        row.append(text);
+      }
+      const acts = el('div', 'fsw-cl-q-acts');
+      const now = iconButton('fsw-cl-q-act', 'enter', t('Envoyer maintenant', 'Send now'), () => sendQueuedNow(threadId, item.id));
+      now.dataset.qact = 'now';
+      const edit = iconButton('fsw-cl-q-act', 'edit', t('Modifier', 'Edit'), () => {
+        state.queueEdit = { threadId, id: item.id };
+        if (state.open) renderMain();
+      });
+      edit.dataset.qact = 'edit';
+      const del = iconButton('fsw-cl-q-act', 'trash', t('Retirer de la file', 'Remove from queue'), () => removeQueued(threadId, item.id));
+      del.dataset.qact = 'del';
+      acts.append(now, edit, del);
+      row.append(acts);
+      wrap.append(row);
+    }
+    return wrap;
+  }
+
   function syncComposer() {
     if (!inputEl || !sendBtn) return;
     const target = selectedTarget();
     const running = Boolean(target && state.running.has(activeThreadId(target.id)));
-    sendBtn.disabled = !(inputEl.value.trim() || composerFiles.length) || running;
+    sendBtn.disabled = !(inputEl.value.trim() || composerFiles.length);
+    sendBtn.title = running
+      ? t("Empiler dans la file d'attente", 'Add to the queue')
+      : t('Envoyer', 'Send');
+    sendBtn.setAttribute('aria-label', sendBtn.title);
     if (stopInline) {
       stopInline.hidden = !running;
       stopInline.style.display = running ? '' : 'none';
@@ -1895,9 +2085,29 @@
     const group = bot ? null : selectedGroup();
     const target = bot || group;
     if (!target || !inputEl) return;
-    if (state.running.has(activeThreadId(target.id))) return;
     const text = inputEl.value;
     if (!text.trim() && !composerFiles.length) return;
+    const thread = activeThread(target.id);
+    const running = state.running.has(thread.id);
+    if (running || queueFor(thread.id).length) {
+      // Une demande est en cours ou attend : celle-ci s'empile et partira à son tour.
+      if (queueFor(thread.id).length >= C.MAX_QUEUE) {
+        toast(t(`File d'attente pleine (${C.MAX_QUEUE} demandes).`, `Queue is full (${C.MAX_QUEUE} prompts).`));
+        return;
+      }
+      setQueue(thread.id, C.queueAdd(queueFor(thread.id), { id: newId(), text: text.trim(), files: [...composerFiles] }));
+      composerFiles = [];
+      renderAttachBar();
+      inputEl.value = '';
+      autoResize();
+      clearDraft(composerBotId);
+      updateCount();
+      syncComposer();
+      const drained = !running && drainQueue(thread.id);
+      if (state.open && !drained) renderMain();
+      focusComposer();
+      return;
+    }
     const files = [...composerFiles];
     composerFiles = [];
     renderAttachBar();
@@ -2051,6 +2261,8 @@
       el('small', 'fsw-cl-hint', t('Entrée pour envoyer · Maj+Entrée pour une nouvelle ligne', 'Enter to send · Shift+Enter for a new line')),
       countEl,
     );
+    const queueBox = buildQueue(activeThreadId(bot.id));
+    if (queueBox) foot.append(queueBox);
     foot.append(attachBox, box, hintRow);
     return foot;
   }
@@ -2167,6 +2379,8 @@
       ),
       countEl,
     );
+    const queueBox = buildQueue(activeThreadId(group.id));
+    if (queueBox) foot.append(queueBox);
     foot.append(attachBox, box, hintRow);
     return foot;
   }
@@ -2668,9 +2882,171 @@
         name: group ? C.groupTitle(group) : '',
         emoji: group ? group.emoji || '🫂' : '🫂',
         members: group ? [...group.members] : [],
+        chats: group ? C.groupChats(group) : [],
       },
+      chatPick: false,
+      chatList: null,
+      chatCursor: '',
+      chatHasMore: false,
+      chatLoading: false,
+      chatError: '',
+      chatSearch: '',
     };
     renderModal();
+  }
+
+  const flatText = (value) =>
+    String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+  // Charge une page de conversations classiques du compte (les plus récentes d'abord).
+  async function loadChatPicker(modal, more = false) {
+    if (modal.chatLoading) return;
+    modal.chatLoading = true;
+    modal.chatError = '';
+    if (state.modal === modal && modal.chatPick) renderModal();
+    try {
+      const headers = await authHeaders(false);
+      const cursor = more && modal.chatCursor ? `&cursor_chat_id=${encodeURIComponent(modal.chatCursor)}` : '';
+      const res = await fetchApi(`${API}/chats?limit=40&sortedBy=lastMessageAt${cursor}`, { headers });
+      if (!res.ok) throw new Error(`API ${res.status}`);
+      const data = await res.json();
+      const list = Array.isArray(data?.chats) ? data.chats : [];
+      const kept = more ? [...(modal.chatList || [])] : [];
+      const known = new Set(kept.map((c) => c.id));
+      for (const raw of list) {
+        const ref = C.normalizeChatMembers([{ id: raw?.id, title: raw?.title, agentId: raw?.agent?.id }])[0];
+        if (!ref || known.has(ref.id)) continue;
+        known.add(ref.id);
+        kept.push({ ...ref, at: String(raw?.lastMessageAt || raw?.createdAt || '') });
+      }
+      modal.chatList = kept;
+      modal.chatCursor = list.length ? String(list[list.length - 1]?.id || '') : '';
+      modal.chatHasMore = Boolean(data?.hasMore) && Boolean(modal.chatCursor);
+    } catch (e) {
+      modal.chatError = String(e?.message ?? e);
+    }
+    modal.chatLoading = false;
+    if (state.modal === modal && modal.chatPick) renderModal();
+  }
+
+  function openChatPicker(modal) {
+    modal.chatPick = true;
+    modal.chatError = '';
+    renderModal();
+    if (!Array.isArray(modal.chatList) && !modal.chatLoading) void loadChatPicker(modal, false);
+  }
+
+  function chatDate(value) {
+    const time = Date.parse(String(value || ''));
+    if (!Number.isFinite(time)) return '';
+    try {
+      return new Date(time).toLocaleDateString(FR ? 'fr-FR' : 'en-US', { day: 'numeric', month: 'short', year: 'numeric' });
+    } catch {
+      return '';
+    }
+  }
+
+  // Choix d'une conversation classique du compte à ajouter au groupe.
+  function buildChatPicker(dialog, modal) {
+    const draft = modal.draft;
+    const head = el('div', 'fsw-cl-dialog-head');
+    head.append(el('b', '', t('Choisir une conversation classique', 'Pick a classic chat')));
+    head.append(iconButton('fsw-cl-x', 'close', t('Fermer', 'Close'), () => closeModal()));
+    dialog.append(head);
+    const search = el('input', 'fsw-cl-f-name');
+    search.type = 'text';
+    search.placeholder = t('Rechercher une conversation', 'Search conversations');
+    search.value = modal.chatSearch || '';
+    dialog.append(field(t('Conversations classiques', 'Classic chats'), search));
+    const list = el('div', 'fsw-cl-group-members fsw-cl-chat-pick');
+    const picks = () => draft.chats;
+    const chosen = (id) => picks().some((c) => c.id === id);
+    const total = () => draft.members.length + picks().length;
+    const countEl = el('small', 'fsw-cl-chat-count', '');
+    const refreshCount = () => {
+      const n = picks().length;
+      countEl.textContent = t(`${n} conversation(s) choisie(s)`, `${n} chat(s) selected`);
+    };
+    const rows = [];
+    const chats = Array.isArray(modal.chatList) ? modal.chatList : [];
+    for (const chat of chats) {
+      const row = button('fsw-cl-group-member fsw-cl-chat-row', '', () => {
+        if (chosen(chat.id)) draft.chats = picks().filter((c) => c.id !== chat.id);
+        else if (total() >= C.MAX_GROUP_MEMBERS) {
+          toast(t(`Limite de ${C.MAX_GROUP_MEMBERS} membres atteinte.`, `Limit of ${C.MAX_GROUP_MEMBERS} members reached.`));
+          return;
+        } else {
+          const ref = { id: chat.id, title: chat.title };
+          if (chat.agentId) ref.agentId = chat.agentId;
+          draft.chats = [...picks(), ref];
+        }
+        row.dataset.on = String(chosen(chat.id));
+        row.setAttribute('aria-pressed', String(chosen(chat.id)));
+        refreshCount();
+      });
+      row.dataset.id = chat.id;
+      row.dataset.on = String(chosen(chat.id));
+      row.setAttribute('aria-pressed', String(chosen(chat.id)));
+      row.append(
+        el('span', 'fsw-cl-avatar fsw-cl-avatar-sm', '💬'),
+        el('span', 'fsw-cl-chat-title', chat.title),
+        el('span', 'fsw-cl-group-member-role', chatDate(chat.at)),
+        icon('check', 'fsw-cl-chat-check'),
+      );
+      rows.push({ row, title: chat.title });
+      list.append(row);
+    }
+    if (!chats.length) {
+      const note = modal.chatLoading
+        ? t('Chargement des conversations…', 'Loading conversations…')
+        : modal.chatError
+          ? t(`Impossible de charger les conversations : ${modal.chatError}`, `Could not load conversations: ${modal.chatError}`)
+          : t('Aucune conversation classique pour le moment.', 'No classic chat yet.');
+      list.append(el('div', 'fsw-cl-chat-note', note));
+    } else if (modal.chatError) {
+      list.append(el('div', 'fsw-cl-chat-note', t(`Erreur : ${modal.chatError}`, `Error: ${modal.chatError}`)));
+    }
+    dialog.append(list);
+    const applyFilter = () => {
+      const q = flatText(String(modal.chatSearch || '').trim());
+      for (const { row, title } of rows) row.hidden = Boolean(q) && !flatText(title).includes(q);
+    };
+    search.addEventListener('input', () => {
+      modal.chatSearch = search.value;
+      applyFilter();
+    });
+    applyFilter();
+    if (modal.chatHasMore || modal.chatError) {
+      const tools = el('div', 'fsw-cl-chat-tools');
+      if (modal.chatHasMore) {
+        const more = button('fsw-cl-btn', modal.chatLoading ? t('Chargement…', 'Loading…') : t('Charger plus', 'Load more'), () => {
+          if (!modal.chatLoading) void loadChatPicker(modal, true);
+        });
+        more.dataset.act = 'more-chats';
+        more.disabled = Boolean(modal.chatLoading);
+        tools.append(more);
+      }
+      if (modal.chatError) {
+        const retry = button('fsw-cl-btn', t('Réessayer', 'Retry'), () => {
+          modal.chatList = null;
+          void loadChatPicker(modal, false);
+        });
+        retry.dataset.act = 'retry-chats';
+        tools.append(retry);
+      }
+      dialog.append(tools);
+    }
+    refreshCount();
+    const foot = el('div', 'fsw-cl-dialog-foot');
+    foot.append(countEl);
+    foot.append(
+      button('fsw-cl-btn fsw-cl-btn-primary', t('Terminé', 'Done'), () => {
+        modal.chatPick = false;
+        modal.chatError = '';
+        renderModal();
+      }),
+    );
+    dialog.append(foot);
   }
 
   function buildGroupForm(dialog, modal) {
@@ -2701,11 +3077,13 @@
     }
     dialog.append(field(t('Emoji', 'Emoji'), emojiPick));
     const list = el('div', 'fsw-cl-group-members');
+    const total = () => draft.members.length + draft.chats.length;
     for (const bot of state.bots) {
       const chosen = draft.members.includes(bot.id);
       const row = button('fsw-cl-group-member', '', () => {
         if (draft.members.includes(bot.id)) draft.members = draft.members.filter((id) => id !== bot.id);
-        else if (draft.members.length < C.MAX_GROUP_MEMBERS) draft.members.push(bot.id);
+        else if (total() < C.MAX_GROUP_MEMBERS) draft.members.push(bot.id);
+        else toast(t(`Limite de ${C.MAX_GROUP_MEMBERS} membres atteinte.`, `Limit of ${C.MAX_GROUP_MEMBERS} members reached.`));
         renderModal();
       });
       row.dataset.on = String(chosen);
@@ -2721,11 +3099,41 @@
     }
     dialog.append(
       field(
-        t('Membres', 'Members'),
+        t('Membres Colocs', 'Coloc members'),
         list,
         t(
-          `Choisis au moins 2 colocs (${C.MAX_GROUP_MEMBERS} au plus). Chaque membre répond avec son propre modèle et sa mémoire.`,
-          `Pick at least 2 Colocs (${C.MAX_GROUP_MEMBERS} max). Each member answers with its own model and memory.`,
+          `Choisis au moins 2 membres (${C.MAX_GROUP_MEMBERS} au plus) : des colocs, des conversations classiques, ou les deux. Un coloc répond avec son modèle et sa mémoire ; une conversation répond avec son historique.`,
+          `Pick at least 2 members (${C.MAX_GROUP_MEMBERS} max): Colocs, classic chats, or both. A Coloc answers with its own model and memory; a chat answers with its history.`,
+        ),
+      ),
+    );
+    const chats = C.groupChats({ chats: draft.chats });
+    const chatBox = el('div', 'fsw-cl-group-members fsw-cl-group-chats');
+    for (const chat of chats) {
+      const row = el('div', 'fsw-cl-group-member fsw-cl-group-chat');
+      row.dataset.id = chat.id;
+      row.append(
+        el('span', 'fsw-cl-avatar fsw-cl-avatar-sm', '💬'),
+        el('span', 'fsw-cl-group-member-name fsw-cl-chat-title', chat.title),
+        el('span', 'fsw-cl-group-member-role', t('conversation classique', 'classic chat')),
+        iconButton('fsw-cl-group-chat-x', 'close', t('Retirer la conversation', 'Remove chat'), () => {
+          draft.chats = draft.chats.filter((c) => c.id !== chat.id);
+          renderModal();
+        }),
+      );
+      chatBox.append(row);
+    }
+    const addChat = button('fsw-cl-btn fsw-cl-group-add-chat', '', () => openChatPicker(modal));
+    addChat.dataset.act = 'pick-chat';
+    addChat.append(el('span', '', '💬'), el('span', '', t('Ajouter une conversation classique', 'Add a classic chat')));
+    chatBox.append(addChat);
+    dialog.append(
+      field(
+        t('Conversations classiques', 'Classic chats'),
+        chatBox,
+        t(
+          'Une conversation classique du compte devient membre du groupe : elle répond avec son historique et son modèle, et la suite s’ajoute dans cette conversation.',
+          'A classic chat from your account becomes a group member: it answers with its history and model, and the exchange is added to that conversation.',
         ),
       ),
     );
@@ -2746,8 +3154,9 @@
     if (!modal || modal.mode !== 'group') return;
     const draft = modal.draft;
     const members = draft.members.filter((id) => state.bots.some((b) => b.id === id));
-    if (members.length < 2) {
-      toast(t('Choisis au moins 2 colocs pour le groupe.', 'Pick at least 2 Colocs for the group.'));
+    const chats = C.normalizeChatMembers(draft.chats);
+    if (members.length + chats.length < 2) {
+      toast(t('Choisis au moins 2 membres pour le groupe.', 'Pick at least 2 members for the group.'));
       return;
     }
     const name = oneLine(draft.name).slice(0, C.MAX_NAME) || t('Groupe', 'Group');
@@ -2755,11 +3164,15 @@
     if (modal.groupId) {
       const group = state.groups.find((g) => g.id === modal.groupId);
       if (group) {
-        Object.assign(group, C.normalizeGroup({ ...group, name, emoji, members }));
-        saveGroups();
-        closeModal();
-        renderAll();
-        toast(t('Groupe enregistré', 'Group saved'));
+        const next = C.normalizeGroup({ ...group, name, emoji, members, chats });
+        if (next) {
+          Object.assign(group, next);
+          if (!next.chats) delete group.chats;
+          saveGroups();
+          closeModal();
+          renderAll();
+          toast(t('Groupe enregistré', 'Group saved'));
+        }
       }
       return;
     }
@@ -2772,6 +3185,7 @@
       name,
       emoji,
       members,
+      chats,
       createdAt: Date.now(),
     });
     if (!group || !group.id) return;
@@ -2799,6 +3213,7 @@
       stopDelegationsInThread(th);
       stopThreadRuntime(th.id);
       state.cleared.set(th.id, (state.cleared.get(th.id) || 0) + 1);
+      setQueue(th.id, []);
       state.running.delete(th.id);
       state.asks.delete(th.id);
       state.streaming.delete(th.id);
@@ -2850,14 +3265,15 @@
     );
   }
 
-  function sendGroupMessage(group, rawText, files = []) {
+  function sendGroupMessage(group, rawText, files = [], threadId = '') {
     const text = String(rawText ?? '').trim();
     const picks = Array.isArray(files) ? files : [];
     if (!text && !picks.length) return;
-    const thread = activeThread(group.id);
+    const thread = (threadId && threadById(group.id, threadId)) || activeThread(group.id);
     if (state.running.has(thread.id)) return;
     const members = C.groupMembers(group, state.bots);
-    if (!members.length) {
+    const chats = C.groupChats(group);
+    if (!members.length && !chats.length) {
       toast(t("Ce groupe n'a plus de membre.", 'This group has no member left.'));
       return;
     }
@@ -2900,6 +3316,21 @@
       entries.push(entry);
       thread.messages.push(entry);
     }
+    for (const chat of chats) {
+      const entry = {
+        id: newId(),
+        role: 'group',
+        botId: `chat:${chat.id}`,
+        name: chat.title,
+        emoji: '💬',
+        tone: 'sky',
+        text: '',
+        state: 'running',
+        at: Date.now(),
+      };
+      entries.push(entry);
+      thread.messages.push(entry);
+    }
     saveThreads();
     const run = { group: true, controller: new AbortController(), controllers: [], stopRequested: false };
     state.running.set(thread.id, run);
@@ -2908,10 +3339,10 @@
     state.threadsMenu = '';
     state.delegate = null;
     renderAll(true);
-    void runGroupTurn(group, members, thread, entries, historyMap, text, { pendingId: message.id });
+    void runGroupTurn(group, members, chats, thread, entries, historyMap, text, { pendingId: message.id });
   }
 
-  async function runGroupTurn(group, members, thread, entries, historyMap, userText, opts = {}) {
+  async function runGroupTurn(group, members, chats, thread, entries, historyMap, userText, opts = {}) {
     const groupId = group.id;
     const threadId = thread.id;
     const run = state.running.get(threadId);
@@ -2955,8 +3386,7 @@
       }
       const note = attachNames.length ? `\n\n${t('Pièces jointes', 'Attachments')} : ${attachNames.join(', ')}` : '';
       const headers = await authHeaders(true);
-      await Promise.allSettled(
-        members.map(async (member) => {
+      const botTasks = members.map(async (member) => {
           const entry = entries.find((e) => e.botId === member.id);
           if (!entry || !run) return;
           const ctrl = new AbortController();
@@ -3015,8 +3445,72 @@
           } finally {
             void cleanupChat(chatId);
           }
-        }),
-      );
+      });
+      // Conversations classiques membres : la question continue la conversation existante
+      // (POST /chats/{id}) et la réponse s'affiche dans le fil du groupe. Aucune suppression.
+      const chatTasks = chats.map(async (chat) => {
+        const entry = entries.find((e) => e.botId === `chat:${chat.id}`);
+        if (!entry || !run) return;
+        const ctrl = new AbortController();
+        run.controllers.push(ctrl);
+        try {
+          if (!alive()) throw new Error('stopped');
+          let agentId = Math.trunc(Number(chat.agentId)) || 0;
+          if (!agentId) {
+            const info = await fetchApi(`${API}/chats/${chat.id}`, { headers, signal: ctrl.signal });
+            if (!info.ok) {
+              throw new Error(
+                info.status === 404
+                  ? t('Conversation introuvable (supprimée ?).', 'Conversation not found (deleted?).')
+                  : `API ${info.status}`,
+              );
+            }
+            const data = await info.json().catch(() => null);
+            agentId = Math.trunc(Number(data?.agent?.id)) || 0;
+          }
+          const body = {
+            content: userText,
+            enableCanvas: false,
+            enableWebSearch: false,
+            ...(agentId ? { agentId } : {}),
+            ...(fileIds.length ? { files: fileIds } : {}),
+          };
+          const res = await fetchApi(`${API}/chats/${chat.id}`, {
+            method: 'POST',
+            headers,
+            signal: ctrl.signal,
+            body: JSON.stringify(body),
+          });
+          if (res.status === 404) {
+            throw new Error(t('Conversation introuvable (supprimée ?).', 'Conversation not found (deleted?).'));
+          }
+          const { content } = await readStream(res, (text) => {
+            if (!alive()) return;
+            entry.text = text;
+            scheduleGroupRender(groupId, threadId);
+          });
+          if (!alive()) throw new Error('stopped');
+          entry.text = String(content ?? '').trim() || t('(aucune réponse)', '(no answer)');
+          entry.state = 'done';
+          anyOk = true;
+          thread.at = Date.now();
+          saveThreads();
+          scheduleGroupRender(groupId, threadId);
+        } catch (e) {
+          const message = String(e?.message ?? e);
+          if (ctrl.signal.aborted || run.stopRequested) {
+            entry.state = 'failed';
+            if (!entry.text) entry.text = t('Arrêté.', 'Stopped.');
+          } else {
+            entry.state = 'failed';
+            lastError = message;
+            entry.text = entry.text ? `${entry.text}\n\n${message}` : message;
+          }
+          saveThreads();
+          scheduleGroupRender(groupId, threadId);
+        }
+      });
+      await Promise.allSettled([...botTasks, ...chatTasks]);
     } catch (e) {
       lastError = String(e?.message ?? e);
       if (!run?.stopRequested) state.errors.set(threadId, lastError);
@@ -3044,6 +3538,7 @@
       pendingFiles.delete(opts.pendingId);
       if (!run?.stopRequested) dispatchReplyEvent(anyOk);
       if (state.open) renderAll();
+      if (!run?.stopRequested || run?.forceNext) drainQueue(threadId);
     }
   }
 
@@ -3476,7 +3971,10 @@
         modalEl.replaceChildren();
         return;
       }
-    } else if (modal.mode === 'group') buildGroupForm(dialog, modal);
+    } else if (modal.mode === 'group') {
+      if (modal.chatPick) buildChatPicker(dialog, modal);
+      else buildGroupForm(dialog, modal);
+    }
     else if (modal.mode === 'memories') buildMemories(dialog);
     else buildForm(dialog, modal);
     modalEl.append(dialog);
@@ -3552,7 +4050,7 @@
     }
   }
 
-  function stopThreadRuntime(threadId) {
+  function stopThreadRuntime(threadId, forceNext = false) {
     const ask = state.asks.get(threadId);
     if (ask) {
       state.asks.delete(threadId);
@@ -3565,6 +4063,7 @@
     const run = state.running.get(threadId);
     if (run) {
       run.stopRequested = true;
+      if (forceNext) run.forceNext = true;
       const controllers = Array.isArray(run.controllers) ? run.controllers : [run.controller];
       for (const ctrl of controllers) {
         try {
@@ -3610,6 +4109,8 @@
     stopDelegationsInThread(thread);
     stopThreadRuntime(threadId);
     state.cleared.set(threadId, (state.cleared.get(threadId) || 0) + 1);
+    setQueue(threadId, []);
+    if (state.queueEdit && state.queueEdit.threadId === threadId) state.queueEdit = null;
     forgetThreads(botId, [thread]);
     resetFind();
     list.splice(index, 1);
@@ -3685,10 +4186,11 @@
     toast(t(`${profile.name} a rejoint tes colocs`, `${profile.name} joined your Colocs`));
   }
 
-  function createTeam() {
+  function createTeam(templateId = 'general') {
+    const template = C.teamTemplateById(templateId);
     const added = [];
     const limit = C.MAX_BOTS;
-    for (const id of C.TEAM_PRESETS) {
+    for (const id of template.presets) {
       if (state.bots.length >= limit) break;
       const preset = C.presetById(id);
       if (!preset) continue;
@@ -3696,7 +4198,13 @@
       if (profile) added.push(profile);
     }
     if (!added.length) {
-      toast(t("L'équipe est déjà au complet.", 'The team is already complete.'));
+      const roblox = template.id === 'roblox';
+      toast(
+        t(
+          roblox ? "L'équipe Roblox est déjà au complet." : "L'équipe est déjà au complet.",
+          roblox ? 'The Roblox team is already complete.' : 'The team is already complete.',
+        ),
+      );
       return;
     }
     state.selected = added[0].id;
@@ -3721,6 +4229,7 @@
       stopDelegationsInThread(th);
       stopThreadRuntime(th.id);
       state.cleared.set(th.id, (state.cleared.get(th.id) || 0) + 1);
+      setQueue(th.id, []);
       state.running.delete(th.id);
       state.asks.delete(th.id);
       state.streaming.delete(th.id);
@@ -3832,11 +4341,11 @@
 
   // --- Tour de conversation ---------------------------------------------------------------------
 
-  function sendMessage(bot, rawText, files = []) {
+  function sendMessage(bot, rawText, files = [], threadId = '') {
     const text = String(rawText ?? '').trim();
     const picks = Array.isArray(files) ? files : [];
     if (!text && !picks.length) return;
-    const thread = activeThread(bot.id);
+    const thread = (threadId && threadById(bot.id, threadId)) || activeThread(bot.id);
     if (state.running.has(thread.id)) return;
     const history = C.historyText(thread.messages);
     const message = { id: newId(), role: 'user', text, at: Date.now() };
@@ -4066,6 +4575,8 @@
       if (!run.stopRequested) dispatchReplyEvent(ok);
       void cleanupChat(chatId);
       if (state.open) renderAll();
+      // La file d'attente reprend après une réponse finie (ou coupée par « Envoyer maintenant »).
+      if (!run.stopRequested || run.forceNext) drainQueue(threadId);
     }
   }
 

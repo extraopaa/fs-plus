@@ -73,6 +73,10 @@ fn text<'a>(request: &'a Value, key: &str) -> &'a str {
 /// Exécute une demande. `Ok(None)` : la réponse a déjà été envoyée.
 fn perform(id: u32, request: &Value) -> Outcome<Option<Value>> {
     let op = text(request, "op");
+    // Import des conversations Codex : lecture du lien partagé et stockage dans le dossier FS Plus.
+    if op == "codex" {
+        return Ok(Some(work_core::codex::run(request, &data_dir()?)?));
+    }
     // Fichiers déposés dans la fenêtre : pas besoin de dossier de travail.
     if op == "drop" {
         return Ok(Some(work_core::drop_files(request)?));
