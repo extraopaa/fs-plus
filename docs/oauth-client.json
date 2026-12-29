@@ -1,0 +1,14 @@
+{
+  "client_id": "https://extraopaa.github.io/fs-plus/oauth-client.json",
+  "client_name": "FS Plus",
+  "client_uri": "https://github.com/extraopaa/fs-plus",
+  "redirect_uris": [
+    "http://127.0.0.1:47321/callback",
+    "http://127.0.0.1:47322/callback",
+    "http://127.0.0.1:47323/callback",
+    "http://127.0.0.1:47324/callback"
+  ],
+  "grant_types": ["authorization_code", "refresh_token"],
+  "response_types": ["code"],
+  "token_endpoint_auth_method": "none"
+}
