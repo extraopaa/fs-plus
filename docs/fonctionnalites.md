@@ -1,6 +1,6 @@
 # Fonctionnalités de FS Plus
 
-[← Retour à l’accueil](../README.md)
+[← Accueil](../README.md) · [Guide d’utilisation](guide.md) · [FAQ](faq.md)
 
 
 | | |

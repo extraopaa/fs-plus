@@ -1,11 +1,28 @@
 name: Proposer une idée
-description: Une fonction que tu aimerais avoir
+description: Suggérer une amélioration pour FS Plus
 labels: [enhancement]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        Merci pour ton idée ! Avant de la proposer, vérifie si un ticket similaire existe déjà.
+        Les tickets sont publics : ne partage pas d'informations personnelles.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Quel besoin ou problème veux-tu résoudre ?
+      placeholder: Explique dans quelle situation cette idée serait utile.
+    validations:
+      required: true
   - type: textarea
     id: idea
     attributes:
       label: Ton idée
-      placeholder: Ce que tu voudrais faire, et à quoi ça te servirait.
+      placeholder: Décris ce que tu aimerais voir dans FS Plus.
     validations:
       required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: Détails supplémentaires
+      description: Exemples ou captures facultatives ; pense à masquer les informations privées.
