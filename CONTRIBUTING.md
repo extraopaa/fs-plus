@@ -175,7 +175,7 @@ refusé, les jetons sont effacés et la page repasse en **À reconnecter**. Le p
   `github.json` effacé, session GitHub fermée.
 - `status` renvoie `work_core::mcp::github_status`.
 
-**Apps OAuth (33 apps : Canva, Notion, Figma, ElevenLabs, Sentry, Stripe, Atlassian, GitLab, Cloudflare...).**
+**Apps OAuth (185 apps : Canva, Notion, Figma, ElevenLabs, Sentry, Stripe, Atlassian, GitLab, Cloudflare, MongoDB Atlas, Railway...).**
 La section Apps du panneau MCP propose aussi ces apps dans une grille compacte de cartes sur deux
 colonnes, avec un bouton **Connecter** propre à FS Plus (bloc `oa` dans `loader/src/work/app.js`,
 styles `.fsw-gh-*` réutilisés et styles `.fsw-mcp-*` pour la grille) : la ligne **Notion** de
@@ -253,10 +253,17 @@ client public CIMD). Particularité Figma : son point
 d'enregistrement refuse les noms de clients hors de son catalogue MCP (403) et accepte l'identité
 publique de Visual Studio Code ; `registration_identity` envoie donc `client_name` « Visual Studio
 Code » et `client_uri` `https://code.visualstudio.com` pour Figma uniquement (méthode décrite
-publiquement par mcp-compress-router). Asana (client préenregistré obligatoire), Calendly
-(redirection `https` exigée, refusée pour `http://127.0.0.1`) et les services sans enregistrement
-dynamique ni document client public (Slack, HubSpot, Box, Zendesk, PagerDuty, MongoDB Atlas,
-Render, Shopify...) ne sont pas dans le catalogue.
+publiquement par mcp-compress-router). 152 apps ont été ajoutées (185 au total) après vérification
+en direct de la découverte, de l'enregistrement dynamique ou du document client public et de la
+page d'autorisation : Railway, Fly.io, Heroku, DigitalOcean, CircleCI, Sourcegraph, Socket,
+New Relic, Better Stack, Upstash, MongoDB Atlas, Algolia, Mem0, Cal.com, Toggl, Attio, Shortcut,
+TickTick, Evernote, Retool, Hootsuite, Semrush, Close, Apollo.io, Brevo, Mailchimp, Klaviyo,
+Loops, Fireflies, Otter.ai, tl;dv, Mixpanel, Amplitude, Sanity, Contentful, Wix, Framer, Spline,
+LottieFiles, Cloudinary, Prismic, Runway, VEED, HeyGen, Substack, Buffer, Square, Mercury, Qonto,
+Pennylane, Wise et Paddle. Cent autres apps ont été ajoutées depuis (185 au total), vérifiées en direct de la même façon : Qovery, Sevalla, Hostinger, Honeycomb, incident.io, Rootly, LaunchDarkly, LogRocket, Apify, Browserless, Bright Data, Scrapfly, Reclaim, Jotform, Pylon, Customer.io, Beehiiv, MailerLite, Typefully, Recurly, Ramp, ClickHouse, Appwrite, AssemblyAI, Vapi, Icons8, InVideo, Tavus, Opus Clip, Productive, Rocketlane, Productboard, Featurebase, Vultr, Thinkific, Ahrefs, Attention, Baserow, Capacities, Kit, Crisp, Everhour, HappyScribe, Drip, Outline, Harvest, Heptabase, Mailshake, Meltwater, Outreach, SavvyCal, Slite, Statsig, Streak, Supademo, Timely, Yext, Nimble, Circleback, Coda, Hugging Face, Mural, Adalo, Affinity, Airwallex, Arcade, BambooHR, Basecamp, Braze, Builder.io, Circle, Cision, Clerk, Cognism, Convex, Craft, Culture Amp, fal.ai, Feedly, Fibery, Folk, Frame.io, GoCardless, Gorgias, GrowthBook, Hunter, iLovePDF, Instantly, JumpCloud, Kajabi, Lusha, Mux, noCRM.io, Papermark, Podio, Publer, Readwise, Salesflare, ScrapingBee, Smartlead. MongoDB Atlas, Toggl, Loops, Wise, Crisp, Outline, Timely, Affinity et BambooHR passent par le document client public (CIMD) et Socket demande les scopes `packages:list alerts:list threat-feed:list`. Asana
+(client préenregistré obligatoire), Calendly (redirection `https` exigée, refusée pour
+`http://127.0.0.1`) et les services sans enregistrement dynamique ni document client public
+(Slack, HubSpot, Box, Zendesk, PagerDuty, Render, Shopify...) ne sont pas dans le catalogue.
 
 Côté client MCP (`work-core/src/mcp.rs`), un serveur peut porter un champ `oauth` : `HttpServer`
 accepte alors une URL `https://` distante, ajoute `Authorization: Bearer <jeton>` (jeton obtenu par

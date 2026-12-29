@@ -1,6 +1,6 @@
 [package]
 name = "fs-plus"
-version = "1.0.6"
+version = "1.0.7"
 description = "Addon open source pour FranceStudent IA"
 edition = "2021"
 license = "MIT"

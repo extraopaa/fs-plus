@@ -101,17 +101,31 @@ réautoriser. La ligne n'indique **À reconnecter** que si l'autorisation a ét�
 (clique alors sur **Reconnecter**). **Déconnecter** retire le serveur, le compte et les jetons.
 Seul ce serveur parle à GitHub (`github.com` et `api.github.com`).
 
-**Apps (33 apps, dont Canva, Notion, Figma, ElevenLabs, Sentry, Stripe, Atlassian, GitLab, Cloudflare...) :**
+**Apps (185 apps, dont Canva, Notion, Figma, ElevenLabs, Sentry, Stripe, Atlassian, GitLab, Cloudflare, MongoDB Atlas, Railway, Brevo, Qonto, Wise...) :**
 dans **Paramètres > MCP**, la section Apps présente ces apps dans une grille compacte de cartes,
 avec un bouton **Connecter** propre à FS Plus (la ligne Notion de l'application est reprise, les
 apps connectées passent en premier). Une barre **Rechercher une app…**, des filtres par catégorie
 (**Toutes**, **Connectées**, **Travail**, **Développement**, **Création**, **Finance & web**) et un
 compteur (nombre d'apps et de connectées) aident à s'y retrouver ; un seul badge **FS PLUS** est
 affiché dans la barre et les lignes **Prochainement** de l'application (Microsoft 365 et l'ancienne
-ligne Atlassian en double) sont masquées. Liste complète : Airtable, Atlassian (Jira, Confluence),
-Canva, ClickUp, Cloudflare, Datadog, Dropbox, ElevenLabs, Exa, Figma, Gamma, GitLab, Grafana, Granola, Intercom,
-Linear, Miro, monday.com, Neon, Netlify, Notion, PayPal, PostHog, Postman, Resend, Sentry, Stripe,
-Supabase, Tavily, Todoist, Vercel, Webflow, Zapier. Clique sur **Connecter** : ton navigateur
+ligne Atlassian en double) sont masquées. Liste complète : Adalo, Affinity, Ahrefs, Airtable, Airwallex, Algolia, Amplitude, Apify, Apollo.io, Appwrite,
+Arcade, AssemblyAI, Atlassian (Jira, Confluence), Attention, Attio, BambooHR, Basecamp, Baserow,
+Beehiiv, Better Stack, Braze, Brevo, Bright Data, Browserless, Buffer, Builder.io, Cal.com, Canva,
+Capacities, Circle, Circleback, CircleCI, Cision, Clerk, ClickHouse, ClickUp, Close, Cloudflare,
+Cloudinary, Coda, Cognism, Contentful, Convex, Craft, Crisp, Culture Amp, Customer.io, Datadog,
+DigitalOcean, Drip, Dropbox, ElevenLabs, Everhour, Evernote, Exa, fal.ai, Featurebase, Feedly,
+Fibery, Figma, Fireflies, Fly.io, Folk, Frame.io, Framer, Gamma, GitLab, GoCardless, Gorgias,
+Grafana, Granola, GrowthBook, HappyScribe, Harvest, Heptabase, Heroku, HeyGen, Honeycomb, Hootsuite,
+Hostinger, Hugging Face, Hunter, Icons8, iLovePDF, incident.io, Instantly, Intercom, InVideo,
+Jotform, JumpCloud, Kajabi, Kit, Klaviyo, LaunchDarkly, Linear, LogRocket, Loops, LottieFiles,
+Lusha, Mailchimp, MailerLite, Mailshake, Meltwater, Mem0, Mercury, Miro, Mixpanel, monday.com,
+MongoDB Atlas, Mural, Mux, Neon, Netlify, New Relic, Nimble, noCRM.io, Notion, Opus Clip, Otter.ai,
+Outline, Outreach, Paddle, Papermark, PayPal, Pennylane, Podio, PostHog, Postman, Prismic,
+Productboard, Productive, Publer, Pylon, Qonto, Qovery, Railway, Ramp, Readwise, Reclaim, Recurly,
+Resend, Retool, Rocketlane, Rootly, Runway, Salesflare, Sanity, SavvyCal, Scrapfly, ScrapingBee,
+Semrush, Sentry, Sevalla, Shortcut, Slite, Smartlead, Socket, Sourcegraph, Spline, Square, Statsig,
+Streak, Stripe, Substack, Supabase, Supademo, Tavily, Tavus, Thinkific, TickTick, Timely, tl;dv,
+Todoist, Toggl, Typefully, Upstash, Vapi, VEED, Vercel, Vultr, Webflow, Wise, Wix, Yext, Zapier. Clique sur **Connecter** : ton navigateur
 s'ouvre sur la page d'autorisation de l'app ; connecte-toi et autorise FS Plus. Aucun jeton à
 créer ni à coller. La ligne affiche **Connecté** et l'IA voit les outils de l'app (designs Canva
 et Figma, pages Notion, tickets Linear et Jira, dépôts GitLab, paiements Stripe et PayPal, tâches
@@ -124,8 +138,9 @@ adresse et le nom de l'app, sans jeton dedans (`"canva": { "url": "https://mcp.c
 Si l'app refuse la connexion ou si l'autorisation n'est plus valable, un message clair s'affiche :
 clique sur **Déconnecter** puis **Connecter** pour réautoriser. Pour Figma, FS Plus s'enregistre
 avec l'identité publique de Visual Studio Code, seule acceptée par le catalogue MCP de Figma.
-Pour ElevenLabs (sans enregistrement dynamique), FS Plus s'identifie avec son document client
-public (CIMD), hébergé par GitHub Pages, et des ports locaux fixes (47321 à 47324).
+Pour ElevenLabs, MongoDB Atlas, Toggl, Loops, Wise, Crisp, Outline, Timely, Affinity et BambooHR (sans enregistrement dynamique), FS Plus
+s'identifie avec son document client public (CIMD), hébergé par GitHub Pages, et des ports locaux
+fixes (47321 à 47324). Socket demande les scopes `packages:list alerts:list threat-feed:list`.
 </details>
 
 <details>
