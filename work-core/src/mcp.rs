@@ -252,36 +252,41 @@ fn discover(data_dir: &Path) -> Value {
 /// touché. La session Blender ouverte est fermée pour que le nouvel outil apparaisse.
 fn upgrade_blender_server(data_dir: &Path) {
     let root = data_dir.join("mcp").join("blender");
+    let mut candidates = vec![root
+        .join("Lib")
+        .join("site-packages")
+        .join("blender_mcp")
+        .join("server.py")];
+    // macOS : `lib/python3.x/site-packages` ; Windows : `Lib/site-packages` (sans python3.x).
     for lib in ["Lib", "lib"] {
         let Ok(entries) = std::fs::read_dir(root.join(lib)) else {
             continue;
         };
         for entry in entries.flatten() {
             let name = entry.file_name();
-            let name = name.to_string_lossy();
             let path = entry.path();
-            if !path.is_dir() || !name.starts_with("python") {
-                continue;
+            if path.is_dir() && name.to_string_lossy().starts_with("python") {
+                candidates.push(
+                    path.join("site-packages")
+                        .join("blender_mcp")
+                        .join("server.py"),
+                );
             }
-            let file = path
-                .join("site-packages")
-                .join("blender_mcp")
-                .join("server.py");
-            let Ok(text) = std::fs::read_to_string(&file) else {
-                continue;
-            };
-            if text.contains(BLENDER_SERVER_MARK) || text.contains("def get_viewport_screenshot") {
-                continue;
-            }
-            // Seul l'ancien serveur FS Plus (paquet blender-mcp) est remplacé.
-            if !text.contains("class BlenderConnection")
-                || !text.contains("def execute_blender_code")
-            {
-                continue;
-            }
-            if std::fs::write(&file, BLENDER_SERVER).is_ok() {
-                drop_session("blender");
-            }
+        }
+    }
+    for file in candidates {
+        let Ok(text) = std::fs::read_to_string(&file) else {
+            continue;
+        };
+        if text.contains(BLENDER_SERVER_MARK) || text.contains("def get_viewport_screenshot") {
+            continue;
+        }
+        // Seul l'ancien serveur FS Plus (paquet blender-mcp) est remplacé.
+        if !text.contains("class BlenderConnection") || !text.contains("def execute_blender_code") {
+            continue;
+        }
+        if std::fs::write(&file, BLENDER_SERVER).is_ok() {
+            drop_session("blender");
         }
     }
 }
@@ -2796,11 +2801,11 @@ mod tests {
     fn upgrades_fsplus_blender_server_with_screenshot_tool() {
         let base = temp_dir("blender-upgrade");
         let old = "# ancien serveur\nclass BlenderConnection:\n    pass\n\ndef execute_blender_code(ctx: Context, code: str) -> str:\n    pass\n";
+        // Windows : Lib/site-packages (sans dossier python3.x) ; macOS : lib/python3.x/site-packages.
         let windows = base
             .join("mcp")
             .join("blender")
             .join("Lib")
-            .join("python3.14")
             .join("site-packages")
             .join("blender_mcp");
         let mac = base
@@ -2813,7 +2818,7 @@ mod tests {
         let other = base
             .join("mcp")
             .join("blender")
-            .join("Lib")
+            .join("lib")
             .join("python3.13")
             .join("site-packages")
             .join("blender_mcp");
