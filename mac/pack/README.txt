@@ -30,6 +30,7 @@ Apres avoir accorde une autorisation, rouvre FS Plus.
 Utilisation
 -----------
 - Double-clique sur « FS Plus » : il ouvre une copie de FranceStudent IA avec l'addon.
+  Si FranceStudent IA est deja ouverte, FS Plus la ferme puis ouvre la copie.
   L'application installee n'est jamais modifiee.
 - Les reglages sont dans Parametres > Apparence (section FS Plus).
 - Le journal est dans ~/Library/Application Support/FS Plus/fs-plus.log.

@@ -38,6 +38,22 @@ if [ -z "$SRC" ] || [ ! -f "$SRC/Contents/MacOS/francestudent-gpt" ]; then
   exit 1
 fi
 
+# Si l'application officielle est ouverte, son instance unique fait quitter la copie FS Plus.
+# On ferme l'application officielle et on efface son verrou avant de lancer la copie.
+OFFICIAL_PIDS=$(/usr/bin/pgrep -f "$SRC/Contents/MacOS/francestudent-gpt" 2>/dev/null || true)
+if [ -n "$OFFICIAL_PIDS" ]; then
+  /bin/kill -TERM $OFFICIAL_PIDS 2>/dev/null || true
+  wait_count=0
+  while [ "$wait_count" -lt 20 ] && /usr/bin/pgrep -f "$SRC/Contents/MacOS/francestudent-gpt" >/dev/null 2>&1; do
+    sleep 0.1
+    wait_count=$((wait_count + 1))
+  done
+  if /usr/bin/pgrep -f "$SRC/Contents/MacOS/francestudent-gpt" >/dev/null 2>&1; then
+    /usr/bin/pkill -KILL -f "$SRC/Contents/MacOS/francestudent-gpt" 2>/dev/null || true
+  fi
+  /bin/rm -f /tmp/org_francestudent_gpt_si.sock
+fi
+
 # Copie de travail, refaite quand l'application officielle change.
 fresh=0
 if [ ! -f "$WORK/Contents/MacOS/francestudent-gpt.real" ] || [ "$SRC/Contents/Info.plist" -nt "$WORK/Contents/Info.plist" ]; then

@@ -61,7 +61,7 @@ Les réglages sont dans **Paramètres > Apparence**.
 1. Télécharge et installe d'abord [**FranceStudent IA pour macOS**](https://ia.francestudent.org/api/desktop/latest/macos), puis ferme-la.
 2. Télécharge [**FS-Plus-macOS.dmg**](../../releases/download/v1.0.7/FS-Plus-macOS.dmg), ouvre-le et glisse **FS Plus** dans Applications.
 3. Au premier lancement, fais un clic droit sur **FS Plus** puis **Ouvrir** (l'application n'est pas notariée). Si macOS refuse : **Réglages Système > Confidentialité et sécurité > Ouvrir quand même**.
-4. Ouvre ensuite **FS Plus** : il lance une copie de FranceStudent IA avec l'addon, sans modifier l'application installée.
+4. Ouvre ensuite **FS Plus** : il lance une copie de FranceStudent IA avec l'addon, sans modifier l'application installée. Si FranceStudent IA est déjà ouverte, FS Plus la ferme puis ouvre la copie.
 
 Sur Mac, FS Plus ajoute Liquid Glass (avec le verre en direct), le contrôle du PC, les MCP locaux, le mode Work (sans
 l'onglet Browse), le premier plan, le suivi des générations, le raccourci `Ctrl+Option+F` et les mises à
