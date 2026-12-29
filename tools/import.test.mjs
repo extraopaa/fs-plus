@@ -1,5 +1,5 @@
-// Import des conversations Codex : lien partagé, transcription, contexte du premier message et
-// réponses attendues par l'application : node --test tools/import.test.mjs
+// Import des conversations Codex et Claude : liens partagés, transcription, contexte du premier
+// message et réponses attendues par l'application : node --test tools/import.test.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -63,12 +63,68 @@ test('transcription Codex : messages utilisateur et réponses de l’agent, sans
   assert.deepEqual(plain(I.codexThreadToChat({ turns: [] }).messages), []);
 });
 
-test('premier message : contexte Codex puis nouveau message', () => {
+test('lien Claude : seuls les liens de partage claude.ai/share/<uuid> sont acceptés', () => {
+  const ok = I.parseClaudeLink('  https://claude.ai/share/FBE3711D-104F-4478-B1DA-D5875282A971/ ');
+  assert.deepEqual(plain(ok), {
+    ok: true,
+    shareId: 'fbe3711d-104f-4478-b1da-d5875282a971',
+    url: 'https://claude.ai/share/fbe3711d-104f-4478-b1da-d5875282a971',
+  });
+  assert.equal(I.parseClaudeLink('').error, 'empty');
+  assert.equal(I.parseClaudeLink('bonjour').error, 'invalid');
+  assert.equal(I.parseClaudeLink('https://chatgpt.com/s/cx_6aa21047e1c88191ae37e18eaa1d6532').error, 'unsupported');
+  assert.equal(I.parseClaudeLink('http://claude.ai/share/fbe3711d-104f-4478-b1da-d5875282a971').error, 'unsupported');
+  assert.equal(I.parseClaudeLink('https://example.com/share/fbe3711d-104f-4478-b1da-d5875282a971').error, 'unsupported');
+  assert.equal(I.parseClaudeLink('https://claude.ai/share/fbe3711d104f4478b1dad5875282a971').error, 'unsupported');
+  assert.equal(I.parseClaudeLink('https://claude.ai/share/fbe3711d-104f-4478-b1da-d5875282a971/autre').error, 'unsupported');
+});
+
+test('transcription Claude : blocs texte des messages humains et de l’assistant, sans outils', () => {
+  const snapshot = {
+    snapshot_name: ' Snowflake walkthrough ',
+    chat_messages: [
+      {
+        sender: 'human',
+        text: '',
+        content: [{ type: 'text', text: ' Explique les tables Iceberg ' }],
+      },
+      {
+        sender: 'assistant',
+        text: '',
+        content: [
+          { type: 'thinking', thinking: 'réflexion interne' },
+          { type: 'text', text: 'Voici un aperçu.' },
+          { type: 'tool_use', name: 'web_fetch', input: null },
+          { type: 'tool_result', name: 'web_fetch', content: [] },
+          { type: 'text', text: 'Puis le détail.' },
+        ],
+      },
+      { sender: 'human', text: 'Et en SQL ?', content: [] },
+      { sender: 'assistant', text: '', content: [{ type: 'thinking', thinking: 'seul' }] },
+      { sender: 'system', text: 'ignore', content: [] },
+    ],
+  };
+  const chat = I.claudeSnapshotToChat(snapshot);
+  assert.equal(chat.title, 'Snowflake walkthrough');
+  assert.deepEqual(plain(chat.messages), [
+    { role: 'user', content: 'Explique les tables Iceberg' },
+    { role: 'assistant', content: 'Voici un aperçu.\n\nPuis le détail.' },
+    { role: 'user', content: 'Et en SQL ?' },
+  ]);
+  assert.equal(I.claudeSnapshotToChat({}).title, 'Conversation Claude');
+  assert.deepEqual(plain(I.claudeSnapshotToChat({ chat_messages: [] }).messages), []);
+});
+
+test('premier message : contexte Codex ou Claude puis nouveau message', () => {
   const chat = { title: 'Test', messages: [{ role: 'user', content: 'Salut' }, { role: 'assistant', content: 'Bonjour' }] };
   const seed = I.buildSeed(chat, 'Continue');
   assert.match(seed, /^Conversation importée de Codex « Test »\./);
   assert.match(seed, /<conversation_codex>\nUtilisateur :\nSalut\n\nAssistant :\nBonjour\n<\/conversation_codex>/);
   assert.match(seed, /\n\nNouveau message :\nContinue$/);
+  const claude = I.buildSeed({ ...chat, source: 'claude', title: 'Claude Test' }, 'Suite');
+  assert.match(claude, /^Conversation importée de Claude « Claude Test »\./);
+  assert.match(claude, /<conversation_claude>\nUtilisateur :\nSalut\n\nAssistant :\nBonjour\n<\/conversation_claude>/);
+  assert.match(claude, /\n\nNouveau message :\nSuite$/);
   const long = I.buildSeed({ title: 'Long', messages: [{ role: 'user', content: 'a '.repeat(200000) }] }, 'ok');
   assert.match(long, /\[… conversation tronquée …\]/);
   assert.equal(long.length < 92000, true);

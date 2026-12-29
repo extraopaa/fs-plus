@@ -42,9 +42,9 @@ pub fn browse(message: &str) {
 fn perform(request: &Value, id: u32) -> Result<Value, String> {
     let op = request["op"].as_str().unwrap_or_default();
     let text = |key: &str| request[key].as_str().unwrap_or_default();
-    // Import des conversations Codex : lecture du lien partagé et stockage dans le dossier FS Plus.
-    if op == "codex" {
-        return work_core::codex::run(request, &data_dir()?);
+    // Import des conversations Codex et Claude : lecture du lien partagé et stockage dans le dossier FS Plus.
+    if op == "import" {
+        return work_core::import::run(request, &data_dir()?);
     }
     if op == "kill" {
         let run = request["run"].as_u64().unwrap_or(0) as u32;

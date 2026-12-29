@@ -1,6 +1,7 @@
-// Logique pure de l'import des conversations Codex (lien partagé https://chatgpt.com/s/cx_…) :
-// lecture du lien, transcription en messages, message de départ pour Work, formes de réponse
-// attendues par l'application (détail d'une conversation, résumé pour la liste).
+// Logique pure de l'import des conversations partagées Codex (lien https://chatgpt.com/s/cx_…) et
+// Claude (lien https://claude.ai/share/…) : lecture du lien, transcription en messages, message
+// de départ pour Work, formes de réponse attendues par l'application (détail d'une conversation,
+// résumé pour la liste).
 (() => {
   if (window.fsWorkImportCore) return;
 
@@ -8,6 +9,7 @@
   const MAX_MESSAGES = 400;
   const MAX_SEED = 90000;
   const DEFAULT_TITLE = 'Conversation Codex';
+  const CLAUDE_TITLE = 'Conversation Claude';
 
   /// Lien de conversation Codex partagée : `{ok:true, shareId, url}` ou `{ok:false, error}`.
   /// `error` vaut `empty` (rien), `unsupported` (autre lien) ou `invalid` (pas une adresse).
@@ -26,6 +28,27 @@
     if (!HOSTS.includes(host) || !match) return { ok: false, error: 'unsupported' };
     const shareId = match[1].toLowerCase();
     return { ok: true, shareId, url: `https://${host}/s/${shareId}` };
+  };
+
+  /// Lien de conversation Claude partagée : `{ok:true, shareId, url}` ou `{ok:false, error}`.
+  /// `error` vaut `empty` (rien), `unsupported` (autre lien) ou `invalid` (pas une adresse).
+  const parseClaudeLink = (value) => {
+    const raw = String(value ?? '').trim();
+    if (!raw) return { ok: false, error: 'empty' };
+    let url;
+    try {
+      url = new URL(raw);
+    } catch {
+      return { ok: false, error: 'invalid' };
+    }
+    if (url.protocol !== 'https:') return { ok: false, error: 'unsupported' };
+    const host = url.hostname.toLowerCase();
+    const match = /^\/share\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(
+      url.pathname.replace(/\/+$/, '')
+    );
+    if (host !== 'claude.ai' || !match) return { ok: false, error: 'unsupported' };
+    const shareId = match[1].toLowerCase();
+    return { ok: true, shareId, url: `https://claude.ai/share/${shareId}` };
   };
 
   /// Texte d'un contenu de message Codex (chaîne ou liste de parties `{type, text}`).
@@ -66,6 +89,42 @@
     return { title, messages: messages.slice(0, MAX_MESSAGES) };
   };
 
+  /// Texte d'un message Claude : blocs `text` de `content` (le raisonnement et les appels
+  /// d'outils sont ignorés), ou `text` à défaut.
+  const claudeText = (message) => {
+    const blocks = Array.isArray(message?.content) ? message.content : [];
+    const parts = [];
+    for (const block of blocks) {
+      if (block && block.type === 'text' && typeof block.text === 'string' && block.text.trim()) {
+        parts.push(block.text.trim());
+      }
+    }
+    if (parts.length) return parts.join('\n\n');
+    return typeof message?.text === 'string' ? message.text.trim() : '';
+  };
+
+  /// Snapshot partagé Claude (`{snapshot_name, chat_messages:[{sender, content|text}]}`)
+  /// → `{title, messages:[{role, content}]}`. Seuls `human` et `assistant` sont gardés.
+  const claudeSnapshotToChat = (snapshot) => {
+    const rawTitle =
+      snapshot && typeof snapshot.snapshot_name === 'string'
+        ? snapshot.snapshot_name.trim()
+        : snapshot && typeof snapshot.name === 'string'
+          ? snapshot.name.trim()
+          : '';
+    const title = rawTitle ? rawTitle.slice(0, 200) : CLAUDE_TITLE;
+    const messages = [];
+    const list = Array.isArray(snapshot?.chat_messages) ? snapshot.chat_messages : [];
+    for (const message of list) {
+      if (!message || typeof message !== 'object') continue;
+      const text = claudeText(message);
+      if (!text) continue;
+      if (message.sender === 'human') messages.push({ role: 'user', content: text });
+      else if (message.sender === 'assistant') messages.push({ role: 'assistant', content: text });
+    }
+    return { title, messages: messages.slice(0, MAX_MESSAGES) };
+  };
+
   /// Transcription lisible de la conversation importée.
   const transcript = (messages) =>
     (Array.isArray(messages) ? messages : [])
@@ -78,13 +137,15 @@
     return `${text.slice(0, max).replace(/\s+\S*$/, '')}\n\n[… conversation tronquée …]`;
   };
 
-  /// Message envoyé au modèle au premier envoi : contexte de la conversation Codex + nouveau message.
+  /// Message envoyé au modèle au premier envoi : contexte de la conversation importée + nouveau message.
   const buildSeed = (chat, message) => {
     const body = clip(transcript(chat?.messages), MAX_SEED);
     const title = String(chat?.title || DEFAULT_TITLE);
+    const label = chat?.source === 'claude' ? 'Claude' : 'Codex';
+    const tag = label.toLowerCase();
     return (
-      `Conversation importée de Codex « ${title} ». Reprends-la à partir de mon nouveau message, à la fin.\n\n` +
-      `<conversation_codex>\n${body}\n</conversation_codex>\n\n` +
+      `Conversation importée de ${label} « ${title} ». Reprends-la à partir de mon nouveau message, à la fin.\n\n` +
+      `<conversation_${tag}>\n${body}\n</conversation_${tag}>\n\n` +
       `Nouveau message :\n${String(message ?? '')}`
     );
   };
@@ -166,5 +227,5 @@
     };
   };
 
-  window.fsWorkImportCore = { parseCodexLink, codexThreadToChat, transcript, buildSeed, detailOf, mergeDetail, summaryOf };
+  window.fsWorkImportCore = { parseCodexLink, parseClaudeLink, codexThreadToChat, claudeSnapshotToChat, transcript, buildSeed, detailOf, mergeDetail, summaryOf };
 })();

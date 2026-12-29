@@ -147,14 +147,16 @@ diff** et **Copier la liste des fichiers modifiés** complètent l'onglet.
   **Copier la sortie** copie le texte du terminal et **Relancer** rejoue une commande.
 - **Browse** (Windows seulement) : un navigateur intégré que l'IA peut lire, cliquer et remplir.
 - **Sessions** : des onglets pour passer d'une conversation Work à l'autre sans les fermer.
-- **Importer une conversation Codex** : dans la fenêtre **Importer une conversation** de
-  l'application (barre latérale **Importer**), un sélecteur **ChatGPT | Codex** choisit le type de
-  conversation. **ChatGPT** garde l'import habituel et ouvre la conversation dans **Chat** ;
-  **Codex** accepte un lien de partage `https://chatgpt.com/s/cx_…`, garde les messages de
-  l'utilisateur et les réponses de l'agent (sans le raisonnement), et enregistre la conversation
-  sur ce PC (`imports/*.json` dans le dossier FS Plus). Elle s'ouvre dans **Work** et s'affiche
-  comme une conversation normale ; au premier message, l'historique importé devient le contexte de
-  la conversation, qui continue ensuite côté France Student. La supprimer l'efface aussi de ce PC.
+- **Importer une conversation (ChatGPT, Codex, Claude)** : dans la fenêtre **Importer une
+  conversation** de l'application (barre latérale **Importer**), un sélecteur **ChatGPT | Codex |
+  Claude** choisit le type de conversation. **ChatGPT** garde l'import habituel et ouvre la
+  conversation dans **Chat** ; **Codex** accepte un lien de partage `https://chatgpt.com/s/cx_…`
+  et **Claude** accepte un lien `https://claude.ai/share/…`. Les messages de l'utilisateur et les
+  réponses de l'assistant sont gardés (sans le raisonnement ni les appels d'outils), et la
+  conversation est enregistrée sur ce PC (`imports/*.json` dans le dossier FS Plus). Elle s'ouvre
+  dans **Work** et s'affiche comme une conversation normale ; au premier message, l'historique
+  importé devient le contexte de la conversation, qui continue ensuite côté France Student. La
+  supprimer l'efface aussi de ce PC.
 - **Notifications** : en bas de la conversation, avec une icône (succès, erreur, information), une croix
   pour fermer et une barre de temps restant. Une erreur reste plus longtemps, une notification attend
   quand la souris est dessus, les doublons sont évités et une notification ne couvre jamais la zone de

@@ -1,11 +1,13 @@
-//! Import des conversations Codex partagées (`https://chatgpt.com/s/cx_…`).
+//! Import des conversations partagées Codex (`https://chatgpt.com/s/cx_…`) et Claude
+//! (`https://claude.ai/share/…`).
 //!
-//! La page envoie `fsplus:work:{op:"codex", act:…}` :
-//! - `fetch`  : lit la transcription publique (`shareId`) sur le service partagé de ChatGPT ;
-//! - `save`   : enregistre une conversation importée dans `<données FS Plus>/imports/<id>.json` ;
-//! - `load`   : relit une conversation importée (`chatId`) ou `null` ;
-//! - `list`   : résume les conversations importées, de la plus récente à la plus ancienne ;
-//! - `delete` : retire une conversation importée du PC (`chatId`).
+//! La page envoie `fsplus:work:{op:"import", act:…}` :
+//! - `fetch`        : lit la transcription publique Codex (`shareId`) sur le service partagé de ChatGPT ;
+//! - `fetch_claude` : lit le snapshot public Claude (`shareId`) sur `claude.ai/api/chat_snapshots/<uuid>` ;
+//! - `save`         : enregistre une conversation importée dans `<données FS Plus>/imports/<id>.json` ;
+//! - `load`         : relit une conversation importée (`chatId`) ou `null` ;
+//! - `list`         : résume les conversations importées, de la plus récente à la plus ancienne ;
+//! - `delete`       : retire une conversation importée du PC (`chatId`).
 //!
 //! Rien n'est envoyé à FranceStudent : la transcription reste sur ce PC.
 
@@ -16,8 +18,44 @@ use std::time::Duration;
 
 /// Adresse publique d'une conversation Codex partagée (même service que la page de partage).
 const SHARE: &str = "https://chatgpt.com/backend-api/wham/shared_threads/";
+/// Adresse publique d'une conversation Claude partagée (snapshot chargé par la page de partage).
+const CLAUDE_SHARE: &str = "https://claude.ai/api/chat_snapshots/";
+/// Paramètres du snapshot Claude : messages et appels d'outils rendus.
+const CLAUDE_QUERY: &str = "?rendering_mode=messages&render_all_tools=true";
+/// Agent d'un navigateur : Cloudflare (devant claude.ai) refuse les autres agents.
+const BROWSER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 /// Taille maximale lue pour une transcription partagée.
 const MAX_BODY: usize = 24 * 1024 * 1024;
+
+/// Lit une adresse avec `curl.exe` (Windows) : Cloudflare refuse les requêtes de WinHTTP
+/// (défi « Just a moment… ») alors que `curl.exe` passe. `None` si `curl.exe` échoue.
+#[cfg(windows)]
+fn curl_get(url: &str) -> Option<(u16, String)> {
+    use std::process::{Command, Stdio};
+    let agent = format!("user-agent: {BROWSER_AGENT}");
+    let output = Command::new("curl.exe")
+        .args([
+            "-sS",
+            "--max-time",
+            "30",
+            "-H",
+            "accept: application/json",
+            "-H",
+            &agent,
+            "-w",
+            "\n%{http_code}",
+            url,
+        ])
+        .stdin(Stdio::null())
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&output.stdout).into_owned();
+    let (body, code) = text.rsplit_once('\n')?;
+    Some((code.trim().parse().ok()?, body.to_owned()))
+}
 
 /// Identifiant de partage Codex : `cx_` suivi de 32 caractères hexadécimaux.
 fn valid_share(id: &str) -> bool {
@@ -25,6 +63,18 @@ fn valid_share(id: &str) -> bool {
         return false;
     };
     hex.len() == 32 && hex.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// Identifiant de partage Claude : UUID `xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`.
+fn valid_uuid(id: &str) -> bool {
+    id.len() == 36
+        && id.bytes().enumerate().all(|(index, byte)| {
+            if matches!(index, 8 | 13 | 18 | 23) {
+                byte == b'-'
+            } else {
+                byte.is_ascii_hexdigit()
+            }
+        })
 }
 
 /// Identifiant local d'une conversation importée (UUID ou identifiant simple, sans chemin).
@@ -60,7 +110,7 @@ fn write_chat(data: &Path, chat: &Value) -> Result<(), String> {
     Ok(())
 }
 
-/// Exécute une demande `op:"codex"`. `data` est le dossier de données de FS Plus.
+/// Exécute une demande `op:"import"`. `data` est le dossier de données de FS Plus.
 pub fn run(request: &Value, data: &Path) -> Result<Value, String> {
     let text = |key: &str| request[key].as_str().unwrap_or_default();
     match text("act") {
@@ -73,6 +123,28 @@ pub fn run(request: &Value, data: &Path) -> Result<Value, String> {
             let headers = [
                 ("accept".to_owned(), "application/json".to_owned()),
                 ("user-agent".to_owned(), "Mozilla/5.0".to_owned()),
+            ];
+            let (status, _, body) =
+                crate::web::get(&url, &headers, Duration::from_secs(30), MAX_BODY)?;
+            Ok(json!({ "status": status, "body": String::from_utf8_lossy(&body) }))
+        }
+        "fetch_claude" => {
+            let share = text("shareId");
+            if !valid_uuid(share) {
+                return Err("Invalid Claude share id.".into());
+            }
+            let share = share.to_ascii_lowercase();
+            let url = format!("{CLAUDE_SHARE}{share}{CLAUDE_QUERY}");
+            #[cfg(windows)]
+            if let Some((status, body)) = curl_get(&url) {
+                if body.len() <= MAX_BODY {
+                    return Ok(json!({ "status": status, "body": body }));
+                }
+                return Err("network error: answer too large".into());
+            }
+            let headers = [
+                ("accept".to_owned(), "application/json".to_owned()),
+                ("user-agent".to_owned(), BROWSER_AGENT.to_owned()),
             ];
             let (status, _, body) =
                 crate::web::get(&url, &headers, Duration::from_secs(30), MAX_BODY)?;
@@ -146,12 +218,23 @@ mod tests {
     }
 
     #[test]
+    fn accepts_claude_share_ids() {
+        assert!(valid_uuid("fbe3711d-104f-4478-b1da-d5875282a971"));
+        assert!(valid_uuid("FBE3711D-104F-4478-B1DA-D5875282A971"));
+        assert!(!valid_uuid("cx_6aa21047e1c88191ae37e18eaa1d6532"));
+        assert!(!valid_uuid("fbe3711d104f4478b1dad5875282a971"));
+        assert!(!valid_uuid("fbe3711d-104f-4478-b1da-d5875282a971/../x"));
+        assert!(!valid_uuid(""));
+    }
+
+    #[test]
     fn keeps_conversations_in_the_imports_folder() {
-        let dir = std::env::temp_dir().join("fsplus-codex-test");
+        let dir = std::env::temp_dir().join("fsplus-import-test");
         let _ = fs::remove_dir_all(&dir);
         let chat = json!({
             "id": "11111111-2222-4333-8444-555555555555",
             "title": "Test",
+            "source": "claude",
             "createdAt": "2026-12-29T00:00:00.000Z",
             "importedAt": "2026-12-29T00:00:00.000Z",
             "seeded": false,
@@ -163,6 +246,7 @@ mod tests {
         assert!(dir.join("imports").join("11111111-2222-4333-8444-555555555555.json").is_file());
         let loaded = run(&json!({ "act": "load", "chatId": chat["id"] }), &dir).unwrap();
         assert_eq!(loaded["title"], json!("Test"));
+        assert_eq!(loaded["source"], json!("claude"));
         let listed = run(&json!({ "act": "list" }), &dir).unwrap();
         assert_eq!(listed.as_array().unwrap().len(), 1);
         assert_eq!(listed[0]["seeded"], json!(false));
@@ -173,6 +257,7 @@ mod tests {
         let after = run(&json!({ "act": "load", "chatId": chat["id"] }), &dir).unwrap();
         assert_eq!(after, Value::Null);
         assert_eq!(run(&json!({ "act": "fetch", "shareId": "bad" }), &dir), Err("Invalid Codex share id.".into()));
+        assert_eq!(run(&json!({ "act": "fetch_claude", "shareId": "bad" }), &dir), Err("Invalid Claude share id.".into()));
         let _ = fs::remove_dir_all(&dir);
     }
 }

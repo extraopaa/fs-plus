@@ -135,7 +135,7 @@ pub fn request(
 #[cfg(windows)]
 mod win {
     use super::*;
-    use windows::core::{w, HSTRING, PCWSTR};
+    use windows::core::{HSTRING, PCWSTR};
     use windows::Win32::Networking::WinHttp::*;
 
     struct Handle(*mut core::ffi::c_void);
@@ -243,8 +243,15 @@ mod win {
             } else {
                 WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY
             };
+            // L'agent de WinHTTP est posé une seule fois, à l'ouverture : un en-tête
+            // `user-agent` de la demande le remplace (sinon WinHTTP en envoie deux).
+            let agent = headers
+                .iter()
+                .find(|(key, _)| key.eq_ignore_ascii_case("user-agent"))
+                .map(|(_, value)| value.as_str())
+                .unwrap_or("FS Plus");
             let session = Handle::new(
-                WinHttpOpen(w!("FS Plus"), access, none, none, 0),
+                WinHttpOpen(&HSTRING::from(agent), access, none, none, 0),
                 "opening WinHTTP",
             )?;
             WinHttpSetTimeouts(session.0, 10_000, 10_000, 10_000, timeout_ms)
@@ -274,6 +281,9 @@ mod win {
             )?;
             let mut head = String::new();
             for (key, value) in headers {
+                if key.eq_ignore_ascii_case("user-agent") {
+                    continue;
+                }
                 head.push_str(key);
                 head.push_str(": ");
                 head.push_str(value);

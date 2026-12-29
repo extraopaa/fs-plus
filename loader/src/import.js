@@ -1,12 +1,13 @@
-// Import de conversations : choix entre ChatGPT et Codex dans la fenêtre « Importer une
+// Import de conversations : choix entre ChatGPT, Codex et Claude dans la fenêtre « Importer une
 // conversation » de l'application.
 // - ChatGPT : le formulaire de l'application reste inchangé ; la conversation importée s'ouvre
 //   dans Chat (on quitte Work quand l'application navigue vers la nouvelle conversation).
-// - Codex : le lien partagé `https://chatgpt.com/s/cx_…` est lu par le composant natif (op
-//   « codex »), la conversation est gardée sur ce PC (`imports/<id>.json`) et s'ouvre dans Work.
-//   La page intercepte les appels `/chats` de l'application : la conversation locale s'affiche
-//   comme une conversation normale ; au premier message, son historique devient le contexte
-//   d'une vraie conversation, qui continue ensuite normalement côté serveur.
+// - Codex (`https://chatgpt.com/s/cx_…`) et Claude (`https://claude.ai/share/…`) : le lien
+//   partagé est lu par le composant natif (op « import »), la conversation est gardée sur ce PC
+//   (`imports/<id>.json`) et s'ouvre dans Work. La page intercepte les appels `/chats` de
+//   l'application : la conversation locale s'affiche comme une conversation normale ; au premier
+//   message, son historique devient le contexte d'une vraie conversation, qui continue ensuite
+//   normalement côté serveur.
 (() => {
   if (window.__fspImport) return;
   const C = window.fsWorkImportCore;
@@ -31,7 +32,7 @@
     });
   };
 
-  // --- Composant natif (op « codex ») ----------------------------------------------------------
+  // --- Composant natif (op « import ») ---------------------------------------------------------
 
   const bridge = window.chrome && window.chrome.webview;
   const hasBridge = Boolean(bridge && typeof bridge.postMessage === 'function');
@@ -68,7 +69,7 @@
       }, timeout);
       waiting.set(id, { resolve, reject, timer });
       try {
-        bridge.postMessage('fsplus:work:' + JSON.stringify({ ...data, id, op: 'codex', act }));
+        bridge.postMessage('fsplus:work:' + JSON.stringify({ ...data, id, op: 'import', act }));
       } catch (error) {
         clearTimeout(timer);
         waiting.delete(id);
@@ -77,7 +78,7 @@
     });
   }
 
-  // --- Conversations Codex locales -------------------------------------------------------------
+  // --- Conversations importées locales ---------------------------------------------------------
 
   const cache = new Map();
 
@@ -156,34 +157,42 @@
     } catch {}
   }
 
-  /// Lit la conversation Codex partagée et l'enregistre sur ce PC.
-  async function importCodex(rawUrl) {
-    const link = C.parseCodexLink(rawUrl);
+  /// Lit la conversation partagée (Codex ou Claude) et l'enregistre sur ce PC.
+  async function importShared(kind, rawUrl) {
+    const claude = kind === 'claude';
+    const label = claude ? 'Claude' : 'Codex';
+    const link = claude ? C.parseClaudeLink(rawUrl) : C.parseCodexLink(rawUrl);
     if (!link.ok) {
-      if (link.error === 'empty') throw new Error(T('Collez un lien de conversation Codex partagée.', 'Paste a shared Codex conversation link.'));
-      if (link.error === 'unsupported') throw new Error(T('Seuls les liens https://chatgpt.com/s/cx_… sont acceptés.', 'Only https://chatgpt.com/s/cx_… links are accepted.'));
+      if (link.error === 'empty') throw new Error(T(`Collez un lien de conversation ${label} partagée.`, `Paste a shared ${label} conversation link.`));
+      if (link.error === 'unsupported') {
+        throw new Error(
+          claude
+            ? T('Seuls les liens https://claude.ai/share/… sont acceptés.', 'Only https://claude.ai/share/… links are accepted.')
+            : T('Seuls les liens https://chatgpt.com/s/cx_… sont acceptés.', 'Only https://chatgpt.com/s/cx_… links are accepted.')
+        );
+      }
       throw new Error(T("Ce lien n'est pas valide.", 'This link is not valid.'));
     }
     let answer;
     try {
-      answer = await native('fetch', { shareId: link.shareId });
+      answer = await native(claude ? 'fetch_claude' : 'fetch', { shareId: link.shareId });
     } catch (error) {
       report(error);
-      throw new Error(T('Impossible de contacter Codex. Vérifie ta connexion.', 'Could not reach Codex. Check your connection.'));
+      throw new Error(T(`Impossible de contacter ${label}. Vérifie ta connexion.`, `Could not reach ${label}. Check your connection.`));
     }
     const status = Number(answer?.status ?? 0);
-    if (status === 404 || status === 410) {
-      throw new Error(T('Cette conversation Codex est introuvable : le lien est peut-être privé ou expiré.', 'This Codex conversation is unavailable: the link may be private or expired.'));
+    if (status === 403 || status === 404 || status === 410) {
+      throw new Error(T(`Cette conversation ${label} est introuvable : le lien est peut-être privé ou expiré.`, `This ${label} conversation is unavailable: the link may be private or expired.`));
     }
-    if (status !== 200) throw new Error(T("Impossible d'importer cette conversation Codex.", 'Could not import this Codex conversation.'));
-    let thread;
+    if (status !== 200) throw new Error(T(`Impossible d'importer cette conversation ${label}.`, `Could not import this ${label} conversation.`));
+    let data;
     try {
-      thread = JSON.parse(String(answer?.body ?? ''));
+      data = JSON.parse(String(answer?.body ?? ''));
     } catch {
-      throw new Error(T("Impossible d'importer cette conversation Codex.", 'Could not import this Codex conversation.'));
+      throw new Error(T(`Impossible d'importer cette conversation ${label}.`, `Could not import this ${label} conversation.`));
     }
-    const converted = C.codexThreadToChat(thread);
-    if (!converted.messages.length) throw new Error(T('Cette conversation Codex est vide.', 'This Codex conversation is empty.'));
+    const converted = claude ? C.claudeSnapshotToChat(data) : C.codexThreadToChat(data);
+    if (!converted.messages.length) throw new Error(T(`Cette conversation ${label} est vide.`, `This ${label} conversation is empty.`));
     let agent = null;
     try {
       agent = await defaultAgent();
@@ -193,6 +202,7 @@
       v: 1,
       id: uuid(),
       title: converted.title,
+      source: kind,
       shareId: link.shareId,
       sourceUrl: link.url,
       createdAt: now,
@@ -209,6 +219,9 @@
     await saveChat(record);
     return record;
   }
+
+  const importCodex = (rawUrl) => importShared('codex', rawUrl);
+  const importClaude = (rawUrl) => importShared('claude', rawUrl);
 
   // --- Réponses pour l'application -------------------------------------------------------------
 
@@ -366,9 +379,9 @@
     return nextFetch.apply(window, arguments);
   };
 
-  // --- Fenêtre « Importer une conversation » : choix ChatGPT / Codex --------------------------
+  // --- Fenêtre « Importer une conversation » : choix ChatGPT / Codex / Claude ------------------
 
-  const ICON_URL = { chatgpt: '/icons/openai.svg', codex: '/icons/codex-openai.svg' };
+  const ICON_URL = { chatgpt: '/icons/openai.svg', codex: '/icons/codex-openai.svg', claude: '/icons/claude-color.svg' };
   const iconMarkup = {};
   let iconsRequested = false;
 
@@ -437,36 +450,51 @@
 
   function refresh() {
     if (!dlg) return;
-    const raw = dlg.codexInput.value.trim();
-    const link = C.parseCodexLink(dlg.codexInput.value);
+    const claude = dlg.mode === 'claude';
+    const label = claude ? 'Claude' : 'Codex';
+    dlg.blurb.textContent = T(
+      `Collez le lien d'une conversation ${label} partagée. Elle s'ouvrira dans Work et restera sur ce PC jusqu'à votre premier message.`,
+      `Paste a shared ${label} conversation link. It opens in Work and stays on this PC until your first message.`
+    );
+    dlg.shareInput.placeholder = claude ? 'https://claude.ai/share/…' : 'https://chatgpt.com/s/cx_…';
+    dlg.shareInput.setAttribute('aria-label', T(`Lien de la conversation ${label}`, `${label} conversation link`));
+    const raw = dlg.shareInput.value.trim();
+    const link = claude ? C.parseClaudeLink(dlg.shareInput.value) : C.parseCodexLink(dlg.shareInput.value);
     dlg.field.classList.toggle('is-ok', link.ok);
     dlg.field.classList.toggle('is-bad', !link.ok && raw !== '');
     dlg.submit.disabled = dlg.busy || !link.ok;
     dlg.submitLabel.textContent = dlg.busy ? T('Importation…', 'Importing…') : T('Importer dans Work', 'Import into Work');
     if (dlg.busy) return;
     if (!raw || link.ok) showError('');
-    else if (link.error === 'unsupported') showError(T('Seuls les liens https://chatgpt.com/s/cx_… sont acceptés.', 'Only https://chatgpt.com/s/cx_… links are accepted.'));
-    else showError(T("Ce lien n'est pas valide.", 'This link is not valid.'));
+    else if (link.error === 'unsupported') {
+      showError(
+        claude
+          ? T('Seuls les liens https://claude.ai/share/… sont acceptés.', 'Only https://claude.ai/share/… links are accepted.')
+          : T('Seuls les liens https://chatgpt.com/s/cx_… sont acceptés.', 'Only https://chatgpt.com/s/cx_… links are accepted.')
+      );
+    } else showError(T("Ce lien n'est pas valide.", 'This link is not valid.'));
   }
 
   function setMode(kind) {
     if (!dlg) return;
+    const link = kind === 'codex' || kind === 'claude';
+    if (dlg.mode !== kind && link && dlg.shareInput) dlg.shareInput.value = '';
     dlg.mode = kind;
     for (const name of Object.keys(dlg.tabs)) {
       const on = name === kind;
       dlg.tabs[name].setAttribute('aria-selected', on ? 'true' : 'false');
       dlg.tabs[name].tabIndex = on ? 0 : -1;
     }
-    dlg.dialog.classList.toggle('fsw-imp-codex', kind === 'codex');
-    dlg.panel.hidden = kind !== 'codex';
-    if (kind === 'codex') {
+    dlg.dialog.classList.toggle('fsw-imp-share', link);
+    dlg.panel.hidden = !link;
+    refresh();
+    if (link) {
       setTimeout(() => {
         try {
-          if (dlg && dlg.mode === 'codex') dlg.codexInput.focus();
+          if (dlg && dlg.mode === kind) dlg.shareInput.focus();
         } catch {}
       }, 30);
     } else {
-      refresh();
       setTimeout(() => {
         try {
           if (dlg && dlg.mode === 'chatgpt') dlg.input.focus();
@@ -480,13 +508,13 @@
     try {
       const text = await navigator.clipboard.readText();
       if (dlg && text && text.trim()) {
-        dlg.codexInput.value = text.trim();
+        dlg.shareInput.value = text.trim();
         refresh();
-        dlg.codexInput.focus();
+        dlg.shareInput.focus();
       }
     } catch {
       try {
-        dlg.codexInput.focus();
+        dlg.shareInput.focus();
       } catch {}
     }
   }
@@ -503,7 +531,8 @@
 
   async function runImport() {
     if (!dlg || dlg.busy) return;
-    const link = C.parseCodexLink(dlg.codexInput.value);
+    const kind = dlg.mode === 'claude' ? 'claude' : 'codex';
+    const link = kind === 'claude' ? C.parseClaudeLink(dlg.shareInput.value) : C.parseCodexLink(dlg.shareInput.value);
     if (!link.ok) {
       refresh();
       return;
@@ -514,12 +543,13 @@
     refresh();
     let record;
     try {
-      record = await importCodex(link.url);
+      record = await importShared(kind, link.url);
     } catch (error) {
       context.busy = false;
       if (dlg === context) {
         refresh();
-        showError((error && error.message) || T("Impossible d'importer cette conversation Codex.", 'Could not import this Codex conversation.'));
+        const label = kind === 'claude' ? 'Claude' : 'Codex';
+        showError((error && error.message) || T(`Impossible d'importer cette conversation ${label}.`, `Could not import this ${label} conversation.`));
       }
       return;
     }
@@ -531,23 +561,16 @@
   function buildPanel() {
     const panel = make('div', 'fsw-imp-panel');
     panel.hidden = true;
-    const desc = make(
-      'p',
-      'fsw-imp-desc',
-      T(
-        "Collez le lien d'une conversation Codex partagée. Elle s'ouvrira dans Work et restera sur ce PC jusqu'à votre premier message.",
-        'Paste a shared Codex conversation link. It opens in Work and stays on this PC until your first message.'
-      )
-    );
+    const blurb = make('p', 'fsw-imp-desc', '');
     const field = make('div', 'fsw-imp-field');
     field.append(icon('fsw-imp-link', LINK_SVG));
     const input = make('input');
-    input.id = 'fsw-imp-codex-url';
+    input.id = 'fsw-imp-share-url';
     input.type = 'text';
     input.placeholder = 'https://chatgpt.com/s/cx_…';
     input.autocomplete = 'off';
     input.spellcheck = false;
-    input.setAttribute('aria-label', T('Lien de la conversation Codex', 'Codex conversation link'));
+    input.setAttribute('aria-label', T('Lien de la conversation partagée', 'Shared conversation link'));
     const paste = make('button', 'fsw-imp-paste');
     paste.type = 'button';
     paste.title = T('Coller le lien', 'Paste the link');
@@ -561,8 +584,8 @@
     submit.disabled = true;
     const submitLabel = make('span', 'fsw-imp-submit-label', T('Importer dans Work', 'Import into Work'));
     submit.append(icon('', ARROW_SVG), submitLabel);
-    panel.append(desc, field, error, submit);
-    return { panel, codexInput: input, paste, error, submit, submitLabel, field };
+    panel.append(blurb, field, error, submit);
+    return { panel, shareInput: input, paste, error, submit, submitLabel, field, blurb };
   }
 
   function enhance(dialog, input) {
@@ -573,14 +596,14 @@
     const wrap = make('div', 'fsw-imp-choice');
     wrap.setAttribute('role', 'tablist');
     wrap.setAttribute('aria-label', T('Type de conversation à importer', 'Conversation type to import'));
-    const tabs = { chatgpt: makeTab('chatgpt', 'ChatGPT'), codex: makeTab('codex', 'Codex') };
-    wrap.append(tabs.chatgpt, tabs.codex);
+    const tabs = { chatgpt: makeTab('chatgpt', 'ChatGPT'), codex: makeTab('codex', 'Codex'), claude: makeTab('claude', 'Claude') };
+    wrap.append(tabs.chatgpt, tabs.codex, tabs.claude);
     const parts = buildPanel();
     body.insertBefore(wrap, form || body.firstChild);
     body.append(parts.panel);
     dlg = { dialog, input, form, body, desc, wrap, tabs, mode: '', busy: false, ...parts };
-    parts.codexInput.addEventListener('input', () => refresh());
-    parts.codexInput.addEventListener('keydown', (event) => {
+    parts.shareInput.addEventListener('input', () => refresh());
+    parts.shareInput.addEventListener('keydown', (event) => {
       if (event.key === 'Enter') {
         event.preventDefault();
         if (dlg && !dlg.submit.disabled) runImport();
@@ -609,7 +632,7 @@
     const old = dlg;
     dlg = null;
     try {
-      old.dialog.classList.remove('fsw-imp-codex');
+      old.dialog.classList.remove('fsw-imp-share');
       if (old.desc) old.desc.removeAttribute('data-fsw-imp-desc');
       old.wrap.remove();
       old.panel.remove();
@@ -749,5 +772,5 @@
   if (document.documentElement) watch();
   else window.addEventListener('DOMContentLoaded', watch, { once: true });
 
-  window.__fspImport = { scan, importCodex, loadChat, cache, openImported, openPath, closeDialog, state: () => dlg };
+  window.__fspImport = { scan, importCodex, importClaude, loadChat, cache, openImported, openPath, closeDialog, state: () => dlg };
 })();

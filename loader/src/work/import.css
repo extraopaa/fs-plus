@@ -1,4 +1,4 @@
-/* Import de conversations : choix ChatGPT / Codex dans la fenêtre « Importer une conversation ». */
+/* Import de conversations : choix ChatGPT / Codex / Claude dans la fenêtre « Importer une conversation ». */
 .fsw-imp-choice { display: flex; gap: 8px; margin: 0 0 16px; }
 .fsw-imp-tab { appearance: none; -webkit-appearance: none; flex: 1 1 0; display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 42px; margin: 0; padding: 0 12px; border: 1px solid var(--border, #e4e4e7); border-radius: 12px; background: transparent; color: var(--muted-foreground, #71717a); font: inherit; font-size: 14px; font-weight: 500; line-height: 1; cursor: pointer; transition: border-color .15s ease, background-color .15s ease, color .15s ease; }
 .fsw-imp-tab:hover { color: var(--foreground, #09090b); background: var(--muted, rgba(127, 127, 127, .08)); }
@@ -7,8 +7,8 @@
 .fsw-imp-ico { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; flex: none; }
 .fsw-imp-ico svg { display: block; width: 18px; height: 18px; }
 .fsw-imp-panel[hidden], .fsw-imp-error[hidden] { display: none !important; }
-.fsw-imp-codex form { display: none !important; }
-.fsw-imp-codex [data-fsw-imp-desc] { display: none !important; }
+.fsw-imp-share form { display: none !important; }
+.fsw-imp-share [data-fsw-imp-desc] { display: none !important; }
 .fsw-imp-desc { margin: 0 0 14px; color: var(--muted-foreground, #71717a); font-size: 13px; line-height: 1.5; }
 .fsw-imp-field { display: flex; align-items: center; gap: 6px; height: 48px; padding: 0 6px 0 12px; border: 1px solid var(--border, #e4e4e7); border-radius: 12px; background: var(--background, #fff); transition: border-color .15s ease, box-shadow .15s ease; }
 .fsw-imp-field:focus-within { border-color: var(--ring, #6366f1); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring, #6366f1) 30%, transparent); }

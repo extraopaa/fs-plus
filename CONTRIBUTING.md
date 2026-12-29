@@ -820,27 +820,32 @@ côté du mode Work.
 - `loader/src/import.js` (slot `/*IMPORT*/`, après la file d'attente dans `page.js`) et
   `loader/src/work/import-core.js` (partie Work, avant `app.js`) : import des conversations. Dans
   la fenêtre « Importer une conversation » de l'application (`#external-chat-url`, suivie par
-  `MutationObserver`), un sélecteur `.fsw-imp-choice` ajoute **ChatGPT | Codex** (styles
-  `.fsw-imp-*` dans `loader/src/work/import.css`, logos `/icons/openai.svg` et
-  `/icons/codex-openai.svg` en SVG inline). En mode ChatGPT, le formulaire de l'application reste
-  tel quel ; un clic sur son bouton d'envoi arme `pendingChatGpt` et, quand l'application navigue
-  vers `/chat/<uuid>` (hors conversation locale), `window.fsWorkNav.chat()` repasse en mode Chat.
-  En mode Codex : le lien de partage `https://chatgpt.com/s/cx_<32 hex>` est validé par
-  `parseCodexLink`, la transcription publique est lue par l'op native `codex`
-  (`work-core/src/codex.rs`, canal `fsplus:work`, act `fetch` = `GET
-  https://chatgpt.com/backend-api/wham/shared_threads/cx_…`), puis rangée dans `<données FS
-  Plus>/imports/<uuid>.json` (`save`, `load`, `list`, `delete`, clé `chatId`) ;
-  `codexThreadToChat` garde `userMessage` et `agentMessage` (ignore `reasoning` et `fileChange`).
+  `MutationObserver`), un sélecteur `.fsw-imp-choice` ajoute **ChatGPT | Codex | Claude** (styles
+  `.fsw-imp-*` dans `loader/src/work/import.css`, logos `/icons/openai.svg`,
+  `/icons/codex-openai.svg` et `/icons/claude-color.svg` en SVG inline). En mode ChatGPT, le
+  formulaire de l'application reste tel quel ; un clic sur son bouton d'envoi arme
+  `pendingChatGpt` et, quand l'application navigue vers `/chat/<uuid>` (hors conversation
+  locale), `window.fsWorkNav.chat()` repasse en mode Chat. En mode Codex ou Claude : le lien de
+  partage `https://chatgpt.com/s/cx_<32 hex>` (validé par `parseCodexLink`) ou
+  `https://claude.ai/share/<uuid>` (validé par `parseClaudeLink`) est lu par l'op native
+  `import` (`work-core/src/import.rs`, canal `fsplus:work`, act `fetch` = `GET
+  https://chatgpt.com/backend-api/wham/shared_threads/cx_…`, act `fetch_claude` = `GET
+  https://claude.ai/api/chat_snapshots/<uuid>?rendering_mode=messages&render_all_tools=true`),
+  puis rangé dans `<données FS Plus>/imports/<uuid>.json` (`save`, `load`, `list`, `delete`, clé
+  `chatId`, champ `source` = `codex` ou `claude`). `codexThreadToChat` garde `userMessage` et
+  `agentMessage` (ignore `reasoning` et `fileChange`) ; `claudeSnapshotToChat` garde les blocs
+  `text` des messages `human` et `assistant` (ignore `thinking`, `tool_use` et `tool_result`).
   L'interception de `window.fetch` (la plus externe, posée après le mode Work) répond à
   `GET /chats/<id>` (`detailOf`, ou `mergeDetail` = historique local + premier message + messages
   serveur `slice(1)` une fois la conversation envoyée), injecte les conversations non envoyées
   dans `GET /chats` (`summaryOf`), gère `PATCH`/`DELETE` locaux et, au premier message
   (`POST /chats/<id>`), crée la conversation par `POST /chats/stream` avec `chatId` = uuid local
-  et `initialContent` = `buildSeed` (transcription + « Nouveau message : … »), puis renomme par
+  et   `initialContent` = `buildSeed` (transcription + « Nouveau message : … », source Codex ou
+  Claude selon `chat.source`), puis renomme par
   `PATCH /chats/<uuid> {title}`. `openImported` ouvre `/chat/<uuid>` puis `window.fsWorkNav.work()`.
   Les erreurs (lien invalide, conversation introuvable ou vide) s'affichent dans `.fsw-imp-error`.
-- `tools/import.test.mjs` : tests de `import-core.js` (lien Codex, transcription, contexte du
-  premier message, fusion avec la conversation du serveur).
+- `tools/import.test.mjs` : tests de `import-core.js` (liens Codex et Claude, transcriptions,
+  contexte du premier message, fusion avec la conversation du serveur).
 - `loader/src/work/colocs.css` : styles `.fsw-cl-*` et `#fsw-colocs` (menus modèle et conversations,
   groupes, messages, pièces jointes, mémoires, palette de recherche, modale, mémoire, délégation,
   carte d'accord). En Liquid Glass (`html[data-lg-on]`), le panneau
