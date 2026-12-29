@@ -8,9 +8,9 @@
 </p>
 
 <p align="center">
-  <a href="../../releases/download/v1.0.1/FS-Plus-Setup.exe"><strong>⬇ Télécharger pour Windows</strong></a>
+  <a href="../../releases/download/v1.0.2/FS-Plus-Setup.exe"><strong>⬇ Télécharger pour Windows</strong></a>
   &nbsp;&nbsp;·&nbsp;&nbsp;
-  <a href="../../releases/download/v1.0.1/FS-Plus-macOS.dmg"><strong>⬇ Télécharger pour macOS</strong></a>
+  <a href="../../releases/download/v1.0.2/FS-Plus-macOS.dmg"><strong>⬇ Télécharger pour macOS</strong></a>
 </p>
 <p align="center">
   <a href="../../releases">Versions</a> ·
@@ -49,7 +49,7 @@ fonctions à l’application déjà installée, sans modifier son fichier ni inc
 ### Sur Windows
 
 1. Télécharge et installe d'abord [**FranceStudent IA pour Windows**](https://ia.francestudent.org/api/desktop/latest/windows). Si tu as encore **FranceStudent GPT**, son ancien nom, mets-la à jour.
-2. Télécharge [**FS-Plus-Setup.exe**](../../releases/download/v1.0.1/FS-Plus-Setup.exe) et lance-le.
+2. Télécharge [**FS-Plus-Setup.exe**](../../releases/download/v1.0.2/FS-Plus-Setup.exe) et lance-le.
 3. Ferme l'application, puis rouvre-la.
 
 Les réglages sont dans **Paramètres > Apparence**.
@@ -59,7 +59,7 @@ Les réglages sont dans **Paramètres > Apparence**.
 ### Sur macOS
 
 1. Télécharge et installe d'abord [**FranceStudent IA pour macOS**](https://ia.francestudent.org/api/desktop/latest/macos), puis ferme-la.
-2. Télécharge [**FS-Plus-macOS.dmg**](../../releases/download/v1.0.1/FS-Plus-macOS.dmg), ouvre-le et glisse **FS Plus** dans Applications.
+2. Télécharge [**FS-Plus-macOS.dmg**](../../releases/download/v1.0.2/FS-Plus-macOS.dmg), ouvre-le et glisse **FS Plus** dans Applications.
 3. Au premier lancement, fais un clic droit sur **FS Plus** puis **Ouvrir** (l'application n'est pas notariée). Si macOS refuse : **Réglages Système > Confidentialité et sécurité > Ouvrir quand même**.
 4. Ouvre ensuite **FS Plus** : il lance une copie de FranceStudent IA avec l'addon, sans modifier l'application installée.
 
