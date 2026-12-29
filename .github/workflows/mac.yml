@@ -12,6 +12,7 @@ on:
       - "loader/src/follow.js"
       - "loader/src/actions.js"
       - "loader/src/mcp.js"
+      - "loader/src/import.js"
       - "loader/src/work/**"
       - "tools/work.test.mjs"
       - "tools/convert.mjs"

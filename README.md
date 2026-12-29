@@ -20,7 +20,7 @@ retire quand tu veux.
 
 ### Version 1.0 release candidate
 
-Cette version est une **release candidate** (`1.0.0-rc.6`) : c'est toujours une **pré-version**, en
+Cette version est une **release candidate** (`1.0.0-rc.7`) : c'est toujours une **pré-version**, en
 phase de test. Les fonctions peuvent encore changer avant la version finale `1.0.0`. Les retours et
 les corrections sont bienvenus avant cette finale.
 
