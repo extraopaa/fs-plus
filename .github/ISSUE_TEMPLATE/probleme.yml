@@ -16,7 +16,7 @@ body:
     id: version
     attributes:
       label: Versions
-      placeholder: FS Plus 0.3.0-alpha.1, FranceStudent IA 0.3.2, Windows 11
+      placeholder: Version de FS Plus, version de FranceStudent IA et version de Windows ou macOS
     validations:
       required: true
   - type: textarea
