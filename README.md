@@ -93,7 +93,7 @@ L'IA a son propre pointeur : une flèche bleue entourée d'un anneau fin, visibl
 
 Dans les applications Windows modernes (Calculatrice, Paramètres...), les clics et le défilement passent par l'accessibilité ; le glisser n'y est pas disponible (utilise les touches à la place).
 
-Dans **Paramètres > Contrôle du PC**, l'option « Demander avant chaque clic et chaque frappe » fait valider chaque action par l'IA dans une fenêtre du système. Sans elle, l'IA agit sans demander d'accord à chaque étape, même si l'application demande d'habitude de valider les commandes. Elle peut se tromper ou se laisser influencer par un texte affiché à l'écran.
+Dans **Paramètres > Contrôle du PC**, l'option « Demander avant chaque action » fait valider chaque action par l'IA dans une fenêtre du système. Sans elle, l'IA agit sans demander d'accord à chaque étape, même si l'application demande d'habitude de valider les commandes. Elle peut se tromper ou se laisser influencer par un texte affiché à l'écran.
 > Reste devant ton PC et ferme ce qui est privé : elle voit tout l'écran.
 
 - Les captures sont envoyées à France Student et au fournisseur du modèle. Elles sont enregistrées dans

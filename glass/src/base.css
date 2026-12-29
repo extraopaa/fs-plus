@@ -221,6 +221,183 @@ html[data-maximized] #lg-top { display: none; }
 .fs-actions .fs-main { background: #006cff; color: #fff; }
 .fs-actions .fs-main:hover { background: #005ce0; }
 
+/* Onglet Controle du PC : cartes simples, etat lisible, accents bleus. */
+#fs-control-page { container-type: inline-size; }
+.fs-ctrl {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  color: var(--foreground);
+  font-size: 13.5px;
+  line-height: 1.45;
+  animation: fs-ctrl-in .22s ease-out;
+}
+.fs-ctrl-card {
+  position: relative;
+  padding: 15px 16px;
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--foreground) 9%, transparent);
+  background: color-mix(in srgb, var(--foreground) 4%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12), 0 1px 2px rgba(0, 0, 0, .05);
+}
+.fs-ctrl-hero {
+  background:
+    radial-gradient(120% 150% at 0% 0%, rgba(59, 130, 246, .16), transparent 58%),
+    color-mix(in srgb, var(--foreground) 4%, transparent);
+  border-color: color-mix(in srgb, #3b82f6 24%, transparent);
+  transition: border-color .2s, box-shadow .2s;
+}
+.fs-ctrl[data-state=ready] .fs-ctrl-hero {
+  border-color: color-mix(in srgb, #3b82f6 48%, transparent);
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, .11), inset 0 1px 0 rgba(255, 255, 255, .16), 0 4px 18px rgba(37, 99, 235, .10);
+}
+.fs-ctrl-row { display: flex; align-items: center; gap: 12px; }
+.fs-ctrl-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  color: #fff;
+  background: linear-gradient(140deg, #60a5fa, #2563eb 58%, #4f46e5);
+  box-shadow: 0 4px 12px rgba(37, 99, 235, .30), inset 0 1px 0 rgba(255, 255, 255, .28);
+}
+.fs-ctrl-icon svg { width: 20px; height: 20px; }
+.fs-ctrl-icon-soft {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  color: #3b82f6;
+  background: color-mix(in srgb, #3b82f6 12%, transparent);
+  box-shadow: none;
+}
+.fs-ctrl-icon-soft svg { width: 17px; height: 17px; }
+.fs-ctrl-copy { flex: 1; min-width: 0; }
+.fs-ctrl-heading { display: flex; align-items: center; gap: 7px; }
+.fs-ctrl-dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--foreground) 32%, transparent);
+  transition: background-color .2s, box-shadow .2s;
+}
+.fs-ctrl[data-state=asking] .fs-ctrl-dot { background: #f59e0b; box-shadow: 0 0 0 3px rgba(245, 158, 11, .18); animation: fs-ctrl-blink 1.2s ease-in-out infinite; }
+.fs-ctrl[data-state=ready] .fs-ctrl-dot { background: #22c55e; box-shadow: 0 0 0 3px rgba(34, 197, 94, .18); }
+.fs-ctrl[data-state=stopped] .fs-ctrl-dot { background: #f43f5e; box-shadow: 0 0 0 3px rgba(244, 63, 94, .16); }
+.fs-ctrl-state { font-size: 15px; font-weight: 650; letter-spacing: -.01em; }
+.fs-ctrl-label { display: block; font-size: 13.5px; font-weight: 600; }
+.fs-ctrl-hint { margin: 2px 0 0; font-size: 12px; line-height: 1.45; color: var(--muted-foreground); }
+.fs-ctrl-switch { margin-left: auto; }
+.fs-ctrl-stop-row {
+  display: none;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-top: 13px;
+  padding-top: 13px;
+  border-top: 1px solid color-mix(in srgb, var(--foreground) 8%, transparent);
+}
+.fs-ctrl[data-state=ready] .fs-ctrl-stop-row { display: flex; }
+.fs-ctrl-stop {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 13px 7px 11px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, #ef4444 26%, transparent);
+  background: color-mix(in srgb, #ef4444 11%, transparent);
+  color: color-mix(in srgb, #ef4444 80%, var(--foreground));
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color .15s, border-color .15s, transform .1s;
+}
+.fs-ctrl-stop svg { width: 13px; height: 13px; }
+.fs-ctrl-stop:hover { background: color-mix(in srgb, #ef4444 18%, transparent); border-color: color-mix(in srgb, #ef4444 40%, transparent); }
+.fs-ctrl-stop:active { transform: translateY(1px); }
+.fs-ctrl-kbd { font-size: 11.5px; color: var(--muted-foreground); }
+.fs-ctrl-kbd kbd {
+  display: inline-block;
+  margin-right: 2px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  border: 1px solid color-mix(in srgb, var(--foreground) 16%, transparent);
+  background: color-mix(in srgb, var(--foreground) 6%, transparent);
+  color: color-mix(in srgb, var(--foreground) 82%, transparent);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--foreground) 12%, transparent);
+}
+.fs-ctrl-h {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 11px;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+.fs-ctrl-h-icon { display: inline-flex; }
+.fs-ctrl-h-icon svg { width: 14px; height: 14px; }
+.fs-ctrl-steps-list { display: grid; gap: 11px; margin: 0; padding: 0; list-style: none; }
+.fs-ctrl-steps-list li { display: flex; gap: 10px; align-items: flex-start; }
+.fs-ctrl-num {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  margin-top: 1px;
+  border-radius: 50%;
+  background: color-mix(in srgb, #3b82f6 13%, transparent);
+  color: color-mix(in srgb, #3b82f6 85%, var(--foreground));
+  font-size: 11px;
+  font-weight: 700;
+}
+.fs-ctrl-steps-list b, .fs-ctrl-setup-head b { display: block; font-size: 13px; font-weight: 600; }
+.fs-ctrl-steps-list p, .fs-ctrl-setup-head p { margin: 1px 0 0; font-size: 12px; line-height: 1.45; color: var(--muted-foreground); }
+.fs-ctrl-setup { background: linear-gradient(160deg, rgba(59, 130, 246, .07), transparent 65%), color-mix(in srgb, var(--foreground) 3%, transparent); }
+.fs-ctrl-setup-head { display: flex; align-items: center; gap: 10px; }
+.fs-ctrl-checks {
+  display: grid;
+  gap: 7px;
+  margin: 11px 0 0;
+  padding: 11px 0 0;
+  border-top: 1px solid color-mix(in srgb, var(--foreground) 7%, transparent);
+  list-style: none;
+}
+.fs-ctrl-checks li { display: flex; align-items: flex-start; gap: 8px; font-size: 12.5px; }
+.fs-ctrl-checks svg { flex: none; width: 15px; height: 15px; margin-top: 1.5px; color: #3b82f6; }
+.fs-ctrl-bullets { display: grid; gap: 7px; margin: 0; padding: 0 0 0 1px; list-style: none; }
+.fs-ctrl-bullets li { position: relative; padding-left: 14px; font-size: 12px; line-height: 1.5; color: var(--muted-foreground); }
+.fs-ctrl-bullets li::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: .55em;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--foreground) 28%, transparent);
+}
+.fs-ctrl :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 8px; }
+@container (max-width: 420px) {
+  .fs-ctrl-row { flex-wrap: wrap; }
+  .fs-ctrl-switch { margin-left: auto; }
+}
+@keyframes fs-ctrl-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes fs-ctrl-blink { 50% { opacity: .55; } }
+@media (prefers-reduced-motion: reduce) {
+  .fs-ctrl, .fs-ctrl-dot { animation: none !important; }
+  .fs-ctrl-hero { transition: none; }
+}
+
 /* Bandeau d'arret du controle du PC, dans la page (macOS). */
 #fs-control-banner {
   position: fixed;
@@ -275,8 +452,8 @@ html[data-maximized] #lg-top { display: none; }
   cursor: pointer;
   transition: background .15s ease, transform .1s ease;
 }
-#fs-control-stop:hover { background: #e8e8ec; }
-#fs-control-stop:active { background: #dcdce0; transform: translateY(1px); }
+#fs-control-stop:hover { background: #ffe4e6; color: #be123c; }
+#fs-control-stop:active { background: #fecdd3; color: #9f1239; transform: translateY(1px); }
 #fs-control-stop:focus-visible { outline: 2px solid #60a5fa; outline-offset: 2px; }
 @keyframes fs-control-in {
   from { opacity: 0; transform: translateX(-50%) translateY(-6px) scale(.97); }

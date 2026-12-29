@@ -21,59 +21,211 @@ thread_local! {
     static ACTIVE: Cell<bool> = const { Cell::new(false) };
 }
 
+const ICON_POINTER: &str = r#"<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4.04 4.69a.5.5 0 0 1 .65-.65l16 6.5a.5.5 0 0 1-.06.95l-6.13 1.58a2 2 0 0 0-1.44 1.43l-1.58 6.13a.5.5 0 0 1-.95.06z"/></svg>"#;
+const ICON_SHIELD: &str = r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 5 6v5c0 4.4 2.9 8.2 7 10 4.1-1.8 7-5.6 7-10V6z"/><path d="m9 12 2 2 4-4"/></svg>"#;
+const ICON_SLIDERS: &str = r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M18.5 7H20M4 17h2M11.5 17H20"/><circle cx="15.8" cy="7" r="2.4"/><circle cx="8.8" cy="17" r="2.4"/></svg>"#;
+const ICON_EYE: &str = r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12S6 5.7 12 5.7 21.5 12 21.5 12 18 18.3 12 18.3 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.9"/></svg>"#;
+const ICON_STOP: &str = r#"<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6.5" y="6.5" width="11" height="11" rx="2.6"/></svg>"#;
+const ICON_CHECK: &str = r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 12.5 4 4 8-8.5"/></svg>"#;
+
 fn html(french: bool) -> String {
     let t = |fr: &'static str, en: &'static str| if french { fr } else { en };
-    let confirm = t(
-        "Demander avant chaque clic et chaque frappe",
-        "Ask before every click and keystroke",
-    );
     let mac = settings::mac();
-    let intro = if mac {
-        t(
-            "L'IA voit l'écran et utilise la souris et le clavier quand tu le demandes, avec les modèles Claude et GPT. Il faut aussi, dans Paramètres > Ordinateur : activer les outils, choisir un dossier et ne pas désactiver les commandes. Chaque commande compte comme un message dans ta limite du jour. Une courte consigne est ajoutée à ton premier message. Échap deux fois de suite arrête tout. Sur Mac, autorise aussi FS Plus dans Réglages Système > Confidentialité et sécurité, dans Accessibilité et Enregistrement de l'écran.",
-            "The AI sees the screen and uses the mouse and keyboard when you ask, with Claude and GPT models. In Settings > Computer, you also need to turn on the tools, choose a folder and keep commands enabled. Each command counts as a message in your daily limit. A short note is added to your first message. Press Esc twice to stop everything. On Mac, also allow FS Plus in System Settings > Privacy & Security, under Accessibility and Screen Recording.",
-        )
-    } else {
-        t(
-            "L'IA voit l'écran et utilise la souris et le clavier quand tu le demandes, avec les modèles Claude et GPT. Il faut aussi, dans Paramètres > Ordinateur : activer les outils, choisir un dossier et ne pas désactiver les commandes. Chaque commande compte comme un message dans ta limite du jour. Une courte consigne est ajoutée à ton premier message. Échap deux fois de suite arrête tout.",
-            "The AI sees the screen and uses the mouse and keyboard when you ask, with Claude and GPT models. In Settings > Computer, you also need to turn on the tools, choose a folder and keep commands enabled. Each command counts as a message in your daily limit. A short note is added to your first message. Press Esc twice to stop everything.",
-        )
-    };
+    let title = t("Contrôle du PC", "PC control");
+    let confirm = t("Demander avant chaque action", "Ask before every action");
     let confirm_hint = if mac {
         t(
-            "L'IA demande ton accord dans une fenêtre avant chaque clic, frappe ou commande.",
-            "The AI asks for your consent in a window before every click, keystroke or command.",
+            "L'IA demande ton accord dans une fenêtre avant chaque clic, chaque frappe ou chaque commande.",
+            "The AI asks for your consent in a dialog before every click, keystroke or command.",
         )
     } else {
         t(
-            "L'IA demande ton accord dans une fenêtre Windows avant chaque clic, frappe ou commande.",
+            "L'IA demande ton accord dans une fenêtre Windows avant chaque clic, chaque frappe ou chaque commande.",
             "The AI asks for your consent in a Windows dialog before every click, keystroke or command.",
         )
     };
+    let setup = t(
+        "À activer dans Paramètres › Ordinateur",
+        "Turn on in Settings › Computer",
+    );
+    let setup_sub = t(
+        "Sinon, l'IA ne peut pas agir sur ton PC.",
+        "Otherwise, the AI cannot act on your PC.",
+    );
+    let permissions = if mac {
+        format!(
+            "<section class=\"fs-ctrl-card fs-ctrl-setup\">\
+             <div class=\"fs-ctrl-setup-head\">\
+             <span class=\"fs-ctrl-icon fs-ctrl-icon-soft\" aria-hidden=\"true\">{icon}</span>\
+             <div><b>{title}</b><p>{sub}</p></div></div>\
+             <ul class=\"fs-ctrl-checks\">{a}{b}</ul></section>",
+            icon = ICON_SHIELD,
+            title = t("Autorisations macOS", "macOS permissions"),
+            sub = t(
+                "Dans Réglages Système › Confidentialité et sécurité :",
+                "In System Settings › Privacy & Security:",
+            ),
+            a = format!(
+                "<li>{}<span>{}</span></li>",
+                ICON_CHECK,
+                t(
+                    "Accessibilité : souris, clavier et Échap ×2",
+                    "Accessibility: mouse, keyboard and Esc ×2"
+                )
+            ),
+            b = format!(
+                "<li>{}<span>{}</span></li>",
+                ICON_CHECK,
+                t(
+                    "Enregistrement de l'écran : captures",
+                    "Screen Recording: screenshots"
+                )
+            ),
+        )
+    } else {
+        String::new()
+    };
+    let item = |num: u8, head: &str, body: &str| {
+        format!("<li><span class=\"fs-ctrl-num\">{num}</span><div><b>{head}</b><p>{body}</p></div></li>")
+    };
+    let check = |text: &str| format!("<li>{ICON_CHECK}<span>{text}</span></li>");
     format!(
- "<div class=\"lg-head\"><div>\
-         <p class=\"text-muted-foreground text-xs font-semibold tracking-wide uppercase\">{0}</p>\
-         <p class=\"text-muted-foreground mt-2 text-sm\">{1}</p></div>\
-  <button type=\"button\" role=\"switch\" class=\"lg-switch\" id=\"fs-control-on\" aria-label=\"{0}\"></button></div>\
-  <div class=\"fs-line\"><span id=\"fs-control-status\" role=\"status\"></span></div>\
-  <div class=\"fs-line\"><span>{2}<br><small class=\"text-muted-foreground\">{3}</small></span>\
-  <button type=\"button\" role=\"switch\" class=\"lg-switch\" id=\"fs-control-confirm\" aria-label=\"{2}\"></button></div>",
-        t("Contrôle du PC", "PC control"),
-        intro,
-        confirm,
-        confirm_hint,
+        r#"<div id="fs-control-root" class="fs-ctrl" data-state="off">
+  <section class="fs-ctrl-card fs-ctrl-hero">
+    <div class="fs-ctrl-row">
+      <span class="fs-ctrl-icon" aria-hidden="true">{pointer}</span>
+      <div class="fs-ctrl-copy">
+        <div class="fs-ctrl-heading"><span class="fs-ctrl-dot" aria-hidden="true"></span><span class="fs-ctrl-state" id="fs-control-status" role="status">{off}</span></div>
+        <p class="fs-ctrl-hint" id="fs-control-hint">{off_hint}</p>
+      </div>
+      <button type="button" role="switch" class="lg-switch fs-ctrl-switch" id="fs-control-on" aria-label="{title}"></button>
+    </div>
+    <div class="fs-ctrl-stop-row">
+      <button type="button" class="fs-ctrl-stop" data-fs-ctrl="stop">{stop_icon}<span>{stop}</span></button>
+      <span class="fs-ctrl-kbd">{esc}</span>
+    </div>
+  </section>
+  <section class="fs-ctrl-card">
+    <div class="fs-ctrl-row">
+      <span class="fs-ctrl-icon fs-ctrl-icon-soft" aria-hidden="true">{shield}</span>
+      <div class="fs-ctrl-copy"><span class="fs-ctrl-label">{confirm}</span><p class="fs-ctrl-hint">{confirm_hint}</p></div>
+      <button type="button" role="switch" class="lg-switch fs-ctrl-switch" id="fs-control-confirm" aria-label="{confirm}"></button>
+    </div>
+  </section>
+  <section class="fs-ctrl-card">
+    <h3 class="fs-ctrl-h">{how}</h3>
+    <ol class="fs-ctrl-steps-list">{step1}{step2}{step3}</ol>
+  </section>
+  <section class="fs-ctrl-card fs-ctrl-setup">
+    <div class="fs-ctrl-setup-head">
+      <span class="fs-ctrl-icon fs-ctrl-icon-soft" aria-hidden="true">{sliders}</span>
+      <div><b>{setup}</b><p>{setup_sub}</p></div>
+    </div>
+    <ul class="fs-ctrl-checks">{setup_a}{setup_b}{setup_c}</ul>
+  </section>
+  {permissions}
+  <section class="fs-ctrl-card">
+    <h3 class="fs-ctrl-h"><span class="fs-ctrl-h-icon" aria-hidden="true">{eye}</span>{know}</h3>
+    <ul class="fs-ctrl-bullets"><li>{k1}</li><li>{k2}</li><li>{k3}</li><li>{k4}</li></ul>
+  </section>
+</div>"#,
+        pointer = ICON_POINTER,
+        shield = ICON_SHIELD,
+        sliders = ICON_SLIDERS,
+        eye = ICON_EYE,
+        stop_icon = ICON_STOP,
+        title = title,
+        off = t("Désactivé", "Off"),
+        off_hint = t(
+            "Active le contrôle pour laisser l'IA voir l'écran et agir sur ton PC.",
+            "Turn on control to let the AI see the screen and act on your PC.",
+        ),
+        stop = t("Arrêter le contrôle", "Stop control"),
+        esc = t(
+            "<kbd>Échap</kbd> ×2 pour arrêter",
+            "<kbd>Esc</kbd> ×2 to stop",
+        ),
+        confirm = confirm,
+        confirm_hint = confirm_hint,
+        how = t("Comment ça marche", "How it works"),
+        step1 = item(
+            1,
+            t("Active le contrôle", "Turn on control"),
+            t(
+                "Allume l'interrupteur et accepte la demande.",
+                "Flip the switch and accept the prompt.",
+            ),
+        ),
+        step2 = item(
+            2,
+            t("Demande à l'IA", "Ask the AI"),
+            t(
+                "Dans une nouvelle conversation Claude ou GPT : « Ouvre Paint et dessine une maison ».",
+                "In a new Claude or GPT chat: “Open Paint and draw a house”.",
+            ),
+        ),
+        step3 = item(
+            3,
+            t("Garde la main", "Stay in control"),
+            t(
+                "Ta souris reste libre. Échap deux fois de suite arrête tout.",
+                "Your mouse stays free. Press Esc twice to stop everything.",
+            ),
+        ),
+        setup = setup,
+        setup_sub = setup_sub,
+        setup_a = check(t("Les outils sont activés", "Tools are turned on")),
+        setup_b = check(t(
+            "Un dossier de travail est choisi",
+            "A working folder is chosen",
+        )),
+        setup_c = check(t(
+            "Les commandes ne sont pas désactivées",
+            "Commands are not turned off",
+        )),
+        permissions = permissions,
+        know = t("À savoir", "Good to know"),
+        k1 = t(
+            "Reste devant ton PC : l'IA voit tout l'écran. Ferme ce qui est privé.",
+            "Stay at your PC: the AI sees the whole screen. Close anything private.",
+        ),
+        k2 = t(
+            "Chaque commande compte comme un message dans ta limite du jour. Une courte consigne est ajoutée à ton premier message.",
+            "Each command counts as a message in your daily limit. A short note is added to your first message.",
+        ),
+        k3 = t(
+            "Les captures sont envoyées à France Student et au fournisseur du modèle, puis effacées après un jour.",
+            "Screenshots are sent to France Student and the model provider, then erased after one day.",
+        ),
+        k4 = t(
+            "Terminaux, fenêtre Exécuter, registre et champs de mot de passe : refusés.",
+            "Terminals, Run dialog, Registry and password fields: refused.",
+        ),
     )
 }
 
-fn sentence(french: bool) -> &'static str {
+/// Libellé court et phrase d'aide pour l'état courant.
+fn state_text(french: bool) -> (&'static str, &'static str) {
     let (fr, en) = STATUS.with(|s| match s.borrow().as_str() {
-        "asking" => ("En attente de ton accord", "Waiting for your consent"),
-        "ready" => (
-            "Prêt : demande à l'IA de faire quelque chose sur ton PC",
-            "Ready: ask the AI to do something on your PC",
+        "asking" => (
+            ("En attente de ton accord", "Réponds à la fenêtre pour autoriser ou refuser."),
+            (
+                "Waiting for your consent",
+                "Answer the dialog to allow or refuse.",
+            ),
         ),
-        "stopped" => ("Arrêté avec la touche Échap", "Stopped with the Esc key"),
-        _ => ("Désactivé", "Off"),
+        "ready" => (
+            ("Prêt", "Demande à l'IA de faire quelque chose sur ton PC."),
+            ("Ready", "Ask the AI to do something on your PC."),
+        ),
+        "stopped" => (
+            ("Arrêté", "Contrôle arrêté. Rallume l'interrupteur pour recommencer."),
+            ("Stopped", "Control stopped. Turn the switch back on to start again."),
+        ),
+        _ => (
+            ("Désactivé", "Active le contrôle pour laisser l'IA voir l'écran et agir sur ton PC."),
+            ("Off", "Turn on control to let the AI see the screen and act on your PC."),
+        ),
     });
     if french {
         fr
@@ -398,6 +550,12 @@ fn banner(doc: &Document) {
 
 /// Met à jour les interrupteurs et l'état, sans rien réécrire s'ils sont déjà justes.
 fn show(doc: &Document) {
+    if let Some(root) = doc.get_element_by_id("fs-control-root") {
+        let want = STATUS.with(|s| s.borrow().clone());
+        if root.get_attribute("data-state").as_deref() != Some(want.as_str()) {
+            let _ = root.set_attribute("data-state", &want);
+        }
+    }
     if let Some(switch) = doc.get_element_by_id("fs-control-on") {
         let want = if on() { "true" } else { "false" };
         if switch.get_attribute("aria-checked").as_deref() != Some(want) {
@@ -410,10 +568,15 @@ fn show(doc: &Document) {
             let _ = switch.set_attribute("aria-checked", want);
         }
     }
+    let (label, hint) = state_text(settings::french(doc));
     if let Some(line) = doc.get_element_by_id("fs-control-status") {
-        let want = sentence(settings::french(doc));
-        if line.text_content().as_deref() != Some(want) {
-            line.set_text_content(Some(want));
+        if line.text_content().as_deref() != Some(label) {
+            line.set_text_content(Some(label));
+        }
+    }
+    if let Some(line) = doc.get_element_by_id("fs-control-hint") {
+        if line.text_content().as_deref() != Some(hint) {
+            line.set_text_content(Some(hint));
         }
     }
     banner(doc);
@@ -464,7 +627,13 @@ pub fn start(doc: &Document) -> Result<(), JsValue> {
             desktop::control(if on() { "off" } else { "on" });
         } else if target.id() == "fs-control-confirm" {
             desktop::control(if confirm_on() { "noconfirm" } else { "confirm" });
-        } else if target.id() == "fs-control-stop" {
+        } else if target.id() == "fs-control-stop"
+            || target
+                .closest("[data-fs-ctrl=stop]")
+                .ok()
+                .flatten()
+                .is_some()
+        {
             desktop::control("off");
         }
     })?;
