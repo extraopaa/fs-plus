@@ -99,7 +99,7 @@ réautoriser. La ligne n'indique **À reconnecter** que si l'autorisation a ét�
 (clique alors sur **Reconnecter**). **Déconnecter** retire le serveur, le compte et les jetons.
 Seul ce serveur parle à GitHub (`github.com` et `api.github.com`).
 
-**Apps (32 apps, dont Canva, Notion, Figma, Sentry, Stripe, Atlassian, GitLab, Cloudflare...) :**
+**Apps (33 apps, dont Canva, Notion, Figma, ElevenLabs, Sentry, Stripe, Atlassian, GitLab, Cloudflare...) :**
 dans **Paramètres > MCP**, la section Apps présente ces apps dans une grille compacte de cartes,
 avec un bouton **Connecter** propre à FS Plus (la ligne Notion de l'application est reprise, les
 apps connectées passent en premier). Une barre **Rechercher une app…**, des filtres par catégorie
@@ -107,7 +107,7 @@ apps connectées passent en premier). Une barre **Rechercher une app…**, des f
 compteur (nombre d'apps et de connectées) aident à s'y retrouver ; un seul badge **FS PLUS** est
 affiché dans la barre et les lignes **Prochainement** de l'application (Microsoft 365 et l'ancienne
 ligne Atlassian en double) sont masquées. Liste complète : Airtable, Atlassian (Jira, Confluence),
-Canva, ClickUp, Cloudflare, Datadog, Dropbox, Exa, Figma, Gamma, GitLab, Grafana, Granola, Intercom,
+Canva, ClickUp, Cloudflare, Datadog, Dropbox, ElevenLabs, Exa, Figma, Gamma, GitLab, Grafana, Granola, Intercom,
 Linear, Miro, monday.com, Neon, Netlify, Notion, PayPal, PostHog, Postman, Resend, Sentry, Stripe,
 Supabase, Tavily, Todoist, Vercel, Webflow, Zapier. Clique sur **Connecter** : ton navigateur
 s'ouvre sur la page d'autorisation de l'app ; connecte-toi et autorise FS Plus. Aucun jeton à
@@ -122,6 +122,8 @@ adresse et le nom de l'app, sans jeton dedans (`"canva": { "url": "https://mcp.c
 Si l'app refuse la connexion ou si l'autorisation n'est plus valable, un message clair s'affiche :
 clique sur **Déconnecter** puis **Connecter** pour réautoriser. Pour Figma, FS Plus s'enregistre
 avec l'identité publique de Visual Studio Code, seule acceptée par le catalogue MCP de Figma.
+Pour ElevenLabs (sans enregistrement dynamique), FS Plus s'identifie avec son document client
+public (CIMD), hébergé par GitHub Pages, et des ports locaux fixes (47321 à 47324).
 </details>
 
 <details>

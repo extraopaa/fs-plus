@@ -1,7 +1,8 @@
 //! Connexions OAuth des apps MCP à distance (Canva, Notion, Figma, Sentry, Stripe, Atlassian,
-//! GitLab, Cloudflare, ... ; liste complète dans `APPS`) : découverte des métadonnées
-//! (RFC 9728 / RFC 8414), enregistrement dynamique du client (RFC 7591), PKCE S256 et
-//! redirection locale `http://127.0.0.1:<port>/callback`.
+//! GitLab, Cloudflare, ElevenLabs... ; liste complète dans `APPS`) : découverte des métadonnées
+//! (RFC 9728 / RFC 8414), enregistrement dynamique du client (RFC 7591) ou document client public
+//! (CIMD) quand le serveur n'a pas d'enregistrement, PKCE S256 et redirection locale
+//! `http://127.0.0.1:<port>/callback`.
 //!
 //! Le jeton est gardé dans `<données FS Plus>/oauth/<app>.json`. L'entrée du serveur dans
 //! `mcp.json` ne contient aucun jeton : `{ "url": "...", "oauth": "<app>" }`.
@@ -22,11 +23,12 @@ pub struct App {
     pub scope: &'static str,
 }
 
-/// Apps proposées (ordre d'affichage). Toutes acceptent l'enregistrement dynamique du client
-/// et une redirection sur ce PC (vérifié en direct). Deux particularités : Atlassian ne publie
-/// pas de métadonnées de ressource protégée (repli sur l'origine de l'URL MCP dans `discover`)
-/// et Figma n'accepte à l'enregistrement que l'identité d'un client de son catalogue MCP
-/// (voir `registration_identity`).
+/// Apps proposées (ordre d'affichage). Toutes acceptent une redirection sur ce PC (vérifié en
+/// direct). Particularités : Atlassian ne publie pas de métadonnées de ressource protégée (repli
+/// sur l'origine de l'URL MCP dans `discover`), Figma n'accepte à l'enregistrement que l'identité
+/// d'un client de son catalogue MCP (voir `registration_identity`) et ElevenLabs n'a pas
+/// d'enregistrement dynamique : FS Plus s'identifie avec son document client public (CIMD,
+/// `CLIENT_METADATA_URL`) et des ports locaux fixes (`CLIENT_METADATA_PORTS`).
 pub const APPS: &[App] = &[
     App {
         id: "canva",
@@ -220,6 +222,12 @@ pub const APPS: &[App] = &[
         url: "https://mcp.tavily.com/mcp",
         scope: "openid offline_access",
     },
+    App {
+        id: "elevenlabs",
+        name: "ElevenLabs",
+        url: "https://api.elevenlabs.io/v1/mcp",
+        scope: "convai_read convai_write text_to_speech speech_history_read flows image_video_generation voice_generation user_read workspace_members_read",
+    },
 ];
 
 /// App du catalogue par identifiant.
@@ -229,6 +237,12 @@ pub fn app(id: &str) -> Option<&'static App> {
 
 const CLIENT_NAME: &str = "FS Plus";
 const CLIENT_URI: &str = "https://github.com/extraopaa/fs-plus";
+/// Document client OAuth public (CIMD) : identifie FS Plus sans enregistrement dynamique.
+/// Il est hébergé par GitHub Pages depuis `docs/oauth-client.json` ; son `client_id` doit être
+/// exactement cette adresse.
+const CLIENT_METADATA_URL: &str = "https://extraopaa.github.io/fs-plus/oauth-client.json";
+/// Ports locaux déclarés dans ce document : le serveur exige une redirection identique.
+const CLIENT_METADATA_PORTS: [u16; 4] = [47321, 47322, 47323, 47324];
 
 /// Nom et adresse envoyés à l'enregistrement dynamique. Figma n'accepte que les clients de son
 /// catalogue MCP : son point d'enregistrement répond 403 pour les autres noms et accepte
@@ -877,13 +891,6 @@ fn connect_url(
     if std::fs::create_dir_all(data_dir).is_err() {
         return Err("oauth token: FS Plus folder not found".into());
     }
-    let listener = TcpListener::bind("127.0.0.1:0")
-        .map_err(|e| format!("oauth token: cannot listen on this PC ({e})"))?;
-    let port = listener
-        .local_addr()
-        .map_err(|e| format!("oauth token: {e}"))?
-        .port();
-    let redirect_uri = format!("http://127.0.0.1:{port}/callback");
     let (resource, server) = discover(mcp_url)?;
     let resource_value = resource
         .get("resource")
@@ -907,8 +914,11 @@ fn connect_url(
         .get("registration_endpoint")
         .and_then(Value::as_str)
         .filter(|value| !value.is_empty())
-        .ok_or_else(|| "oauth register: no registration endpoint".to_owned())?
-        .to_owned();
+        .map(str::to_owned);
+    let metadata_document = server
+        .get("client_id_metadata_document_supported")
+        .and_then(Value::as_bool)
+        == Some(true);
     let supports_s256 = server
         .get("code_challenge_methods_supported")
         .and_then(Value::as_array)
@@ -935,59 +945,99 @@ fn connect_url(
         return Err("oauth register: no supported client authentication".into());
     };
 
-    // Enregistrement dynamique du client (RFC 7591).
+    // Sans point d'enregistrement dynamique, le client s'identifie par l'URL d'un document
+    // public (CIMD) : `client_id` = URL du document, sans secret. Le serveur compare alors la
+    // redirection à celles du document : FS Plus écoute sur l'un des ports fixes déclarés.
     let (client_name, client_uri) = registration_identity(app);
-    let registration = json!({
-        "client_name": client_name,
-        "client_uri": client_uri,
-        "redirect_uris": [redirect_uri],
-        "grant_types": ["authorization_code", "refresh_token"],
-        "response_types": ["code"],
-        "token_endpoint_auth_method": method,
-    });
-    let reg_headers = vec![
-        ("Content-Type".to_owned(), "application/json".to_owned()),
-        ("Accept".to_owned(), "application/json".to_owned()),
-    ];
-    let reg_body = serde_json::to_vec(&registration).map_err(|e| format!("oauth register: {e}"))?;
-    let reply = web::request(
-        "POST",
-        &registration_endpoint,
-        &reg_headers,
-        Some(&reg_body),
-        Duration::from_secs(25),
-    )
-    .map_err(|e| format!("oauth register: {e}"))?;
-    let reg_status = reply.status;
-    let reg_text = String::from_utf8_lossy(
-        &web::read_all(reply, 256 * 1024).map_err(|e| format!("oauth register: {e}"))?,
-    )
-    .into_owned();
-    if !(200..300).contains(&reg_status) {
-        return Err(format!(
-            "oauth register: HTTP {reg_status}: {}",
-            clip(&reg_text, 200)
-        ));
+    let public_document = registration_endpoint.is_none();
+    if public_document && !metadata_document {
+        return Err("oauth register: no registration endpoint".into());
     }
-    let reg: Value =
-        serde_json::from_str(&reg_text).map_err(|_| "oauth register: invalid answer".to_owned())?;
-    let client_id = reg
-        .get("client_id")
-        .and_then(Value::as_str)
-        .filter(|value| !value.is_empty())
-        .ok_or_else(|| "oauth register: no client_id".to_owned())?
-        .to_owned();
-    let client_secret = reg
-        .get("client_secret")
-        .and_then(Value::as_str)
-        .filter(|value| !value.is_empty())
-        .map(str::to_owned);
-    let auth_method = reg
-        .get("token_endpoint_auth_method")
-        .and_then(Value::as_str)
-        .filter(|value| !value.is_empty())
-        .map(str::to_owned)
-        .unwrap_or_else(|| method.to_owned());
+    if public_document && method != "none" {
+        return Err("oauth register: no supported client authentication".into());
+    }
+    let (listener, port) = if public_document {
+        let mut bound = None;
+        let mut reason = String::new();
+        for port in CLIENT_METADATA_PORTS {
+            match TcpListener::bind(("127.0.0.1", port)) {
+                Ok(listener) => {
+                    bound = Some((listener, port));
+                    break;
+                }
+                Err(e) => reason = e.to_string(),
+            }
+        }
+        bound.ok_or_else(|| format!("oauth token: cannot listen on this PC ({reason})"))?
+    } else {
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .map_err(|e| format!("oauth token: cannot listen on this PC ({e})"))?;
+        let port = listener
+            .local_addr()
+            .map_err(|e| format!("oauth token: {e}"))?
+            .port();
+        (listener, port)
+    };
+    let redirect_uri = format!("http://127.0.0.1:{port}/callback");
+
+    // Enregistrement dynamique du client (RFC 7591), ou document client public (CIMD).
+    let (client_id, client_secret, auth_method) = if let Some(endpoint) = registration_endpoint {
+        let registration = json!({
+            "client_name": client_name,
+            "client_uri": client_uri,
+            "redirect_uris": [redirect_uri],
+            "grant_types": ["authorization_code", "refresh_token"],
+            "response_types": ["code"],
+            "token_endpoint_auth_method": method,
+        });
+        let reg_headers = vec![
+            ("Content-Type".to_owned(), "application/json".to_owned()),
+            ("Accept".to_owned(), "application/json".to_owned()),
+        ];
+        let reg_body =
+            serde_json::to_vec(&registration).map_err(|e| format!("oauth register: {e}"))?;
+        let reply = web::request(
+            "POST",
+            &endpoint,
+            &reg_headers,
+            Some(&reg_body),
+            Duration::from_secs(25),
+        )
+        .map_err(|e| format!("oauth register: {e}"))?;
+        let reg_status = reply.status;
+        let reg_text = String::from_utf8_lossy(
+            &web::read_all(reply, 256 * 1024).map_err(|e| format!("oauth register: {e}"))?,
+        )
+        .into_owned();
+        if !(200..300).contains(&reg_status) {
+            return Err(format!(
+                "oauth register: HTTP {reg_status}: {}",
+                clip(&reg_text, 200)
+            ));
+        }
+        let reg: Value = serde_json::from_str(&reg_text)
+            .map_err(|_| "oauth register: invalid answer".to_owned())?;
+        let client_id = reg
+            .get("client_id")
+            .and_then(Value::as_str)
+            .filter(|value| !value.is_empty())
+            .ok_or_else(|| "oauth register: no client_id".to_owned())?
+            .to_owned();
+        let client_secret = reg
+            .get("client_secret")
+            .and_then(Value::as_str)
+            .filter(|value| !value.is_empty())
+            .map(str::to_owned);
+        let auth_method = reg
+            .get("token_endpoint_auth_method")
+            .and_then(Value::as_str)
+            .filter(|value| !value.is_empty())
+            .map(str::to_owned)
+            .unwrap_or_else(|| method.to_owned());
+        (client_id, client_secret, auth_method)
+    } else {
+        (CLIENT_METADATA_URL.to_owned(), None, "none".to_owned())
+    };
 
     // PKCE S256 + state.
     let verifier = b64url(&random_bytes(48)?);
@@ -1214,6 +1264,15 @@ mod tests {
 
     impl Mock {
         fn start() -> Mock {
+            Self::start_with(false)
+        }
+
+        /// Faux serveur sans enregistrement dynamique, avec document client public (CIMD).
+        fn start_cimd() -> Mock {
+            Self::start_with(true)
+        }
+
+        fn start_with(cimd: bool) -> Mock {
             let listener = TcpListener::bind("127.0.0.1:0").unwrap();
             let port = listener.local_addr().unwrap().port();
             listener.set_nonblocking(true).unwrap();
@@ -1263,7 +1322,7 @@ mod tests {
                             }
                             let text = String::from_utf8_lossy(&body).into_owned();
                             let (code, extra, answer) =
-                                route(&method, &target, &text, port, &seen_thread);
+                                route(&method, &target, &text, port, &seen_thread, cimd);
                             let head = format!(
                                 "HTTP/1.1 {code} {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n{extra}Connection: close\r\n\r\n",
                                 if code == 200 || code == 201 { "OK" } else { "ERR" },
@@ -1308,6 +1367,7 @@ mod tests {
         body: &str,
         port: u16,
         seen: &Arc<Mutex<Seen>>,
+        cimd: bool,
     ) -> (u16, String, String) {
         let base = format!("http://127.0.0.1:{port}");
         if method == "POST" && target == "/mcp" {
@@ -1325,17 +1385,22 @@ mod tests {
             return (200, String::new(), answer.to_string());
         }
         if method == "GET" && target == "/.well-known/oauth-authorization-server" {
-            let answer = json!({
+            let mut answer = json!({
                 "issuer": base,
                 "authorization_endpoint": format!("{base}/authorize"),
                 "token_endpoint": format!("{base}/token"),
-                "registration_endpoint": format!("{base}/register"),
                 "code_challenge_methods_supported": ["S256"],
                 "token_endpoint_auth_methods_supported": ["none"],
             });
+            if cimd {
+                answer["client_id_metadata_document_supported"] = json!(true);
+            } else {
+                answer["registration_endpoint"] = json!(format!("{base}/register"));
+            }
             return (200, String::new(), answer.to_string());
         }
         if method == "POST" && target == "/register" {
+            assert!(!cimd, "un serveur CIMD ne doit pas recevoir d'enregistrement");
             let value: Value = serde_json::from_str(body).unwrap_or(Value::Null);
             assert_eq!(value["client_name"], "FS Plus");
             assert_eq!(value["token_endpoint_auth_method"], "none");
@@ -1356,14 +1421,26 @@ mod tests {
                 }
             }
             let kind = form.get("grant_type").map(String::as_str).unwrap_or("");
+            let expected_client = if cimd { CLIENT_METADATA_URL } else { "fsplus-test" };
             if kind == "authorization_code" {
                 assert_eq!(form.get("code").map(String::as_str), Some("test-code"));
-                assert_eq!(form.get("client_id").map(String::as_str), Some("fsplus-test"));
+                assert_eq!(form.get("client_id").map(String::as_str), Some(expected_client));
+                assert!(form.get("client_secret").is_none());
                 let verifier = form.get("code_verifier").cloned().unwrap_or_default();
                 let challenge = seen.lock().unwrap().challenge.clone().unwrap_or_default();
                 assert_eq!(pkce_challenge(&verifier), challenge, "code_verifier must match the challenge");
                 let redirect = form.get("redirect_uri").cloned().unwrap_or_default();
                 assert!(redirect.starts_with("http://127.0.0.1:") && redirect.ends_with("/callback"));
+                if cimd {
+                    let redirect_port = redirect
+                        .strip_prefix("http://127.0.0.1:")
+                        .and_then(|rest| rest.strip_suffix("/callback"))
+                        .and_then(|value| value.parse::<u16>().ok());
+                    assert!(
+                        redirect_port.is_some_and(|value| CLIENT_METADATA_PORTS.contains(&value)),
+                        "redirect: {redirect}"
+                    );
+                }
                 let answer = json!({
                     "access_token": "tok-1",
                     "refresh_token": "ref-1",
@@ -1374,7 +1451,8 @@ mod tests {
             }
             if kind == "refresh_token" {
                 assert_eq!(form.get("refresh_token").map(String::as_str), Some("ref-1"));
-                assert_eq!(form.get("client_id").map(String::as_str), Some("fsplus-test"));
+                assert_eq!(form.get("client_id").map(String::as_str), Some(expected_client));
+                assert!(form.get("client_secret").is_none());
                 seen.lock().unwrap().refresh = true;
                 let answer = json!({
                     "access_token": "tok-2",
@@ -1575,7 +1653,120 @@ mod tests {
         let _ = std::fs::remove_dir_all(base);
     }
 
-    /// Découverte réelle des six apps (réseau ; `cargo test live_discovery -- --ignored`).
+    #[test]
+    fn cimd_flow_uses_public_client_document() {
+        let mock = Mock::start_cimd();
+        let base = crate::temp_dir("oauth-cimd");
+        let seen = mock.seen.clone();
+        let seen_open = mock.seen.clone();
+        let port = mock.port;
+        let expected_scope = app("elevenlabs").unwrap().scope;
+        let open = move |url: &str| -> Result<(), String> {
+            let prefix = format!("http://127.0.0.1:{port}/authorize?");
+            assert!(url.starts_with(&prefix), "authorize url: {url}");
+            let query = url.split_once('?').map(|(_, q)| q).unwrap_or("");
+            let mut params: HashMap<String, String> = HashMap::new();
+            for pair in query.split('&') {
+                if let Some((key, value)) = pair.split_once('=') {
+                    params.insert(percent_decode(key), percent_decode(value));
+                }
+            }
+            assert_eq!(params.get("response_type").map(String::as_str), Some("code"));
+            assert_eq!(params.get("client_id").map(String::as_str), Some(CLIENT_METADATA_URL));
+            assert_eq!(params.get("code_challenge_method").map(String::as_str), Some("S256"));
+            assert_eq!(params.get("scope").map(String::as_str), Some(expected_scope));
+            let challenge = params.get("code_challenge").cloned().unwrap_or_default();
+            assert!(!challenge.is_empty());
+            let state = params.get("state").cloned().unwrap_or_default();
+            let redirect = params.get("redirect_uri").cloned().unwrap_or_default();
+            let redirect_port = redirect
+                .strip_prefix("http://127.0.0.1:")
+                .and_then(|rest| rest.strip_suffix("/callback"))
+                .and_then(|value| value.parse::<u16>().ok())
+                .unwrap_or_else(|| panic!("redirect: {redirect}"));
+            assert!(
+                CLIENT_METADATA_PORTS.contains(&redirect_port),
+                "port hors document client : {redirect_port}"
+            );
+            {
+                let mut guard = seen_open.lock().unwrap();
+                guard.authorize = Some(url.to_owned());
+                guard.challenge = Some(challenge);
+                guard.scope = params.get("scope").cloned();
+                guard.resource = params.get("resource").cloned();
+            }
+            let authority = redirect.strip_prefix("http://").unwrap().split('/').next().unwrap().to_owned();
+            std::thread::spawn(move || {
+                let mut stream = std::net::TcpStream::connect(authority).unwrap();
+                let request = format!(
+                    "GET /callback?code=test-code&state={state} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n"
+                );
+                stream.write_all(request.as_bytes()).unwrap();
+                let mut answer = String::new();
+                let _ = stream.read_to_string(&mut answer);
+                assert!(answer.contains("Connexion réussie"), "page: {answer}");
+            });
+            Ok(())
+        };
+        let elevenlabs = app("elevenlabs").unwrap();
+        let mcp_url = mock.url("/mcp");
+        let result = connect_url(&base, elevenlabs, &mcp_url, &open).expect("connect CIMD");
+        let apps = result["apps"].as_array().unwrap();
+        let entry = apps.iter().find(|entry| entry["id"] == "elevenlabs").unwrap();
+        assert_eq!(entry["connected"], true);
+        assert_eq!(entry["name"], "ElevenLabs");
+        {
+            let guard = seen.lock().unwrap();
+            assert!(guard.authorize.is_some());
+            assert_eq!(guard.resource.as_deref(), Some(mcp_url.as_str()));
+            assert_eq!(guard.scope.as_deref(), Some(expected_scope));
+        }
+        let root: Value =
+            serde_json::from_str(&std::fs::read_to_string(base.join("mcp.json")).unwrap()).unwrap();
+        assert_eq!(root["mcpServers"]["elevenlabs"]["oauth"], "elevenlabs");
+        assert_eq!(root["mcpServers"]["elevenlabs"]["url"], "https://api.elevenlabs.io/v1/mcp");
+        let file = token_file(&base, "elevenlabs");
+        let record: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        assert_eq!(record["client_id"], CLIENT_METADATA_URL);
+        assert_eq!(record["token_endpoint_auth_method"], "none");
+        assert!(record.get("client_secret").is_none());
+        assert_eq!(record["resource"], mcp_url);
+        assert_eq!(record["issuer"], format!("http://127.0.0.1:{port}"));
+        assert_eq!(access_token(&base, "elevenlabs").unwrap(), "tok-1");
+        // Jeton expiré : rafraîchissement avec le même client public, sans secret.
+        let mut record = record;
+        record["expires_at"] = json!(now_secs() + 5);
+        std::fs::write(&file, record.to_string()).unwrap();
+        assert_eq!(access_token(&base, "elevenlabs").unwrap(), "tok-2");
+        assert!(seen.lock().unwrap().refresh);
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    /// Découverte réelle d'ElevenLabs et URL d'autorisation CIMD (réseau ;
+    /// `cargo test live_elevenlabs -- --ignored`).
+    #[test]
+    #[ignore]
+    fn live_elevenlabs_authorize_url() {
+        let base = crate::temp_dir("oauth-live-el");
+        let elevenlabs = app("elevenlabs").unwrap();
+        let open = |url: &str| -> Result<(), String> {
+            assert!(url.starts_with("https://elevenlabs.io/app/oauth/authorize?"), "{url}");
+            assert!(
+                url.contains("client_id=https%3A%2F%2Fextraopaa.github.io%2Ffs-plus%2Foauth-client.json"),
+                "{url}"
+            );
+            assert!(url.contains("code_challenge_method=S256"), "{url}");
+            assert!(url.contains("resource=https%3A%2F%2Fapi.elevenlabs.io%2Fv1%2Fmcp"), "{url}");
+            assert!(url.contains("redirect_uri=http%3A%2F%2F127.0.0.1%3A4732"), "{url}");
+            assert!(url.contains("scope=convai_read"), "{url}");
+            Err("stop".into())
+        };
+        let error = connect_url(&base, elevenlabs, elevenlabs.url, &open).unwrap_err();
+        assert!(error.contains("oauth browser: stop"), "error: {error}");
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    /// Découverte réelle de toutes les apps (réseau ; `cargo test live_discovery -- --ignored`).
     #[test]
     #[ignore]
     fn live_discovery() {
@@ -1592,17 +1783,18 @@ mod tests {
                 "{}",
                 app.id
             );
-            assert!(
-                server.get("registration_endpoint").and_then(Value::as_str).is_some(),
-                "{}",
-                app.id
-            );
+            let registration = server.get("registration_endpoint").and_then(Value::as_str);
+            let metadata_document = server
+                .get("client_id_metadata_document_supported")
+                .and_then(Value::as_bool)
+                == Some(true);
+            assert!(registration.is_some() || metadata_document, "{}", app.id);
             println!(
                 "{} -> {} | {} | {}",
                 app.id,
                 server["authorization_endpoint"],
                 server["token_endpoint"],
-                server["registration_endpoint"]
+                registration.unwrap_or("document client public")
             );
         }
     }

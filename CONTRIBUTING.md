@@ -168,7 +168,7 @@ refusé, les jetons sont effacés et la page repasse en **À reconnecter**. Le p
   `github.json` effacé, session GitHub fermée.
 - `status` renvoie `work_core::mcp::github_status`.
 
-**Apps OAuth (32 apps : Canva, Notion, Figma, Sentry, Stripe, Atlassian, GitLab, Cloudflare...).**
+**Apps OAuth (33 apps : Canva, Notion, Figma, ElevenLabs, Sentry, Stripe, Atlassian, GitLab, Cloudflare...).**
 La section Apps du panneau MCP propose aussi ces apps dans une grille compacte de cartes sur deux
 colonnes, avec un bouton **Connecter** propre à FS Plus (bloc `oa` dans `loader/src/work/app.js`,
 styles `.fsw-gh-*` réutilisés et styles `.fsw-mcp-*` pour la grille) : la ligne **Notion** de
@@ -201,7 +201,12 @@ dont l'en-tête `WWW-Authenticate` donne l'URL des métadonnées de la ressource
 comme serveur d'autorisation quand aucune métadonnée de ressource n'est publiée, cas d'Atlassian)
 → métadonnées du serveur d'autorisation (RFC 8414, avec insertion du chemin de l'émetteur, repli
 OpenID) → enregistrement dynamique du client (RFC 7591, `token_endpoint_auth_method` `none` si
-annoncé, sinon `client_secret_post`) → PKCE S256 et état aléatoires → ouverture du navigateur par le pont natif
+annoncé, sinon `client_secret_post`), ou, quand le serveur n'a pas de point d'enregistrement mais
+annonce `client_id_metadata_document_supported` (ElevenLabs), document client public (CIMD) :
+`client_id` = `https://extraopaa.github.io/fs-plus/oauth-client.json` (fichier
+`docs/oauth-client.json`, hébergé par GitHub Pages), `token_endpoint_auth_method` `none`, et
+écoute sur l'un des ports fixes 47321 à 47324 déclarés dans le document (redirection identique
+exigée) → PKCE S256 et état aléatoires → ouverture du navigateur par le pont natif
 (`open` passé en rappel) sur la page d'autorisation → petit serveur local temporaire
 `http://127.0.0.1:<port>/callback` (jusqu'à 240 s, page HTML française « Connexion réussie » ou
 « Connexion refusée ») → échange du code contre `access_token` et `refresh_token` sur
@@ -233,14 +238,18 @@ scope `mcp`), Zapier (`https://mcp.zapier.com/api/mcp/mcp`), Intercom
 (`https://mcp.intercom.com/mcp`, scope `mcp`), PostHog (`https://mcp.posthog.com/mcp`), Resend
 (`https://mcp.resend.com/mcp`), PayPal (`https://mcp.paypal.com/mcp`), Webflow
 (`https://mcp.webflow.com/mcp`), Exa (`https://mcp.exa.ai/mcp`, scope `mcp:tools`), Tavily
-(`https://mcp.tavily.com/mcp`, scopes `openid offline_access`). Particularité Figma : son point
+(`https://mcp.tavily.com/mcp`, scopes `openid offline_access`), ElevenLabs
+(`https://api.elevenlabs.io/v1/mcp`, serveur d'autorisation `https://api.us.elevenlabs.io`, scopes
+`convai_read convai_write text_to_speech speech_history_read flows image_video_generation
+voice_generation user_read workspace_members_read`, sans enregistrement dynamique : document
+client public CIMD). Particularité Figma : son point
 d'enregistrement refuse les noms de clients hors de son catalogue MCP (403) et accepte l'identité
 publique de Visual Studio Code ; `registration_identity` envoie donc `client_name` « Visual Studio
 Code » et `client_uri` `https://code.visualstudio.com` pour Figma uniquement (méthode décrite
 publiquement par mcp-compress-router). Asana (client préenregistré obligatoire), Calendly
 (redirection `https` exigée, refusée pour `http://127.0.0.1`) et les services sans enregistrement
-dynamique (Slack, HubSpot, Box, Zendesk, PagerDuty, MongoDB Atlas, Render, Shopify...) ne sont pas
-dans le catalogue.
+dynamique ni document client public (Slack, HubSpot, Box, Zendesk, PagerDuty, MongoDB Atlas,
+Render, Shopify...) ne sont pas dans le catalogue.
 
 Côté client MCP (`work-core/src/mcp.rs`), un serveur peut porter un champ `oauth` : `HttpServer`
 accepte alors une URL `https://` distante, ajoute `Authorization: Bearer <jeton>` (jeton obtenu par
@@ -252,9 +261,10 @@ natif `oauth` (`loader/src/oauth.rs` + `loader/src/window.rs`, message `FsPlusOA
 (Windows) ou `open` (macOS). `status` renvoie `{"apps": [{"id", "name", "connected"}]}`.
 
 Tests : `cargo test --manifest-path work-core/Cargo.toml` couvre `web` et `oauth`, dont le flux
-complet (découverte, DCR, callback, jeton, rafraîchissement, déconnexion) contre un faux serveur
-OAuth local ; le test `live_discovery` est ignoré par défaut et vérifie la découverte réelle des six
-apps (`cargo test --manifest-path work-core/Cargo.toml -- --ignored`).
+complet (découverte, DCR, callback, jeton, rafraîchissement, déconnexion) et le flux CIMD
+(document client public, port fixe, sans enregistrement) contre un faux serveur OAuth local ; le
+test `live_discovery` est ignoré par défaut et vérifie la découverte réelle de toutes les apps
+(`cargo test --manifest-path work-core/Cargo.toml -- --ignored`).
 
 La page
 envoie `fsplus:mcpcfg:<json>` avec `{"id", "op"}` (`op` : `list`, `add` ou `remove`) ; la réponse
