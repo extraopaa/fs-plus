@@ -490,10 +490,9 @@ du haut (branche et nombre de fichiers, cliquable), raccourcis `Alt+1` à `Alt+6
 visibles (`dockTabOrder`, `applyDockShortcuts`, ignorés dans les champs de saisie et hors Work).
 Tests : `tools/work.test.mjs`.
 
-### Mode Work (ultra expérimental)
+### Mode Work
 
-Le mode Work est ultra expérimental : son interface est récente et peut encore casser. Le reste de
-FS Plus ne dépend pas de lui (chaque partie du script de la page est isolée par un `try/catch`).
+Le reste de FS Plus ne dépend pas de lui : chaque partie du script de la page est isolée par un `try/catch`.
 
 Le mode Work vit dans la page (`loader/src/work/` : `logic.js` pour les règles, `ui.js` pour les briques
 d'affichage, `app.js` pour l'interface, `work.css` pour les styles). `loader/build.rs` et `mac/build.rs`
@@ -1190,10 +1189,10 @@ Sur macOS :
 ## Publier une version
 
 1. Augmenter la version dans `loader/Cargo.toml`, `setup/Cargo.toml` et `mac/Cargo.toml` (ainsi que
-   `loader/Cargo.lock` et `setup/Cargo.lock`). La version actuelle est une **release candidate** :
-   `1.0.0-rc.2`, avec le tag `v1.0.0-rc.2`. L'ordre est `1.0.0-rc.1`, puis `1.0.0-rc.2`, puis la
-   version finale `1.0.0` (`number()` dans `loader/src/update.rs` et `mac/src/update.rs` classe les
-   pré-versions avant la finale : `0.3.0-alpha.53` < `1.0.0-rc.1` < `1.0.0-rc.2` < `1.0.0`).
+   `loader/Cargo.lock`, `setup/Cargo.lock` et `mac/Cargo.lock`). Pour une pré-version, l'ordre est
+   `1.0.0-rc.1`, puis `1.0.0-rc.2`, puis la version finale `1.0.0` (`number()` dans
+   `loader/src/update.rs` et `mac/src/update.rs` classe les pré-versions avant la finale :
+   `0.3.0-alpha.53` < `1.0.0-rc.1` < `1.0.0-rc.2` < `1.0.0`).
 2. Placer `fsplus.dylib` (et la version macOS) dans `dist\`, puis lancer `.\release.ps1` : il signe
    la version Windows (`updates/fs-plus.txt`), la version macOS (`updates/fs-plus-mac.txt`) si
    `dist\fsplus.dylib` est présent, et met à jour le bouton de téléchargement du README.

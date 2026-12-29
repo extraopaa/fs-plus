@@ -332,7 +332,7 @@
 
   // --- Superpositions ---------------------------------------------------------------------------
 
-  const layers = { palette: null, help: null, confirm: null };
+  const layers = { palette: null, help: null, confirm: null, guide: null };
   let paletteActions = [];
   let paletteIndex = 0;
   let paletteInput = null;
@@ -478,6 +478,14 @@
       labelEn: 'Open FS Plus help',
       keywords: ['guide', 'raccourcis', 'documentation'],
       shortcut: 'F1',
+    },
+    {
+      id: 'welcome',
+      group: 'Aide',
+      groupEn: 'Help',
+      label: 'Revoir le guide de bienvenue',
+      labelEn: 'Replay the welcome tour',
+      keywords: ['bienvenue', 'visite', 'guide', 'welcome', 'tour', 'presentation'],
     },
   ];
 
@@ -911,6 +919,9 @@
       case 'help':
         openHelp();
         break;
+      case 'welcome':
+        openWelcome();
+        break;
       default:
         break;
     }
@@ -1167,6 +1178,13 @@
       el('span', '', t('Astuce : Ctrl+K ouvre la palette de commandes depuis n’importe quel onglet.', 'Tip: Ctrl+K opens the command palette from any tab.')),
     );
     layer.body.append(tip);
+    const replay = el('button', 'fsw-ex-btn fsw-ex-help-replay', t('Revoir le guide de bienvenue', 'Replay the welcome tour'));
+    replay.type = 'button';
+    replay.addEventListener('click', () => {
+      closeHelp();
+      openWelcome();
+    });
+    layer.body.append(replay);
   }
 
   function renderHelp() {
@@ -1262,9 +1280,488 @@
 
   function closeAll() {
     if (confirmResolve) answerConfirm(false);
+    if (layers.guide && !layers.guide.overlay.hidden) markWelcomeSeen();
     for (const layer of Object.values(layers)) {
       if (layer && layer.overlay) layer.overlay.hidden = true;
     }
+  }
+
+  // --- Guide de bienvenue (première ouverture) --------------------------------------------------
+
+  const WELCOME_KEY = 'fsp-welcome:v1';
+  let welcomeScheduled = false;
+
+  function isMac() {
+    try {
+      return /mac/i.test((navigator.platform || '') + ' ' + (navigator.userAgent || ''));
+    } catch {
+      return false;
+    }
+  }
+
+  function welcomeSeen() {
+    try {
+      return window.localStorage.getItem(WELCOME_KEY) === '1';
+    } catch {
+      return true;
+    }
+  }
+
+  function markWelcomeSeen() {
+    try {
+      window.localStorage.setItem(WELCOME_KEY, '1');
+    } catch {
+      // Stockage indisponible : le guide ne reviendra pas de lui-même.
+    }
+  }
+
+  function svgNode(tag, attrs) {
+    const node = document.createElementNS(NS, tag);
+    for (const [key, value] of Object.entries(attrs || {})) node.setAttribute(key, value);
+    return node;
+  }
+
+  function stampIcon(className) {
+    const svg = svgNode('svg', {
+      viewBox: '0 0 24 24',
+      fill: 'none',
+      stroke: 'currentColor',
+      'stroke-width': '1.8',
+      'stroke-linecap': 'round',
+      'stroke-linejoin': 'round',
+      'aria-hidden': 'true',
+    });
+    if (className) svg.setAttribute('class', className);
+    svg.append(svgNode('path', { d: 'M12 2.8l2.1 6.4 6.4 2.1-6.4 2.1L12 19.8l-2.1-6.4-6.4-2.1 6.4-2.1z' }));
+    svg.append(svgNode('path', { d: 'M18.8 16.2l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z' }));
+    return svg;
+  }
+
+  function pointerGlyph(className) {
+    const svg = svgNode('svg', { viewBox: '0 0 24 24', fill: 'currentColor', 'aria-hidden': 'true' });
+    if (className) svg.setAttribute('class', className);
+    svg.append(svgNode('path', { d: 'M4.04 4.69a.5.5 0 0 1 .65-.65l16 6.5a.5.5 0 0 1-.06.95l-6.13 1.58a2 2 0 0 0-1.44 1.43l-1.58 6.13a.5.5 0 0 1-.95.06z' }));
+    return svg;
+  }
+
+  function checkGlyph(className) {
+    const svg = svgNode('svg', {
+      viewBox: '0 0 24 24',
+      fill: 'none',
+      stroke: 'currentColor',
+      'stroke-width': '2.4',
+      'stroke-linecap': 'round',
+      'stroke-linejoin': 'round',
+      'aria-hidden': 'true',
+    });
+    if (className) svg.setAttribute('class', className);
+    svg.append(svgNode('path', { d: 'm5 12.5 4.5 4.5L19 7.5' }));
+    return svg;
+  }
+
+  function guideKeycap(keys) {
+    const wrap = el('span', 'fsw-ex-guide-kbds');
+    for (const key of keys) wrap.append(el('kbd', '', key));
+    return wrap;
+  }
+
+  function guideCopy(eyebrowText, titleText, leadText) {
+    const copy = el('div', 'fsw-ex-guide-copy');
+    copy.append(
+      el('p', 'fsw-ex-guide-eyebrow', eyebrowText),
+      el('h2', 'fsw-ex-guide-title', titleText),
+      el('p', 'fsw-ex-guide-lead', leadText),
+    );
+    return copy;
+  }
+
+  function guideBackground() {
+    const bg = el('div', 'fsw-ex-guide-bg');
+    bg.setAttribute('aria-hidden', 'true');
+    bg.append(el('span', 'orb o1'), el('span', 'orb o2'), el('span', 'orb o3'));
+    for (let i = 0; i < 20; i++) {
+      const star = el('span', 'star');
+      star.style.setProperty('--x', `${(i * 37 + 11) % 100}%`);
+      star.style.setProperty('--y', `${(i * 53 + 7) % 100}%`);
+      star.style.setProperty('--d', `${(i % 7) * 0.45}s`);
+      star.style.setProperty('--s', `${1 + (i % 4) * 0.5}px`);
+      bg.append(star);
+    }
+    return bg;
+  }
+
+  function buildHelloSlide() {
+    const slide = el('section', 'fsw-ex-guide-slide fsw-ex-guide-hello');
+    const art = el('div', 'fsw-ex-guide-hero-art');
+    art.setAttribute('aria-hidden', 'true');
+    art.append(el('span', 'ring r1'), el('span', 'ring r2'), el('span', 'ring r3'));
+    const stack = el('div', 'stack');
+    stack.append(el('span', 'layer l1'), el('span', 'layer l2'));
+    const front = el('span', 'layer front');
+    front.append(stampIcon(''));
+    stack.append(front);
+    art.append(stack);
+    for (const [cls, delay] of [['s1', 0.2], ['s2', 1], ['s3', 1.8]]) {
+      const spark = el('span', `spark ${cls}`);
+      spark.style.animationDelay = `${delay}s`;
+      spark.append(stampIcon(''));
+      art.append(spark);
+    }
+    slide.append(art);
+    slide.append(el('p', 'fsw-ex-guide-eyebrow', 'FS Plus 1.0'));
+    const title = el('h2', 'fsw-ex-guide-title');
+    title.append(document.createTextNode(t('Bienvenue dans ', 'Welcome to ')), el('span', 'grad', 'FS Plus'));
+    slide.append(title);
+    slide.append(el('p', 'fsw-ex-guide-lead', t(
+      'Ton application FranceStudent IA, avec encore plus de possibilités. Fais le tour en quelques secondes.',
+      'Your FranceStudent IA app, with even more possibilities. Take the tour in a few seconds.',
+    )));
+    const chips = el('div', 'fsw-ex-guide-chips');
+    const labels = FR
+      ? ['Liquid Glass', 'Contrôle du PC', 'Colocs', 'Planifier', 'MCP']
+      : ['Liquid Glass', 'PC control', 'Colocs', 'Planifier', 'MCP'];
+    labels.forEach((label, i) => {
+      const chip = el('span', 'fsw-ex-guide-chip', label);
+      chip.style.setProperty('--i', i);
+      chips.append(chip);
+    });
+    slide.append(chips);
+    return slide;
+  }
+
+  function buildTabsSlide() {
+    const slide = el('section', 'fsw-ex-guide-slide fsw-ex-guide-split');
+    const copy = guideCopy(
+      t('L’essentiel', 'The essentials'),
+      t('Plus qu’un chat', 'More than a chat'),
+      t(
+        'Chat, Work, Colocs et Planifier vivent dans la même barre. La loupe (Ctrl+K) ouvre toutes les commandes, F1 ouvre l’aide.',
+        'Chat, Work, Colocs and Planifier live in the same bar. The magnifier (Ctrl+K) opens every command, F1 opens help.',
+      ),
+    );
+    const list = el('ul', 'fsw-ex-mini-features');
+    const features = FR
+      ? [
+          ['b', 'W', 'Work', 'Espace de travail, agents, fichiers et Git'],
+          ['v', 'C', 'Colocs', 'Des agents IA avec rôles et mémoire'],
+          ['a', 'P', 'Planifier', 'Des tâches lancées à l’heure choisie'],
+          ['t', 'M', 'MCP', 'Blender, Roblox Studio et tes apps connectées'],
+        ]
+      : [
+          ['b', 'W', 'Work', 'Workspace, agents, files and Git'],
+          ['v', 'C', 'Colocs', 'AI agents with roles and memory'],
+          ['a', 'P', 'Planifier', 'Tasks that run at the time you choose'],
+          ['t', 'M', 'MCP', 'Blender, Roblox Studio and your connected apps'],
+        ];
+    for (const [tone, letter, name, desc] of features) {
+      const item = el('li');
+      const text = el('div');
+      text.append(el('b', '', name), el('span', '', desc));
+      item.append(el('span', `dot ${tone}`, letter), text);
+      list.append(item);
+    }
+    copy.append(list);
+
+    const visual = el('div', 'fsw-ex-guide-visual fsw-ex-anim-tabs');
+    visual.setAttribute('aria-hidden', 'true');
+    const tabs = el('div', 'tabs');
+    tabs.append(el('span', 'ind'));
+    ['Chat', 'Work', 'Colocs', 'Planifier'].forEach((name, i) => {
+      const tab = el('span', 'tab', name);
+      tab.style.setProperty('--i', i);
+      tabs.append(tab);
+    });
+    const stage = el('div', 'tab-stage');
+    const makePane = (i, cls) => {
+      const pane = el('div', `pane ${cls}`);
+      pane.style.setProperty('--i', i);
+      pane.dataset.pane = String(i);
+      return pane;
+    };
+
+    const p1 = makePane(0, 'pane-chat');
+    const rowA = el('div', 'bubble-row');
+    rowA.append(el('span', 'avatar', 'FS'));
+    const bubA = el('div', 'bubble');
+    bubA.append(el('span', 'ln m'), el('span', 'ln s'));
+    rowA.append(bubA);
+    const rowB = el('div', 'bubble-row right');
+    const bubB = el('div', 'bubble blue');
+    bubB.append(el('span', 'ln m'));
+    rowB.append(bubB);
+    const inputRow = el('div', 'mini-input');
+    inputRow.append(el('span', 'ln s'), el('span', 'send-dot'));
+    p1.append(rowA, rowB, inputRow);
+
+    const p2 = makePane(1, 'pane-work');
+    const head2 = el('div', 'pane-head');
+    head2.append(el('span', 'pdot blue'), el('span', 'pane-name', 'Work'), el('span', 'pane-tag', '3 / 3'));
+    p2.append(head2);
+    for (const name of ['app.ts', 'style.css', 'notes.md']) {
+      const row = el('div', 'file-row');
+      const check = el('span', 'file-check');
+      check.append(checkGlyph(''));
+      row.append(check, el('span', 'file-name', name), el('span', 'file-pill'));
+      p2.append(row);
+    }
+    const progress = el('div', 'progress');
+    progress.append(el('span', ''));
+    p2.append(progress);
+
+    const p3 = makePane(2, 'pane-colocs');
+    const head3 = el('div', 'pane-head');
+    head3.append(el('span', 'pdot violet'), el('span', 'pane-name', 'Colocs'));
+    const avatars = el('div', 'avatar-row');
+    avatars.append(el('span', 'avatar big a1', 'C'), el('span', 'avatar big a2', 'M'), el('span', 'avatar big a3', 'L'));
+    const talk = el('span', 'typing');
+    talk.append(el('i'), el('i'), el('i'));
+    avatars.append(talk);
+    p3.append(head3, avatars, el('div', 'coloc-bubble', t('Je m’en occupe !', 'On it!')));
+
+    const p4 = makePane(3, 'pane-plan');
+    const head4 = el('div', 'pane-head');
+    head4.append(el('span', 'pdot amber'), el('span', 'pane-name', 'Planifier'));
+    p4.append(head4);
+    for (const [time, hot] of [['08:00', true], ['12:30', false], ['18:00', false]]) {
+      const row = el('div', `plan-row${hot ? ' hot' : ''}`);
+      row.append(el('span', 'plan-time', time), el('span', 'plan-line'), el('span', 'plan-badge'));
+      p4.append(row);
+    }
+
+    stage.append(p1, p2, p3, p4);
+    visual.append(tabs, stage);
+    slide.append(copy, visual);
+    return slide;
+  }
+
+  function buildPcSlide() {
+    const slide = el('section', 'fsw-ex-guide-slide fsw-ex-guide-split');
+    const copy = guideCopy(
+      t('Contrôle du PC', 'PC control'),
+      t('L’IA agit sur ton PC', 'The AI acts on your PC'),
+      t(
+        'Elle voit l’écran, clique, tape et navigue pour toi. Son pointeur bleu est à elle : ta souris reste libre.',
+        'It sees the screen, clicks, types and navigates for you. Its blue pointer is its own: your mouse stays free.',
+      ),
+    );
+    const list = el('ul', 'fsw-ex-bullets');
+    const points = FR
+      ? ['Désactivé par défaut', 'Échap ×2 arrête tout, à tout moment', 'Accord demandé avant chaque action (option)']
+      : ['Off by default', 'Esc ×2 stops everything, anytime', 'Ask before each action (option)'];
+    for (const point of points) {
+      const item = el('li');
+      const dot = el('span', 'bullet-dot');
+      dot.append(checkGlyph(''));
+      item.append(dot, el('span', '', point));
+      list.append(item);
+    }
+    copy.append(list);
+
+    const visual = el('div', 'fsw-ex-guide-visual fsw-ex-anim-pc');
+    visual.setAttribute('aria-hidden', 'true');
+    const banner = el('div', 'pc-banner');
+    banner.append(el('span', 'pc-bdot'));
+    banner.append(el('span', 'pc-btitle', t('L’IA contrôle ton PC', 'The AI is controlling your PC')));
+    const keys = el('span', 'pc-bkeys');
+    keys.append(el('kbd', '', FR ? 'Échap' : 'Esc'), el('span', '', '×2'));
+    banner.append(keys, el('span', 'pc-bstop', t('Arrêter', 'Stop')));
+    const win = el('div', 'pc-window');
+    const bar = el('div', 'pc-winbar');
+    bar.append(el('i'), el('i'), el('i'), el('span', 'pc-url'));
+    const body = el('div', 'pc-winbody');
+    const side = el('div', 'pc-side');
+    side.append(el('span'), el('span'), el('span'), el('span'));
+    const main = el('div', 'pc-main');
+    main.append(el('span', 'pc-headline'));
+    const btn = el('span', 'pc-btn');
+    btn.append(checkGlyph(''));
+    const cards = el('div', 'pc-cards');
+    for (let i = 0; i < 2; i++) {
+      const card = el('div', 'pc-card');
+      card.append(el('span'), el('span'));
+      cards.append(card);
+    }
+    const field = el('div', 'pc-field');
+    const word = t('Bonjour', 'Hello');
+    const typed = el('span', 'pc-typed', word);
+    typed.style.setProperty('--chars', word.length);
+    const caret = el('span', 'pc-caret');
+    field.append(typed, caret);
+    main.append(btn, cards, field);
+    body.append(side, main);
+    win.append(bar, body);
+    const pointer = el('span', 'pc-pointer');
+    pointer.append(el('span', 'pc-ring'), pointerGlyph('arrow'));
+    visual.append(banner, win, el('span', 'pc-ripple'), pointer);
+    slide.append(copy, visual);
+    return slide;
+  }
+
+  function buildReadySlide() {
+    const slide = el('section', 'fsw-ex-guide-slide fsw-ex-guide-final');
+    const confetti = el('div', 'fsw-ex-guide-confetti');
+    confetti.setAttribute('aria-hidden', 'true');
+    const colors = ['#60a5fa', '#818cf8', '#34d399', '#fbbf24', '#f472b6', '#22d3ee'];
+    for (let i = 0; i < 16; i++) {
+      const piece = el('i');
+      const angle = (i / 16) * Math.PI * 2;
+      const dist = 90 + (i % 4) * 26;
+      piece.style.setProperty('--x', `${Math.round(Math.cos(angle) * dist)}px`);
+      piece.style.setProperty('--y', `${Math.round(Math.sin(angle) * dist - 30)}px`);
+      piece.style.setProperty('--r', `${(i % 2 ? 1 : -1) * (90 + (i % 5) * 55)}deg`);
+      piece.style.setProperty('--d', `${(i % 5) * 0.045}s`);
+      piece.style.setProperty('--c', colors[i % colors.length]);
+      confetti.append(piece);
+    }
+    slide.append(confetti);
+    const badge = el('div', 'fsw-ex-final-badge');
+    badge.append(checkGlyph('tick'));
+    slide.append(badge);
+    slide.append(el('p', 'fsw-ex-guide-eyebrow', t('Tout est prêt', 'All set')));
+    slide.append(el('h2', 'fsw-ex-guide-title', t('À toi de jouer', 'You’re ready')));
+    slide.append(el('p', 'fsw-ex-guide-lead', t('FS Plus est actif. Trois raccourcis pour aller vite.', 'FS Plus is on. Three shortcuts to move fast.')));
+    const grid = el('div', 'fsw-ex-guide-keys');
+    const alt = isMac() ? 'Option' : 'Alt';
+    const shortcuts = FR
+      ? [
+          [['Ctrl', 'K'], 'Palette de commandes', 'Toutes les actions en un endroit'],
+          [['F1'], 'Aide FS Plus', 'Le guide complet, avec recherche'],
+          [['Ctrl', alt, 'F'], 'Masquer ou afficher', 'FS Plus reste prêt en arrière-plan'],
+        ]
+      : [
+          [['Ctrl', 'K'], 'Command palette', 'Every action in one place'],
+          [['F1'], 'FS Plus help', 'The full guide, with search'],
+          [['Ctrl', alt, 'F'], 'Show or hide', 'FS Plus stays ready in the background'],
+        ];
+    shortcuts.forEach(([keys, name, desc], i) => {
+      const card = el('div', 'fsw-ex-guide-key');
+      card.style.setProperty('--i', i);
+      card.append(guideKeycap(keys), el('strong', '', name), el('span', '', desc));
+      grid.append(card);
+    });
+    slide.append(grid);
+    slide.append(el('p', 'fsw-ex-guide-tip', t(
+      'Tu peux rouvrir ce guide avec F1 ou Ctrl+K → « Revoir le guide de bienvenue ».',
+      'You can reopen this tour anytime with F1 or Ctrl+K → “Replay the welcome tour”.',
+    )));
+    return slide;
+  }
+
+  function buildWelcome(layer) {
+    const overlay = layer.overlay;
+    overlay.replaceChildren();
+    const dialog = el('div', 'fsw-ex-dialog fsw-ex-guide');
+    dialog.tabIndex = -1;
+    dialog.setAttribute('role', 'dialog');
+    dialog.setAttribute('aria-modal', 'true');
+    dialog.setAttribute('aria-label', t('Guide de bienvenue FS Plus', 'FS Plus welcome tour'));
+    dialog.append(guideBackground());
+    const head = el('header', 'fsw-ex-guide-head');
+    const brand = el('div', 'fsw-ex-guide-brand');
+    const mark = el('span', 'fsw-ex-guide-mark');
+    mark.append(stampIcon(''));
+    brand.append(mark, el('span', 'fsw-ex-guide-brand-name', 'FS Plus'), el('span', 'fsw-ex-guide-ver', '1.0'));
+    const skip = el('button', 'fsw-ex-guide-skip', t('Passer', 'Skip'));
+    skip.type = 'button';
+    skip.setAttribute('aria-label', t('Passer le guide', 'Skip the tour'));
+    skip.addEventListener('click', closeAll);
+    head.append(brand, skip);
+    const stage = el('div', 'fsw-ex-guide-stage');
+    const slides = [buildHelloSlide(), buildTabsSlide(), buildPcSlide(), buildReadySlide()];
+    for (const slide of slides) stage.append(slide);
+    const foot = el('footer', 'fsw-ex-guide-foot');
+    const dots = el('div', 'fsw-ex-guide-dots');
+    slides.forEach((_, i) => {
+      const dot = el('button', 'fsw-ex-guide-dot');
+      dot.type = 'button';
+      dot.setAttribute('aria-label', t(`Étape ${i + 1} sur ${slides.length}`, `Step ${i + 1} of ${slides.length}`));
+      dot.addEventListener('click', () => showGuideStep(i - layers.guide.step));
+      dots.append(dot);
+    });
+    const nav = el('div', 'fsw-ex-guide-nav');
+    const prev = el('button', 'fsw-ex-guide-btn ghost', t('Précédent', 'Back'));
+    prev.type = 'button';
+    prev.addEventListener('click', () => showGuideStep(-1));
+    const next = el('button', 'fsw-ex-guide-btn primary', t('Suivant', 'Next'));
+    next.type = 'button';
+    next.addEventListener('click', () => {
+      const current = layers.guide;
+      if (!current) return;
+      if (current.step >= current.slides.length - 1) closeAll();
+      else showGuideStep(1);
+    });
+    nav.append(prev, next);
+    foot.append(dots, nav);
+    dialog.append(head, stage, foot);
+    overlay.append(dialog);
+    layer.dialog = dialog;
+    layer.slides = slides;
+    layer.dots = Array.from(dots.children);
+    layer.prev = prev;
+    layer.next = next;
+    layer.step = 0;
+  }
+
+  function showGuideStep(delta) {
+    const layer = layers.guide;
+    if (!layer || !layer.slides.length) return;
+    const count = layer.slides.length;
+    const step = Math.max(0, Math.min(count - 1, layer.step + delta));
+    layer.step = step;
+    layer.slides.forEach((slide, i) => {
+      slide.classList.toggle('is-active', i === step);
+      slide.classList.toggle('is-left', i < step);
+      slide.classList.toggle('is-right', i > step);
+      slide.setAttribute('aria-hidden', i === step ? 'false' : 'true');
+    });
+    layer.dots.forEach((dot, i) => {
+      dot.classList.toggle('is-active', i === step);
+      if (i === step) dot.setAttribute('aria-current', 'step');
+      else dot.removeAttribute('aria-current');
+    });
+    layer.prev.hidden = step === 0;
+    layer.next.textContent = step === count - 1 ? t('Commencer', 'Get started') : t('Suivant', 'Next');
+    layer.next.classList.toggle('is-final', step === count - 1);
+  }
+
+  function openWelcome() {
+    FR = !readLang().startsWith('en');
+    let layer = layers.guide;
+    if (!layer) {
+      const overlay = el('div', 'fsw-ex-overlay fsw-ex-guide-overlay');
+      overlay.id = 'fsw-ex-guide-overlay';
+      overlay.hidden = true;
+      document.body.append(overlay);
+      layer = layers.guide = { overlay, dialog: null, slides: [], dots: [], prev: null, next: null, step: 0 };
+    }
+    buildWelcome(layer);
+    for (const other of Object.values(layers)) {
+      if (other && other !== layer && other.overlay) other.overlay.hidden = true;
+    }
+    layer.overlay.hidden = false;
+    showGuideStep(0);
+    try {
+      layer.dialog.focus?.({ preventScroll: true });
+    } catch {
+      // Focus facultatif.
+    }
+  }
+
+  function scheduleWelcome() {
+    if (welcomeScheduled || welcomeSeen()) return;
+    welcomeScheduled = true;
+    let tries = 0;
+    const tick = () => {
+      if (welcomeSeen() || (layers.guide && !layers.guide.overlay.hidden)) return;
+      const ready = document.getElementById('fsw-topbar') || document.querySelector('.app-shell main, main');
+      if (((ready && tries >= 3) || tries >= 50) && !anyOpen()) {
+        openWelcome();
+        return;
+      }
+      if (++tries > 120) return;
+      setTimeout(tick, 350);
+    };
+    setTimeout(tick, 900);
   }
 
   // --- Barre du haut ----------------------------------------------------------------------------
@@ -1313,6 +1810,22 @@
   window.addEventListener(
     'keydown',
     (e) => {
+      if (layers.guide && !layers.guide.overlay.hidden) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          closeAll();
+        } else if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          e.stopPropagation();
+          showGuideStep(1);
+        } else if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          e.stopPropagation();
+          showGuideStep(-1);
+        }
+        return;
+      }
       const mod = e.ctrlKey || e.metaKey;
       const key = String(e.key || '').toLowerCase();
       // Ctrl+Alt+W / C / P : Work, Colocs, Planifier. AltGr (Ctrl+Alt sur certains claviers) est
@@ -1379,9 +1892,11 @@
     }
     setTimeout(ensureTopbarButtons, 1200);
     setTimeout(ensureTopbarButtons, 4000);
+    scheduleWelcome();
   }
 
   window.fsWorkExtras = {
+    openWelcome,
     openPalette,
     closePalette,
     togglePalette,

@@ -3,8 +3,8 @@
 </p>
 
 <p align="center">
-  <b><a href="../../releases/download/v1.0.0-rc.7/FS-Plus-Setup.exe">⬇️ Télécharger la release candidate pour Windows</a></b>
-  &nbsp;·&nbsp; <b><a href="../../releases/download/v1.0.0-rc.7/FS-Plus-macOS.dmg">🍎 Télécharger la release candidate pour macOS</a></b>
+  <b><a href="../../releases/download/v1.0.0/FS-Plus-Setup.exe">⬇️ Télécharger FS Plus pour Windows</a></b>
+  &nbsp;·&nbsp; <b><a href="../../releases/download/v1.0.0/FS-Plus-macOS.dmg">🍎 Télécharger FS Plus pour macOS</a></b>
   &nbsp;·&nbsp; <a href="../../releases">Nouveautés</a>
   &nbsp;·&nbsp; <a href="../../issues/new/choose">Signaler un problème</a>
 </p>
@@ -13,16 +13,7 @@
 (Windows et macOS). Il ne modifie pas le fichier de l'application, ne contient pas son code et se
 retire quand tu veux.
 
-> [!WARNING]
-> **Version 1.0 release candidate (pré-version).** Des bugs sont possibles et tout peut encore
-> changer. Projet indépendant, testé avec FranceStudent IA 0.3.2 sur Windows 11 ; la version macOS
-> reste une alpha.
-
-### Version 1.0 release candidate
-
-Cette version est une **release candidate** (`1.0.0-rc.7`) : c'est toujours une **pré-version**, en
-phase de test. Les fonctions peuvent encore changer avant la version finale `1.0.0`. Les retours et
-les corrections sont bienvenus avant cette finale.
+FS Plus **1.0.0** est un projet indépendant, testé avec FranceStudent IA 0.3.2 sur Windows 11 et macOS.
 
 ## Ce qu'il ajoute
 
@@ -33,7 +24,7 @@ les corrections sont bienvenus avant cette finale.
 | 🧩 **MCP locaux** | L'IA utilise les serveurs MCP installés sur ton PC (Blender, Roblox Studio...) avec ses outils habituels, sans serveur public ni tunnel. FS Plus a son propre fichier de serveurs, `mcp.json` dans son dossier : il est créé au premier lancement avec Blender et Roblox Studio s'ils sont détectés sur le PC. Dans **Paramètres > MCP**, le bloc **Serveurs locaux** les présente en cartes compactes (nom lisible et type **Commande** ou **URL**) et permet d'en ajouter ou d'en retirer un à la main (commande ou URL locale). La section **Apps** est une grille compacte de cartes avec une barre **Rechercher une app…**, des filtres (**Toutes**, **Connectées**, **Travail**, **Développement**, **Création**, **Finance & web**) et les apps connectées en premier. La ligne **GitHub** de la section Apps a un bouton **Connecter** propre à FS Plus : il installe le serveur MCP GitHub officiel et branche ton compte GitHub dans tes conversations par une autorisation dans le navigateur, sans jeton à créer. Les lignes **Canva, Notion, Figma, Sentry, Stripe, Atlassian, GitLab, Cloudflare...** (32 apps, liste ci-dessous) de la section Apps ont aussi leur bouton **Connecter** : une autorisation dans le navigateur et l'IA utilise l'app avec `fsmcp`, sans jeton à créer. La carte **Roblox Studio** est simplifiée : elle n'apparaît que si Roblox Studio est installé ou configuré, un bouton **Connecter** enregistre le serveur, et la carte affiche l'état en direct (**Connecté · nom du projet**, **Studio ouvert · aucun projet**, **En attente de Roblox Studio**, **Roblox Studio introuvable**) avec les étapes à faire dans Studio si besoin. Chaque autre serveur local a un bouton **Tester** et un journal des 30 derniers appels. |
 | 🎓 **Marketplace de skills** | Dans **Skills**, un bloc **Marketplace** (badge FS PLUS) propose 15 skills prêts à l'emploi : fiche de révision, quiz d'entraînement, tuteur maths, plan de devoirs, dissertation, explication simple, correction de devoir, vocabulaire de langue, Grand oral, résumé de livre, recherche fiable, prise de notes. Le bouton **Ajouter** enregistre vraiment le skill dans ton compte FranceStudent : il arrive dans **Mes skills**, devient actif dans le chat et s'appelle avec `$Nom-du-skill`. Filtres par catégorie, bouton **Masquer** et mention **Ajouté** pour les skills déjà dans ton compte. Des pastilles donnent aussi accès aux marketplaces Anthropic (**Anthropic Skills**, **Anthropic Travail**, **Anthropic Plugins**) et **+ Ajouter** accepte un marketplace personnalisé par son dépôt GitHub : **Ajouter** installe le skill avec ses fichiers annexes. |
 | 🐾 **Compagnon** | Un compagnon de bureau (Windows) : une petite fenêtre transparente, toujours au-dessus des autres fenêtres, affiche le personnage de ton choix parmi les 60 pets de FranceStudent IA (Ours, Lapin, Chat, Dinosaure, Renard, Pingouin, Chevalier, Robot facteur...). Il suit l'activité réelle de l'IA : au repos il cligne des yeux et regarde vers la souris, quand l'IA réfléchit puis travaille il s'anime avec une bulle « Réfléchit… » puis « Au travail… », à la fin d'une réponse il rebondit avec « Prêt », en cas d'erreur il secoue la tête avec « Bloqué ». Clique dessus pour une petite réaction, glisse-le où tu veux (sa place est retenue), clic droit pour le menu (choisir un personnage, masquer, projet d'origine). Le bouton patte dans la barre du haut règle tout : personnage, taille, bulles. Adapté du projet open source [Compagnon France Student IA (non officiel)](https://github.com/leo51500/Compagnon-France-Student-IA-Non-Officiel) de **leo51500**. |
-| 🧪 **Mode Work (ultra expérimental)** | Un espace de travail intégré à l'application : agents (Plan, Build, Équipe, Codeur, Reviewer, Testeur), fil d'activité en direct avec chrono et sous-agents, fichiers modifiés avec Git (**Commit**, **Push**, **Créer une PR**), fichiers du projet, actions de l'IA avec annulation (**Tout annuler**), terminal et sessions. La barre supérieure et le panneau de droite prennent leur place sans rien recouvrir. Détails ci-dessous. |
+| 🛠️ **Mode Work** | Un espace de travail intégré à l'application : agents (Plan, Build, Équipe, Codeur, Reviewer, Testeur), fil d'activité en direct avec chrono et sous-agents, fichiers modifiés avec Git (**Commit**, **Push**, **Créer une PR**), fichiers du projet, actions de l'IA avec annulation (**Tout annuler**), terminal et sessions. La barre supérieure et le panneau de droite prennent leur place sans rien recouvrir. Détails ci-dessous. |
 | 🫂 **Colocs** | L'onglet Colocs : un portage réel et adapté d'[OpenMausBot](https://github.com/milind-soni/OpenMausBot) (Apache 2.0). **Colocs**, Chief of Staff intégré, et 25 modèles prêts à l'emploi : les 18 bots OpenMausBot (Assistant, Inbox, Scout, Dev, Quill, Vera, Sigma, Atlas, Sage...), 3 modèles FS Plus (Révisions, Emploi, Budget) et 4 modèles Roblox (Luau, Brick, Pixel, Playtest) avec leur modèle d'équipe **Équipe Roblox**. Choisis le modèle FranceStudent IA de chaque Coloc (14 modèles, ou modèle de l'application), garde plusieurs conversations par Coloc, crée des **groupes** où plusieurs Colocs répondent ensemble, joins des **pièces jointes**, édite sa mémoire, réponds **Autoriser / Refuser / Toujours autoriser** ou donne-lui l'accès complet, **délègue** une question, épingle ou archive une conversation et exporte-la en Markdown. Détails ci-dessous. |
 | 🗓️ **Planifier** | Un onglet séparé des conversations des Colocs pour planifier des tâches que **Colocs** fait tout seul : veille d'info hebdomadaire, points du matin, bilan du vendredi, quiz de révision... 13 modèles prêts à l'emploi rangés par catégories, ou tes propres consignes, avec **choix du modèle d'IA pour chaque tâche** (modèle de l'application ou l'un des 14 modèles FranceStudent IA), une fréquence (une fois, chaque jour, chaque semaine sur un ou plusieurs jours choisis, chaque mois) et une heure. Chaque exécution garde sa réponse dans l'historique de la tâche. Une tâche se duplique, s'arrête en cours d'exécution, se met en pause avec toutes les autres en un clic et s'exporte en Markdown. L'application doit être ouverte à l'heure prévue (une tâche manquée démarre au prochain lancement). Tout reste sur ton PC. Détails ci-dessous. |
 | ⌨️ **Palette et aide** | La loupe de la barre du haut (ou `Ctrl+K`) ouvre une palette de commandes : Chat, Work, Colocs, Planifier, export en Markdown, effet hiver, mode économie, Compagnon, sauvegarde, restauration et aide. `F1` ou le bouton **?** ouvre le centre d'aide : verre, contrôle du PC, MCP, Work, Colocs, Planifier, Compagnon, sauvegarde et raccourcis. |
@@ -53,17 +44,17 @@ les corrections sont bienvenus avant cette finale.
 ## Installer
 
 1. Installe d'abord **FranceStudent IA**. Si tu as encore **FranceStudent GPT**, son ancien nom, mets-la à jour.
-2. Télécharge [**FS-Plus-Setup.exe**](../../releases/download/v1.0.0-rc.7/FS-Plus-Setup.exe) et lance-le.
+2. Télécharge [**FS-Plus-Setup.exe**](../../releases/download/v1.0.0/FS-Plus-Setup.exe) et lance-le.
 3. Ferme l'application, puis rouvre-la.
 
 Les réglages sont dans **Paramètres > Apparence**.
 
 **Désinstaller ou réinstaller :** relance `FS-Plus-Setup.exe`.
 
-### Sur macOS (alpha)
+### Sur macOS
 
 1. Installe d'abord **FranceStudent IA**, puis ferme-la.
-2. Télécharge [**FS-Plus-macOS.dmg**](../../releases/download/v1.0.0-rc.7/FS-Plus-macOS.dmg), ouvre-le et glisse **FS Plus** dans Applications.
+2. Télécharge [**FS-Plus-macOS.dmg**](../../releases/download/v1.0.0/FS-Plus-macOS.dmg), ouvre-le et glisse **FS Plus** dans Applications.
 3. Au premier lancement, fais un clic droit sur **FS Plus** puis **Ouvrir** (l'application n'est pas notariée). Si macOS refuse : **Réglages Système > Confidentialité et sécurité > Ouvrir quand même**.
 4. Ouvre ensuite **FS Plus** : il lance une copie de FranceStudent IA avec l'addon, sans modifier l'application installée.
 
@@ -103,13 +94,9 @@ Dans **Paramètres > Contrôle du PC**, l'option « Demander avant chaque action
 - Commandes utiles : `zoom x y w h` (voir une zone en plus grand), `paste "texte"` (coller un texte long ou accentué), `move x y` (survoler), `wait stable` (attendre que l'écran ne change plus), `windows` (lister les fenêtres ouvertes), `screens` (lister les écrans numérotés : taille, position, principal, sélectionné) et `journal [n]` (les 20 dernières actions de l'IA, 50 au plus, avec le nom de l'action et `done` ou `refused`, sans le texte tapé ni le titre des fenêtres). `screenshot N` choisit un écran et le garde pour les actions suivantes (coordonnées et clics). `fsplus help` donne la liste complète et `fsplus help <commande>` le détail d'une commande. `fsplus version` donne la version, `fsplus info` résume la fenêtre active, le pointeur de l'IA et les écrans, `fsplus elements [mot]` filtre les boutons et champs par nom, `fsplus windows [n] [mot]` choisit le nombre de fenêtres et filtre par titre, `fsplus zoom reset` annule le zoom et `fsplus journal clear` vide le journal.
 - **Les commandes de l'IA tournent en arrière-plan** : quand FS Plus est actif, les commandes lancées par `run_command` s'exécutent sans fenêtre de terminal, donc sans bascule de fenêtre (plus d'alt+tab). Les commandes `fsplus …` du contrôle du PC et `fsmcp …` des MCP locaux fonctionnent comme avant. Une commande qui attend une saisie clavier ou qui reste ouverte (par exemple un serveur) n'est pas adaptée : elle tourne jusqu'au délai (120 s par défaut, 600 s au plus) puis elle est arrêtée.
 
-## Le mode Work (ultra expérimental)
+## Le mode Work
 
-> [!WARNING]
-> Le mode Work est **ultra expérimental**. Son interface vient d'être refaite et n'a pas encore été
-> beaucoup utilisée : des bugs d'affichage ou de comportement sont possibles, et les fonctions
-> peuvent changer ou disparaître. Garde une copie de ton travail avant de laisser l'IA modifier des
-> fichiers. Le reste de FS Plus (verre, contrôle du PC, etc.) fonctionne sans lui.
+Garde une copie de ton travail avant de laisser l'IA modifier des fichiers.
 
 Le bouton **Work** de la barre du haut (**Chat | Work | Colocs | Planifier**, une pastille arrondie façon OpenAI) ouvre un espace de travail intégré. Sur une nouvelle conversation, la zone de saisie est placée au milieu de l'écran, sous le message d'accueil, sans rien retirer à ses fonctions (pièces jointes, modèle, dictée). La barre est posée dans l'en-tête de l'application, sans bande ni fond séparé, et le panneau de droite reprend le style de la barre latérale. Tous deux réservent leur place : ils ne recouvrent ni le texte ni les boutons de l'application.
 
@@ -171,7 +158,7 @@ diff** et **Copier la liste des fichiers modifiés** complètent l'onglet.
 **Stop** refuse les actions suivantes de l'IA jusqu'à ton prochain message. Tape `/` dans la zone de
 saisie pour voir les commandes, `@` pour citer un fichier, `Alt+W` pour passer de Chat à Work.
 
-Limites de la release candidate : sur Mac, l'onglet **Browse** n'existe pas encore ; le **Terminal** et les
+Limites : sur Mac, l'onglet **Browse** n'existe pas encore ; le **Terminal** et les
 commandes de l'IA lancées avec `run_command` ne sont pas des terminaux interactifs (pas de programme
 qui attend une saisie ; une commande qui reste ouverte est arrêtée au bout du délai, 120 s par
 defaut et 600 s au plus) ; une modification de fichier par l'IA s'applique sans aperçu du diff
@@ -411,7 +398,7 @@ panneau Planifier et ses fenêtres deviennent du verre dépoli teinté ambré tr
   indisponible ». Le quota quotidien se réinitialise à 5 h (heure de Paris) ; les modèles
   Mistral ne comptent pas dans le budget chat.
 
-Limites connues de cette release candidate : le **Compagnon** reste indisponible sur macOS ; la
+Limites connues : le **Compagnon** reste indisponible sur macOS ; la
 version macOS n'est pas notariée (clic droit puis **Ouvrir** au premier lancement) ; il n'y a pas de
 lancement d'une tâche **Planifier** par le planificateur du système quand l'application est
 fermée ; le **Terminal** Work et les commandes de l'IA ne sont pas interactifs ; l'onglet
