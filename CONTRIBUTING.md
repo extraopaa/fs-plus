@@ -80,7 +80,14 @@ uniquement son propre fichier `<données FS Plus>/mcp.json` (format `mcpServers`
 `~/Applications/RobloxStudio.app/Contents/MacOS` (macOS, via `roblox_command`), et Blender si
 `<données FS Plus>/mcp/blender/Scripts/blender-mcp.exe` (Windows) ou `bin/blender-mcp` (macOS)
 existe ; ce dossier contient le serveur MCP de Blender propre à FS Plus
-(paquet `blender-mcp`, avec `mcp` 1.x). Un fichier existant n'est jamais réécrit. Sessions MCP
+(paquet `blender-mcp`, avec `mcp` 1.x). Un fichier existant n'est jamais réécrit. Le serveur
+Blender est mis à jour par `upgrade_blender_server` (appelé par `ensure_config`) : l'ancien
+serveur sans capture est remplacé par `work-core/assets/blender_server.py`, qui ajoute l'outil
+`get_viewport_screenshot` (capture de la vue 3D par l'addon « MCP for Blender », image PNG
+renvoyée dans la réponse MCP puis supprimée du disque) ; un serveur plus récent ou inconnu n'est
+pas touché. L'IA appelle cet outil seulement quand elle a besoin de voir la scène (consigne dans
+`loader/src/notes.js`), et l'image suit le même chemin que le contrôle du PC : `fsmcp` la renvoie
+à la page, qui la téléverse et l'ajoute au message suivant. Sessions MCP
 gardées ouvertes (relancées si la config change ou si le serveur tombe), transport stdio
 (processus enfant sans fenêtre ; `.cmd`/`.bat` et commandes du PATH par `cmd.exe` ; `${VAR}`
 remplacées) et HTTP local (Streamable HTTP : JSON ou flux SSE, `Mcp-Session-Id`,

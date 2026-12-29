@@ -31,7 +31,9 @@ FS Plus a son propre fichier de serveurs : `%LOCALAPPDATA%\FS Plus\mcp.json` sur
 (`~/Library/Application Support/FS Plus/mcp.json` sur Mac). Il est créé au premier lancement avec
 les serveurs détectés : **Roblox Studio** (son fichier `mcp.bat` sur Windows, `StudioMCP` sur Mac,
 installé avec Roblox Studio) et **Blender** (le serveur MCP de Blender installé dans
-`%LOCALAPPDATA%\FS Plus\mcp\blender`).
+`%LOCALAPPDATA%\FS Plus\mcp\blender`). Pour Blender, l'IA peut prendre une capture de la vue 3D
+avec `get_viewport_screenshot` et la recevoir en image ; elle ne le fait que quand elle en a
+besoin (par exemple pour vérifier une modification ou demander ton avis).
 
 **Roblox Studio :** dans **Paramètres > MCP**, le bloc **Serveurs locaux** commence par une carte
 **Roblox Studio** (badge FS PLUS) dédiée. Si Roblox Studio est installé, le bouton **Connecter**

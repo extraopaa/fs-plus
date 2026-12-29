@@ -15,6 +15,10 @@ test('instructions personnalisées : ajout, mise à jour et retrait du bloc FS P
   assert.match(note, /FS Plus est installé sur mon PC/);
   assert.match(note, /Roblox_Studio, blender/);
   assert.match(note, /list_roblox_studios/);
+  // Blender : capture de la vue 3D à la demande, seulement quand l'IA en a besoin.
+  assert.match(note, /fsmcp call blender get_viewport_screenshot '\{\}'/);
+  assert.match(note, /seulement quand tu as besoin de voir la scène/);
+  assert.doesNotMatch(N.mcpNote(['Roblox_Studio']), /get_viewport_screenshot/);
 
   const value = N.mergeInstructions('', note);
   assert.equal(value.startsWith('<fsplus>\n'), true);
