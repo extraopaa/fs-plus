@@ -175,7 +175,7 @@ refusé, les jetons sont effacés et la page repasse en **À reconnecter**. Le p
   `github.json` effacé, session GitHub fermée.
 - `status` renvoie `work_core::mcp::github_status`.
 
-**Apps OAuth (185 apps : Canva, Notion, Figma, ElevenLabs, Sentry, Stripe, Atlassian, GitLab, Cloudflare, MongoDB Atlas, Railway...).**
+**Apps OAuth (186 apps : Canva, Notion, Figma, ElevenLabs, Sentry, Stripe, Atlassian, Trello, GitLab, Cloudflare, MongoDB Atlas, Railway...).**
 La section Apps du panneau MCP propose aussi ces apps dans une grille compacte de cartes sur deux
 colonnes, avec un bouton **Connecter** propre à FS Plus (bloc `oa` dans `loader/src/work/app.js`,
 styles `.fsw-gh-*` réutilisés et styles `.fsw-mcp-*` pour la grille) : la ligne **Notion** de
@@ -232,7 +232,12 @@ Figma (`https://mcp.figma.com/mcp`, scope `mcp:connect`, autorisation `https://w
 enregistrement `https://api.figma.com/v1/oauth/mcp/register`), Sentry
 (`https://mcp.sentry.dev/mcp`), Stripe (`https://mcp.stripe.com`, serveur d'autorisation
 `https://access.stripe.com/mcp`, scope `mcp`), Atlassian (`https://mcp.atlassian.com/v1/mcp`,
-sans métadonnées de ressource protégée), GitLab (`https://gitlab.com/api/v4/mcp`, scope `mcp`),
+sans métadonnées de ressource protégée), Trello (`https://mcp.trello.com/v1`, serveur MCP officiel
+Trello, serveur d'autorisation `https://auth.atlassian.com/VCeDsk8ZHncYF1g234fKtc4lNipbBhu3`,
+enregistrement dynamique, scopes `offline_access read:me read:account read:board:trello
+write:board:trello read:organization:trello write:organization:trello read:member:trello
+read:member.inbox:trello write:member.inbox:trello read:member.planner:trello
+write:member.planner:trello`), GitLab (`https://gitlab.com/api/v4/mcp`, scope `mcp`),
 Cloudflare (`https://mcp.cloudflare.com/mcp`, scopes `user:read account:read`), Vercel
 (`https://mcp.vercel.com`), Neon (`https://mcp.neon.tech/mcp`), Netlify
 (`https://netlify-mcp.netlify.app/mcp`, scopes `read write offline_access`), Postman
@@ -253,14 +258,14 @@ client public CIMD). Particularité Figma : son point
 d'enregistrement refuse les noms de clients hors de son catalogue MCP (403) et accepte l'identité
 publique de Visual Studio Code ; `registration_identity` envoie donc `client_name` « Visual Studio
 Code » et `client_uri` `https://code.visualstudio.com` pour Figma uniquement (méthode décrite
-publiquement par mcp-compress-router). 152 apps ont été ajoutées (185 au total) après vérification
+publiquement par mcp-compress-router). 152 apps ont été ajoutées (186 au total) après vérification
 en direct de la découverte, de l'enregistrement dynamique ou du document client public et de la
 page d'autorisation : Railway, Fly.io, Heroku, DigitalOcean, CircleCI, Sourcegraph, Socket,
 New Relic, Better Stack, Upstash, MongoDB Atlas, Algolia, Mem0, Cal.com, Toggl, Attio, Shortcut,
 TickTick, Evernote, Retool, Hootsuite, Semrush, Close, Apollo.io, Brevo, Mailchimp, Klaviyo,
 Loops, Fireflies, Otter.ai, tl;dv, Mixpanel, Amplitude, Sanity, Contentful, Wix, Framer, Spline,
 LottieFiles, Cloudinary, Prismic, Runway, VEED, HeyGen, Substack, Buffer, Square, Mercury, Qonto,
-Pennylane, Wise et Paddle. Cent autres apps ont été ajoutées depuis (185 au total), vérifiées en direct de la même façon : Qovery, Sevalla, Hostinger, Honeycomb, incident.io, Rootly, LaunchDarkly, LogRocket, Apify, Browserless, Bright Data, Scrapfly, Reclaim, Jotform, Pylon, Customer.io, Beehiiv, MailerLite, Typefully, Recurly, Ramp, ClickHouse, Appwrite, AssemblyAI, Vapi, Icons8, InVideo, Tavus, Opus Clip, Productive, Rocketlane, Productboard, Featurebase, Vultr, Thinkific, Ahrefs, Attention, Baserow, Capacities, Kit, Crisp, Everhour, HappyScribe, Drip, Outline, Harvest, Heptabase, Mailshake, Meltwater, Outreach, SavvyCal, Slite, Statsig, Streak, Supademo, Timely, Yext, Nimble, Circleback, Coda, Hugging Face, Mural, Adalo, Affinity, Airwallex, Arcade, BambooHR, Basecamp, Braze, Builder.io, Circle, Cision, Clerk, Cognism, Convex, Craft, Culture Amp, fal.ai, Feedly, Fibery, Folk, Frame.io, GoCardless, Gorgias, GrowthBook, Hunter, iLovePDF, Instantly, JumpCloud, Kajabi, Lusha, Mux, noCRM.io, Papermark, Podio, Publer, Readwise, Salesflare, ScrapingBee, Smartlead. MongoDB Atlas, Toggl, Loops, Wise, Crisp, Outline, Timely, Affinity et BambooHR passent par le document client public (CIMD) et Socket demande les scopes `packages:list alerts:list threat-feed:list`. Asana
+Pennylane, Wise et Paddle. Cent autres apps ont été ajoutées depuis (186 au total), vérifiées en direct de la même façon : Qovery, Sevalla, Hostinger, Honeycomb, incident.io, Rootly, LaunchDarkly, LogRocket, Apify, Browserless, Bright Data, Scrapfly, Reclaim, Jotform, Pylon, Customer.io, Beehiiv, MailerLite, Typefully, Recurly, Ramp, ClickHouse, Appwrite, AssemblyAI, Vapi, Icons8, InVideo, Tavus, Opus Clip, Productive, Rocketlane, Productboard, Featurebase, Vultr, Thinkific, Ahrefs, Attention, Baserow, Capacities, Kit, Crisp, Everhour, HappyScribe, Drip, Outline, Harvest, Heptabase, Mailshake, Meltwater, Outreach, SavvyCal, Slite, Statsig, Streak, Supademo, Timely, Yext, Nimble, Circleback, Coda, Hugging Face, Mural, Adalo, Affinity, Airwallex, Arcade, BambooHR, Basecamp, Braze, Builder.io, Circle, Cision, Clerk, Cognism, Convex, Craft, Culture Amp, fal.ai, Feedly, Fibery, Folk, Frame.io, GoCardless, Gorgias, GrowthBook, Hunter, iLovePDF, Instantly, JumpCloud, Kajabi, Lusha, Mux, noCRM.io, Papermark, Podio, Publer, Readwise, Salesflare, ScrapingBee, Smartlead, Trello. MongoDB Atlas, Toggl, Loops, Wise, Crisp, Outline, Timely, Affinity et BambooHR passent par le document client public (CIMD) et Socket demande les scopes `packages:list alerts:list threat-feed:list`. Asana
 (client préenregistré obligatoire), Calendly (redirection `https` exigée, refusée pour
 `http://127.0.0.1`) et les services sans enregistrement dynamique ni document client public
 (Slack, HubSpot, Box, Zendesk, PagerDuty, Render, Shopify...) ne sont pas dans le catalogue.

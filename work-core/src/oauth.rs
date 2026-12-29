@@ -93,6 +93,12 @@ pub const APPS: &[App] = &[
         scope: "",
     },
     App {
+        id: "trello",
+        name: "Trello",
+        url: "https://mcp.trello.com/v1",
+        scope: "offline_access read:me read:account read:board:trello write:board:trello read:organization:trello write:organization:trello read:member:trello read:member.inbox:trello write:member.inbox:trello read:member.planner:trello write:member.planner:trello",
+    },
+    App {
         id: "gitlab",
         name: "GitLab",
         url: "https://gitlab.com/api/v4/mcp",

@@ -101,7 +101,7 @@ réautoriser. La ligne n'indique **À reconnecter** que si l'autorisation a ét�
 (clique alors sur **Reconnecter**). **Déconnecter** retire le serveur, le compte et les jetons.
 Seul ce serveur parle à GitHub (`github.com` et `api.github.com`).
 
-**Apps (185 apps, dont Canva, Notion, Figma, ElevenLabs, Sentry, Stripe, Atlassian, GitLab, Cloudflare, MongoDB Atlas, Railway, Brevo, Qonto, Wise...) :**
+**Apps (186 apps, dont Canva, Notion, Figma, ElevenLabs, Sentry, Stripe, Atlassian, Trello, GitLab, Cloudflare, MongoDB Atlas, Railway, Brevo, Qonto, Wise...) :**
 dans **Paramètres > MCP**, la section Apps présente ces apps dans une grille compacte de cartes,
 avec un bouton **Connecter** propre à FS Plus (la ligne Notion de l'application est reprise, les
 apps connectées passent en premier). Une barre **Rechercher une app…**, des filtres par catégorie
@@ -125,11 +125,11 @@ Productboard, Productive, Publer, Pylon, Qonto, Qovery, Railway, Ramp, Readwise,
 Resend, Retool, Rocketlane, Rootly, Runway, Salesflare, Sanity, SavvyCal, Scrapfly, ScrapingBee,
 Semrush, Sentry, Sevalla, Shortcut, Slite, Smartlead, Socket, Sourcegraph, Spline, Square, Statsig,
 Streak, Stripe, Substack, Supabase, Supademo, Tavily, Tavus, Thinkific, TickTick, Timely, tl;dv,
-Todoist, Toggl, Typefully, Upstash, Vapi, VEED, Vercel, Vultr, Webflow, Wise, Wix, Yext, Zapier. Clique sur **Connecter** : ton navigateur
+Todoist, Toggl, Trello, Typefully, Upstash, Vapi, VEED, Vercel, Vultr, Webflow, Wise, Wix, Yext, Zapier. Clique sur **Connecter** : ton navigateur
 s'ouvre sur la page d'autorisation de l'app ; connecte-toi et autorise FS Plus. Aucun jeton à
 créer ni à coller. La ligne affiche **Connecté** et l'IA voit les outils de l'app (designs Canva
 et Figma, pages Notion, tickets Linear et Jira, dépôts GitLab, paiements Stripe et PayPal, tâches
-Todoist et monday.com...) avec `fsmcp`, comme les serveurs locaux. FS Plus garde l'autorisation
+Todoist, monday.com et Trello...) avec `fsmcp`, comme les serveurs locaux. FS Plus garde l'autorisation
 dans son dossier (`%LOCALAPPDATA%\FS Plus\oauth\<app>.json`,
 `~/Library/Application Support/FS Plus/oauth/` sur Mac) ; elle se rafraîchit toute seule, donc pas
 besoin de te reconnecter à chaque lancement. Le serveur de l'app est ajouté à `mcp.json` avec son
