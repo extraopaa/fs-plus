@@ -13,9 +13,11 @@
   <a href="../../releases/download/v1.0.0/FS-Plus-macOS.dmg"><strong>⬇ Télécharger pour macOS</strong></a>
 </p>
 <p align="center">
-  <a href="../../releases">Versions et nouveautés</a> ·
-  <a href="docs/fonctionnalites.md">Toutes les fonctionnalités</a> ·
-  <a href="../../issues/new/choose">Signaler un problème</a>
+  <a href="../../releases">Versions</a> ·
+  <a href="docs/fonctionnalites.md">Fonctionnalités</a> ·
+  <a href="docs/guide.md">Guide</a> ·
+  <a href="docs/faq.md">FAQ</a> ·
+  <a href="SUPPORT.md">Besoin d’aide ?</a>
 </p>
 
 ---
@@ -79,7 +81,8 @@ supprime **FS Plus** et le dossier `~/Library/Application Support/FS Plus`.
 | Comprendre toutes les possibilités | [Découvrir les fonctionnalités](docs/fonctionnalites.md) |
 | Utiliser Work, Colocs ou le contrôle du PC | [Lire le guide d’utilisation](docs/guide.md) |
 | Résoudre un problème ou comprendre les autorisations | [Consulter les questions fréquentes](docs/faq.md) |
-| Participer au projet | [Guide de contribution](CONTRIBUTING.md) · [Proposer une idée ou signaler un bug](../../issues/new/choose) |
+| Participer au projet | [Contribuer](CONTRIBUTING.md) · [Proposer une idée ou signaler un bug](../../issues/new/choose) |
+| Signaler une vulnérabilité | [Politique de sécurité](SECURITY.md) |
 
 > [!CAUTION]
 > Le contrôle du PC donne à l’IA accès à l’écran, à la souris et au clavier. Garde un œil sur ses actions et ferme ce qui est privé. **Échap deux fois** permet d’arrêter le contrôle. [En savoir plus](docs/guide.md#laisser-lia-contrôler-le-pc).

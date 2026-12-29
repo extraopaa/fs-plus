@@ -1,27 +1,40 @@
 name: Signaler un problème
-description: Quelque chose ne marche pas avec FS Plus
+description: Aide-nous à comprendre et reproduire un bug
 labels: [bug]
 body:
   - type: markdown
     attributes:
-      value: Ce ticket est public. Retire tes informations personnelles des textes et des captures d'écran.
-  - type: textarea
-    id: what
-    attributes:
-      label: Que se passe-t-il ?
-      placeholder: Ce que tu as fait, ce qui s'est passé, ce que tu attendais.
-    validations:
-      required: true
+      value: |
+        Merci de prendre le temps de signaler ce problème ! Vérifie d’abord si un ticket similaire existe.
+        **Ce ticket est public** : masque tes données personnelles, jetons et conversations dans les textes et captures.
   - type: input
     id: version
     attributes:
       label: Versions
-      placeholder: Version de FS Plus, version de FranceStudent IA et version de Windows ou macOS
+      description: Précise la version de FS Plus, de FranceStudent IA et de ton système.
+      placeholder: FS Plus 1.0.0 · FranceStudent IA 0.3.2 · Windows 11 / macOS
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Étapes pour reproduire
+      placeholder: |
+        1. Ouvrir…
+        2. Cliquer sur…
+        3. Observer…
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Résultat observé et résultat attendu
+      placeholder: Que s’est-il passé ? Que pensais-tu obtenir ?
     validations:
       required: true
   - type: textarea
     id: log
     attributes:
-      label: Journal (facultatif)
-      description: Contenu de %LOCALAPPDATA%\FS Plus\fs-plus.log, à relire avant de l'envoyer.
+      label: Journal ou capture (facultatif)
+      description: Sur Windows, le journal est dans %LOCALAPPDATA%\FS Plus\fs-plus.log. Relis et anonymise tout avant de le publier.
       render: text

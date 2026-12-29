@@ -1,4 +1,10 @@
-# Comprendre, compiler, publier
+# Contribuer à FS Plus
+
+[← Accueil](README.md) · [Aide](SUPPORT.md) · [Code de conduite](CODE_OF_CONDUCT.md)
+
+Merci de contribuer ! Avant de commencer, cherche si un ticket existe déjà. Pour un bug, indique les versions et les étapes pour le reproduire, sans publier de données privées. Pour une modification importante, ouvre un ticket pour présenter ton idée.
+
+**Sommaire :** [Fonctionnement](#fonctionnement) · [Compiler sur Windows](#compiler) · [Compiler sur macOS](#compiler-sur-macos) · [Publier](#publier-une-version) · [Signature](#signature-des-mises-à-jour)
 
 ## Fonctionnement
 

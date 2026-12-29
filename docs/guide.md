@@ -2,6 +2,8 @@
 
 [← Accueil](../README.md) · [Fonctionnalités](fonctionnalites.md) · [FAQ](faq.md)
 
+**Dans ce guide :** [Contrôle du PC](#laisser-lia-contrôler-le-pc) · [Work](#le-mode-work) · [Colocs](#colocs-agents-ia-portage-dopenmausbot) · [Planifier](#planifier--des-tâches-planifiées-pour-colocs) · [Palette et sauvegarde](#palette-aide-sauvegarde-et-mode-économie)
+
 ## Laisser l'IA contrôler le PC
 
 FS Plus suffit, il n'y a rien d'autre à installer.
