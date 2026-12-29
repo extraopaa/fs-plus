@@ -13,6 +13,11 @@ const N = window.__fspNotes;
 test('instructions personnalisées : ajout, mise à jour et retrait du bloc FS Plus', () => {
   const note = N.notesText(true, ['Roblox_Studio', 'blender']);
   assert.match(note, /FS Plus est installé sur mon PC/);
+  // Contrôle du PC : capture à la demande seulement, texte d'abord.
+  assert.match(note, /n'envoient pas de capture par défaut/);
+  assert.match(note, /ajoute une ligne `screenshot` ou `zoom/);
+  assert.match(note, /utilise `elements` \(positions exactes\), `read`, `windows` ou `waitfor`/);
+  assert.doesNotMatch(note, /Chaque commande renvoie une capture/);
   assert.match(note, /Roblox_Studio, blender/);
   assert.match(note, /list_roblox_studios/);
   // Blender : capture de la vue 3D à la demande, seulement quand l'IA en a besoin.

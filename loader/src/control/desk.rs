@@ -22,8 +22,10 @@ use windows::Win32::UI::HiDpi::GetDpiForSystem;
 use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
-/// Plus grand côté des captures : lisible, sans ralentir la conversation.
-const MAX_SIDE: f64 = 1366.0;
+/// Plus grand côté des captures : lisible, sans coûter trop de tokens (le prix suit les pixels).
+const MAX_SIDE: f64 = 1024.0;
+/// Plus grand côté d'une capture zoomée : l'IA l'a demandée pour lire un détail.
+const ZOOM_SIDE: f64 = 1366.0;
 
 /// Écran montré par la dernière capture. Les coordonnées de l'IA sont celles de cette image.
 #[derive(Clone, Copy)]
@@ -50,7 +52,7 @@ impl View {
             .max(1) as f64;
         Self {
             area,
-            scale: (MAX_SIDE / side).min(4.0),
+            scale: (ZOOM_SIDE / side).min(4.0),
         }
     }
 
@@ -323,7 +325,7 @@ unsafe fn encode(view: &View, pixels: &[u8]) -> Result<Vec<u8>> {
         pstrName: PWSTR(name.as_mut_ptr()),
         ..Default::default()
     };
-    options.Write(1, &quality, &VARIANT::from(0.75f32))?;
+    options.Write(1, &quality, &VARIANT::from(0.65f32))?;
     frame.Initialize(&options)?;
     frame.WriteSource(&format, std::ptr::null())?;
     frame.Commit()?;
@@ -623,12 +625,12 @@ mod tests {
             right: 0,
             bottom: 1540,
         });
-        assert_eq!(view.image(), (1366, 768));
-        for (x, y) in [(0, 0), (683, 384), (1365, 767)] {
+        assert_eq!(view.image(), (1024, 576));
+        for (x, y) in [(0, 0), (512, 288), (1023, 575)] {
             let p = view.screen(x as f64, y as f64).unwrap();
             assert_eq!(view.inside(p), Some((x, y)));
         }
-        assert!(view.screen(1400.0, 0.0).is_err());
+        assert!(view.screen(1100.0, 0.0).is_err());
         assert!(view.inside(POINT { x: 5, y: 200 }).is_none());
     }
 
@@ -641,6 +643,7 @@ mod tests {
             bottom: 300,
         };
         let detail = View::detail(area);
+        assert_eq!(detail.image(), (1366, 683));
         assert!(detail.image().0 > 900);
         assert_eq!(detail.screen(0.0, 0.0).unwrap().x, 100);
         let view = View::new(area);

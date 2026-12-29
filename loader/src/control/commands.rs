@@ -1,4 +1,4 @@
-//! Commandes `fsplus` : une action par ligne, puis une capture de l'écran.
+//! Commandes `fsplus` : une action par ligne, puis une capture de l'écran seulement si l'IA en demande une.
 
 use super::{allowed, desk, elements, input, Outcome};
 use std::sync::Mutex;
@@ -42,12 +42,12 @@ fn journal_format(step: usize, name: &str, ok: bool, detail: &str) -> String {
 
 const HELP: &str = r#"fsplus controls the user's own Windows PC, which they are watching. Run it with run_command.
 
-One action per line, all in the same command. You then receive a screenshot as an image.
-- fsplus screenshot [screen] : see the screen (1 = main; default: the one in use); the chosen screen stays in use for the next actions
+One action per line, all in the same command. Actions do not send a screenshot by default: images cost many tokens. Add a `screenshot` or `zoom` line in the same command only when you need to see the screen. Text commands never send an image: use them first.
+- fsplus screenshot [screen] : see the screen (1 = main; default: the one in use); sends an image; the chosen screen stays in use for the next actions
 - fsplus screens : list the screens (number, size, position, selected one) (no image)
-- fsplus screenshot window "Paint" : see only that window
-- fsplus zoom x y w h : see that part bigger (coordinates of the latest screenshot); the next coordinates are those of the zoomed image
-- fsplus zoom reset : show the whole screen again after a zoom (coordinates become the screen's again)
+- fsplus screenshot window "Paint" : see only that window; sends an image
+- fsplus zoom x y w h : see that part bigger (coordinates of the latest screenshot); sends an image; the next coordinates are those of the zoomed image
+- fsplus zoom reset : show the whole screen again after a zoom (coordinates become the screen's again); sends an image
 - fsplus elements [word] : list buttons, fields and links with their exact position; with a word, only names that contain it
 - fsplus read : read the visible text of the active window (no image)
 - fsplus windows [n] [word] : list open windows (title, app, active), 20 by default (50 at most); with a word, only titles or apps that contain it (no image)
@@ -78,11 +78,12 @@ Example, in a single command:
   fsplus click 300 200
   fsplus type Hello
   fsplus keys enter
+  fsplus screenshot
 
 Rules
 - Coordinates are pixels of the latest screenshot. For buttons and fields, prefer click with the exact name shown by elements, or use the positions given by elements. Use zoom to read a small area precisely.
-- An answer can hold about 25 commands at most: group the actions that do not depend on what appears next.
-- Check each screenshot before going on, and correct if something went wrong.
+- An answer can hold about 30 commands at most: group the actions that do not depend on what appears next, and put at most one screenshot or zoom line at the end of the group.
+- Do not ask for a screenshot after every action: ask one at the end of a group, when you need to see the layout, or after an unexpected result. Check with elements, read, waitfor or a window title first; they cost no image. A failed action sends a screenshot. If you look at a screenshot, correct what went wrong before going on.
 - Use paste instead of type for long text, code, or special characters.
 - Work without asking for each step. Ask first only before something hard to undo that the user did not clearly request: paying, sending, publishing, deleting, changing security settings.
 - Never type passwords or payment details: let the user do it. Password fields are refused.
@@ -94,10 +95,10 @@ Rules
 
 /// Aide détaillée d'une commande, montrée par `fsplus help <commande>` : syntaxe, phrase, exemple.
 const COMMAND_HELP: &[(&str, &str)] = &[
-    ("screenshot", "fsplus screenshot [screen | window \"Titre\"]\nSee the screen (1 = main; default: the chosen screen, else the active window's) or one window. The chosen screen stays in use for the next actions.\nExample: fsplus screenshot 2"),
+    ("screenshot", "fsplus screenshot [screen | window \"Titre\"]\nSee the screen (1 = main; default: the chosen screen, else the active window's) or one window. Sends an image. The chosen screen stays in use for the next actions.\nExample: fsplus screenshot 2"),
     ("screens", "fsplus screens\nList the screens (number, size, position, chosen one). No image.\nExample: fsplus screens"),
-    ("zoom", "fsplus zoom x y w h | reset\nSee that part bigger (coordinates of the latest screenshot); the next coordinates are those of the zoomed image. reset shows the whole screen again.\nExample: fsplus zoom 100 100 500 300"),
-    ("elements", "fsplus elements [word]\nList buttons, fields and links of the active window with their exact position. With a word, only names that contain it.\nExample: fsplus elements save"),
+    ("zoom", "fsplus zoom x y w h | reset\nSee that part bigger (coordinates of the latest screenshot); sends an image; the next coordinates are those of the zoomed image. reset shows the whole screen again.\nExample: fsplus zoom 100 100 500 300"),
+    ("elements", "fsplus elements [word]\nList buttons, fields and links of the active window with their exact position. With a word, only names that contain it. No image.\nExample: fsplus elements save"),
     ("read", "fsplus read\nRead the visible text of the active window. No image.\nExample: fsplus read"),
     ("windows", "fsplus windows [n] [word]\nList open windows (title, app, active), 20 by default (50 at most). With a word, only titles or apps that contain it. No image.\nExample: fsplus windows 30 chrome"),
     ("info", "fsplus info\nActive window, AI pointer position and chosen screen, in text. No image.\nExample: fsplus info"),
@@ -119,7 +120,7 @@ const COMMAND_HELP: &[(&str, &str)] = &[
 ];
 
 /// Aide détaillée de la commande `name` (premier mot, casse ignorée), None si elle est inconnue.
-fn command_help(name: &str) -> Option<&'static str> {
+fn command_help(name: &str) -> Option<String> {
     let key = name
         .trim()
         .trim_matches(|c| c == '"' || c == '\'')
@@ -128,10 +129,17 @@ fn command_help(name: &str) -> Option<&'static str> {
         .unwrap_or("")
         .trim_start_matches('-')
         .to_ascii_lowercase();
-    COMMAND_HELP
-        .iter()
-        .find(|(name, _)| *name == key)
-        .map(|(_, text)| *text)
+    let (name, text) = COMMAND_HELP.iter().find(|(name, _)| *name == key)?;
+    let action = matches!(
+        *name,
+        "open" | "url" | "focus" | "move" | "click" | "drag" | "scroll" | "type" | "paste"
+            | "keys" | "wait" | "waitfor"
+    );
+    Some(if action {
+        format!("{text}\nNo image by default: add a `screenshot` line in the same command to see the screen.")
+    } else {
+        (*text).to_owned()
+    })
 }
 
 /// Noms de toutes les commandes, pour le message « commande inconnue ».
@@ -364,11 +372,18 @@ pub fn run(command: &str) -> Answer {
         return Answer::failed("Too many actions: 30 at most in one command.");
     }
     let (mut notes, mut show, mut ok) = (Vec::new(), None, true);
+    let mut acted = false;
     for (i, action) in list.iter().enumerate() {
         let (name, rest) = action
             .split_once(char::is_whitespace)
             .unwrap_or((action, ""));
         let name = name.to_ascii_lowercase();
+        if !matches!(
+            name.as_str(),
+            "screens" | "elements" | "read" | "windows" | "info" | "journal" | "version" | "help"
+        ) {
+            acted = true;
+        }
         let result = act(&name, rest.trim());
         // Le nom de l'action seulement : ni le texte écrit, ni les titres des fenêtres.
         let known: String = name
@@ -415,6 +430,15 @@ pub fn run(command: &str) -> Answer {
             }
             Err(e) => notes.push(e),
         }
+    }
+    if notes.is_empty() && ok {
+        notes.push("Done.".into());
+    }
+    if image.is_none() && acted {
+        notes.push(
+            "No screenshot sent. Add a line `screenshot` in the same command to see the screen."
+                .into(),
+        );
     }
     Answer {
         ok,
@@ -599,7 +623,7 @@ fn act(name: &str, rest: &str) -> Outcome<Done> {
                 HELP.to_owned()
             } else {
                 match command_help(query) {
-                    Some(text) => text.to_owned(),
+                    Some(text) => text,
                     None => format!(
                         "Unknown command \"{}\". Commands: {}. See: fsplus help",
                         bare(query),
@@ -1033,10 +1057,7 @@ fn act(name: &str, rest: &str) -> Outcome<Done> {
         std::thread::sleep(Duration::from_millis(left.min(100)));
         left = left.saturating_sub(100);
     }
-    Ok(Done {
-        note,
-        show: Some(shot.unwrap_or(Shot::Screen(None))),
-    })
+    Ok(Done { note, show: shot })
 }
 
 /// Liste des fenêtres ouvertes, `limit` au plus ; avec `needle`, seulement celles dont le titre
@@ -1074,10 +1095,7 @@ fn see(shot: Shot) -> Outcome<(Vec<u8>, String)> {
             // Arrêt demandé pendant la capture : elle ne part pas.
             allowed()?;
             let (w, h) = desk::view()?.image();
-            let text = format!(
-                "Screenshot {w}x{h} of window \"{actual}\". Open windows, front to back:\n{}",
-                window_list(20, "")
-            );
+            let text = format!("Screenshot {w}x{h} of window \"{actual}\".");
             Ok((picture, text))
         }
         Shot::Screen(screen) => {
@@ -1086,11 +1104,7 @@ fn see(shot: Shot) -> Outcome<(Vec<u8>, String)> {
             // Arrêt demandé pendant la capture : elle ne part pas.
             allowed()?;
             let (w, h) = view.image();
-            let text = format!(
-                "Screenshot {w}x{h}, {} screen(s). Open windows, front to back:\n{}",
-                desk::screens().len(),
-                window_list(20, "")
-            );
+            let text = format!("Screenshot {w}x{h}.");
             Ok((picture, text))
         }
         Shot::Zoom(area) => {
@@ -1216,9 +1230,20 @@ mod tests {
         let click = command_help("click").unwrap();
         assert!(click.contains("fsplus click"));
         assert!(click.contains("Example:"));
+        assert!(click.contains("No image by default"));
         assert_eq!(command_help(" CLICK "), command_help("click"));
         assert_eq!(command_help("wait stable 3"), command_help("wait"));
         assert!(command_help("nope").is_none());
+        // Les commandes texte et les captures gardent leur propre description, sans ce suffixe.
+        let elements = command_help("elements").unwrap();
+        assert!(elements.contains("No image"));
+        assert!(!elements.contains("No image by default"));
+        let shot = command_help("screenshot").unwrap();
+        assert!(shot.contains("Sends an image"));
+        assert!(!shot.contains("No image by default"));
+        // La règle est aussi dans l'aide générale.
+        assert!(HELP.contains("Actions do not send a screenshot by default"));
+        assert!(HELP.contains("put at most one screenshot or zoom line at the end of the group"));
         let names = command_names();
         for name in [
             "screenshot", "screens", "zoom", "elements", "read", "windows", "info",

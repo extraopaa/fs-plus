@@ -448,7 +448,17 @@ le mémo de `loader/src/pc.js` les cite. Tests : `cargo test --manifest-path loa
 ### Contrôle du PC
 
 L'IA lance `fsplus …` avec `run_command`, un outil de l'application. `loader/src/pc.js` reconnaît cette
-commande et la transmet à `loader/src/control/`, qui agit puis capture l'écran. La page envoie la capture
+commande et la transmet à `loader/src/control/`, qui agit puis capture l'écran seulement si l'IA en
+demande une. Pour réduire fortement les tokens, les actions (`click`, `type`, `keys`, `scroll`, `move`,
+`open`, `url`, `focus`, `drag`, `wait`, `waitfor`) ne renvoient pas d'image par défaut : seules les
+lignes `screenshot`/`zoom` (et les erreurs) prennent une capture (`Done::show` dans
+`loader/src/control/commands.rs`), et le texte d'une capture ne liste plus les fenêtres ouvertes
+(la commande `windows` reste séparée, sans image). La consigne de `loader/src/notes.js` demande à
+l'IA d'ajouter `screenshot` ou `zoom` seulement quand elle a besoin de voir l'écran et de vérifier
+d'abord avec les commandes texte (`elements`, `read`, `waitfor`). Les captures Windows sont plus
+petites : 1024 px au plus grand côté (`MAX_SIDE` dans `loader/src/control/desk.rs`), qualité JPEG
+0,65 ; `zoom` garde 1366 px (`ZOOM_SIDE`). `mac/src/control` n'est pas modifié : sur Mac, chaque
+commande envoie encore une capture. La page envoie la capture
 dans les fichiers du compte (`POST /filesv2`, effacement de secours après 24 h) et la joint au
 résultat. Chaque conversation suivie garde la liste des captures jointes pendant son tour ; quand
 la réponse finale arrive (événement `completed` sans `toolCalls`), qu'une erreur survient ou que le
