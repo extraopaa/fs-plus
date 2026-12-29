@@ -30,6 +30,19 @@ boutons gardent la même place (`top` et `right` à 8 px) dans une fenêtre norm
 restent ainsi sur la ligne du bouton « + » de l'en-tête. Sur macOS, sans ce message, la taille de la
 page sert de repli.
 
+### Fenêtres de connexion OAuth (Windows)
+
+Pour connecter un serveur MCP par OAuth (ElevenLabs, Notion, serveur personnalisé...), la page de
+l'application appelle `window.open('about:blank', 'mcp-oauth', 'popup,...')`. Tauri refuse les
+fenêtres contextuelles : `window.open` renvoie `null` (« Autorisez les fenêtres contextuelles pour
+continuer. ») et Windows demande une application pour ouvrir le lien `about`. FS Plus reprend ces
+fenêtres dans `loader/src/window.rs` (`NewWindowRequested`) et `loader/src/popup.rs` : il ouvre une
+vraie fenêtre WebView2 avec l'environnement de l'application (`companion::get_env`), la donne à la
+page par `SetNewWindow` (le `window.open` renvoie donc une fenêtre utilisable, avec `window.opener`)
+et laisse l'autorisation se terminer dans cette fenêtre. `window.close()` dans la page de connexion
+ferme la fenêtre ; un lien qui demanderait une autre fenêtre s'ouvre dans le navigateur habituel.
+Seules les adresses `about:` sont reprises : les liens ordinaires ne changent pas.
+
 ### Consignes FS Plus (`loader/src/notes.js`)
 
 Les consignes données à l'IA (contrôle du PC, serveurs MCP locaux) ne sont plus ajoutées à la fin du

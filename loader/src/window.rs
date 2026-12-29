@@ -4,7 +4,7 @@ use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU8, Ordering::Relaxed};
 use std::sync::OnceLock;
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
-use webview2_com::{take_pwstr, WebMessageReceivedEventHandler};
+use webview2_com::{take_pwstr, NewWindowRequestedEventHandler, WebMessageReceivedEventHandler};
 use windows::core::{w, Interface, Result, HSTRING, PWSTR};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::Graphics::Dwm::*;
@@ -217,6 +217,18 @@ pub unsafe fn attach(controller: &ICoreWebView2Controller, parent: HWND) -> Resu
             Ok(())
         })),
         &mut token,
+    )?;
+    // Fenêtres de connexion OAuth (`window.open('about:blank')`) : Tauri les refuse, FS Plus
+    // ouvre une vraie fenêtre WebView2 pour que la connexion aboutisse.
+    let mut window_token = 0;
+    view.add_NewWindowRequested(
+        &NewWindowRequestedEventHandler::create(Box::new(|_, args| {
+            if let Some(args) = args {
+                crate::popup::request(&args);
+            }
+            Ok(())
+        })),
+        &mut window_token,
     )?;
     VIEW.with(|v| *v.borrow_mut() = Some(view));
     style(window);

@@ -26,7 +26,7 @@
 fonctions à l’application déjà installée, sans modifier son fichier ni inclure son code.
 
 > [!NOTE]
-> FS Plus **1.0.1** a été testé avec FranceStudent IA 0.3.2 sur Windows 11 et macOS. Le projet est indépendant de France Student.
+> FS Plus **1.0.2** a été testé avec FranceStudent IA 0.3.2 sur Windows 11 et macOS. Le projet est indépendant de France Student.
 
 ## Un espace qui te ressemble
 

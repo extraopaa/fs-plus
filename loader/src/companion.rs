@@ -108,7 +108,7 @@ pub fn environment(env: &ICoreWebView2Environment) {
 }
 
 /// Copie de l'environnement gardé (l'original reste en place).
-unsafe fn get_env() -> Option<ICoreWebView2Environment> {
+pub(crate) unsafe fn get_env() -> Option<ICoreWebView2Environment> {
     let raw = ENV.load(Relaxed);
     if raw == 0 {
         return None;
