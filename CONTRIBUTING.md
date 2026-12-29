@@ -450,7 +450,17 @@ Le contrôle est regroupé (140 ms), sort tout de suite d'une conversation sans 
 change les marques que si l'ensemble change et tourne toutes les 2,5 s au repos (pas onglet masqué).
 Dans `follow.js`, pendant l'écriture d'une réponse, le défilement suit à chaque image mais la barre
 latérale n'est remesurée que toutes les ~450 ms ; sans génération connue, l'observateur sort tout
-de suite.
+de suite. Le suivi garde aussi la tâche vivante quand on quitte la conversation : `window.fetch`
+mémorise le signal d'abandon des envois (`/chats/stream`, `/chats/{id}`), `AbortController.abort`
+ignore l'abandon d'un signal suivi sauf après un `POST /chats/{id}/stream/cancel` récent, et
+`francestudent:start-new-chat` est bloqué tant qu'une tâche de la conversation est vivante. Un
+clone de chaque flux (envoi, reprise) nourrit l'état `lives` (étapes, outils, texte, chrono) :
+pastille en bas à droite hors de la conversation, carte `#fsw-follow-live` dans la conversation
+(`data-mode="dock"` avant `.app-composer-bar`). Une tâche envoyée depuis la conversation ouverte
+n'affiche pas de carte (`here`). À la fin, si l'application avait chargé un ancien instantané de
+la conversation, `refreshChat` fait un aller-retour d'itinéraire (`/` puis `/chat/{id}`) qui
+recharge la conversation et la réponse finale ; le brouillon du composeur est gardé dans
+`sessionStorage` (`fsp-follow:draft:{id}`). Tests : `tools/follow.test.mjs`.
 
 Ajouts du panneau : filtre multi-mots sans accents et compteur dans Files, bouton **Copier le
 chemin** sur chaque fichier et dossier (`copyPathButton`, `fileRow`, `branch`), filtre des
