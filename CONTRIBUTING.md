@@ -488,7 +488,10 @@ demande une. Pour réduire fortement les tokens, les actions (`click`, `type`, `
 `open`, `url`, `focus`, `drag`, `wait`, `waitfor`) ne renvoient pas d'image par défaut : seules les
 lignes `screenshot`/`zoom` (et les erreurs) prennent une capture (`Done::show` dans
 `loader/src/control/commands.rs`), et le texte d'une capture ne liste plus les fenêtres ouvertes
-(la commande `windows` reste séparée, sans image). La consigne de `loader/src/notes.js` demande à
+(la commande `windows` reste séparée, sans image). Pour consommer moins de tokens, `fsplus help`
+est raccourci (3 760 caractères au lieu de 4 885), `fsplus read` coupe le texte visible à
+6 000 caractères, `fsplus elements` liste 100 éléments au plus et le texte d'une commande `fsplus`
+est coupé à 8 000 caractères (`clip_reply`). La consigne de `loader/src/notes.js` demande à
 l'IA d'ajouter `screenshot` ou `zoom` seulement quand elle a besoin de voir l'écran et de vérifier
 d'abord avec les commandes texte (`elements`, `read`, `waitfor`). Les captures Windows sont plus
 petites : 1024 px au plus grand côté (`MAX_SIDE` dans `loader/src/control/desk.rs`), qualité JPEG
@@ -606,11 +609,15 @@ La page parle au natif par `window.chrome.webview` :
   (`work-core/src/shell.rs`) résout le dossier de base (paramètre `base` du mode Work, sinon dossier de
   l'application, sinon dossier personnel), le `cwd` et le délai, puis formate la réponse comme l'outil
   d'origine : `exit code: N`, `--- stdout`, `--- stderr`, avec `Command timed out after N seconds.` en
-  cas de dépassement et `isError` vrai si le délai est dépassé ou le code non nul. Aucune fenêtre de
+  cas de dépassement et `isError` vrai si le délai est dépassé ou le code non nul. Pour consommer
+  moins de tokens, le texte rendu à l'IA est coupé à 16 000 caractères (`clip_output` : début et
+  dernière 3 000 caractères gardés, avec le nombre de caractères retirés). Aucune fenêtre de
   terminal n'est ouverte ; les applications GUI lancées par la commande s'ouvrent normalement. Tests :
   `cargo test --manifest-path work-core/Cargo.toml`.
 - `fsplus:browse:<json>` (Windows seulement) : `loader/src/browse.rs` pilote une seconde WebView2 avec
-  un dossier de données séparé (`FS Plus/browse`).
+  un dossier de données séparé (`FS Plus/browse`). La lecture d'une page (`READ`) renvoie au plus
+  5 000 caractères de texte et 80 éléments (nom coupé à 60 caractères), pour consommer moins de
+  tokens.
 
 Multi-agent (mode Équipe) : dans `loader/src/work/app.js` (section « Multi-agent »), l'orchestrateur
 lance de vrais sous-agents en arrière-plan avec `run_command` (`fswork agent <rôle> <tâche>`, rôle
@@ -623,7 +630,8 @@ outils de son rôle), lit le flux SSE (`response.output_text.delta`, `completed`
 exécute chaque outil (les `fswork` restent locaux : `role` et `agent` sont refusés aux sous-agents ;
 les autres passent par `desktop_tools_run`, avec les droits `L.allowed('equipe', rôle, outil)` et
 l'enregistrement avant/après pour **Annuler**), puis renvoie les résultats par `POST /chats/<id>`
-(`toolResults`). Limites : 6 sous-agents en cours, 24 tours et un rapport de 5000 caractères au plus.
+(`toolResults`). Limites : 6 sous-agents en cours, 24 tours, résultats d'outils coupés à 16 000
+caractères et un rapport de 5000 caractères au plus.
 La conversation temporaire de chaque sous-agent est supprimée par `DELETE /chats/<id>` dès qu'il a
 fini (chat de l'utilisateur à l'arrêt ou au changement de mode, sans toucher à sa conversation
 principale ; un appel sur l'API ne passe pas par `prepareChat`). Les appels réseau utilisent la

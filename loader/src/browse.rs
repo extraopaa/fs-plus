@@ -40,14 +40,14 @@ const READ: &str = r#"(() => {
     return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden';
   };
   const wanted = 'a[href],button,input:not([type=hidden]):not([type=password]),textarea,select,[role=button],[role=link],[contenteditable=true]';
-  const list = roots.flatMap((r) => [...r.querySelectorAll(wanted)]).filter(seen).slice(0, 150);
+  const list = roots.flatMap((r) => [...r.querySelectorAll(wanted)]).filter(seen).slice(0, 80);
   window.__fsBrowse = list;
   const name = (e) => (e.getAttribute('aria-label') || e.innerText || e.placeholder || e.name || e.title || '')
-    .trim().replace(/\s+/g, ' ').slice(0, 80);
+    .trim().replace(/\s+/g, ' ').slice(0, 60);
   return {
     url: location.href,
     title: document.title,
-    text: text.slice(0, 8000),
+    text: text.slice(0, 5000),
     items: list.map((e, i) => `[${i + 1}] ${e.tagName.toLowerCase()}${e.type ? ':' + e.type : ''} ${name(e)}`),
   };
 })()"#;

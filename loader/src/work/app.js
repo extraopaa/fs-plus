@@ -3338,7 +3338,7 @@
         agent.activity = activitySingleLabel({ name, target: String(target).replace(/\s+/g, ' ').trim() });
         teamChanged();
         const outcome = await agentTool(agent, name, args);
-        const entry = { callId: call.callId, output: L.clip(String(outcome?.output ?? ''), 24000) };
+        const entry = { callId: call.callId, output: L.clip(String(outcome?.output ?? ''), 16000) };
         if (outcome?.isError) entry.isError = true;
         results.push(entry);
       }

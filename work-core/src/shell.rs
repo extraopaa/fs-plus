@@ -12,6 +12,11 @@ use std::path::{Path, PathBuf};
 /// Délai par défaut d'une commande (secondes) et borne acceptée.
 const TIMEOUT_DEFAULT: u64 = 120;
 const TIMEOUT_MAX: u64 = 600;
+/// Taille maximale du texte d'une commande renvoyé à l'IA (caractères) : au-delà, le début et la
+/// fin sont gardés et le milieu est coupé (moins de tokens dans la conversation).
+const OUTPUT_MAX: usize = 16_000;
+/// Part gardée à la fin quand la sortie est coupée.
+const OUTPUT_TAIL: usize = 3_000;
 
 /// Dossier personnel de la personne (`USERPROFILE` sur Windows, `HOME` ailleurs).
 fn home() -> Option<PathBuf> {
@@ -82,6 +87,22 @@ fn work_dir(request: &Value, base: &Path) -> Result<PathBuf, String> {
     }
 }
 
+/// Coupe une sortie de commande trop longue : début et fin gardés, avec le nombre de caractères
+/// retirés. Le texte reste utile et la conversation consomme moins de tokens.
+fn clip_output(output: String) -> String {
+    let count = output.chars().count();
+    if count <= OUTPUT_MAX {
+        return output;
+    }
+    let head_len = OUTPUT_MAX - OUTPUT_TAIL;
+    let head: String = output.chars().take(head_len).collect();
+    let tail: String = output.chars().skip(count - OUTPUT_TAIL).collect();
+    let removed = count - OUTPUT_MAX;
+    format!(
+        "{head}\n[output cut: {removed} characters removed. Narrow the command: filter, head, tail or a shorter range.]\n{tail}"
+    )
+}
+
 /// Opération `shell` : `{"command", "cwd", "base", "timeout"}`.
 pub fn shell(request: &Value) -> Result<Value, String> {
     let command = request["command"].as_str().unwrap_or("").trim();
@@ -107,6 +128,7 @@ pub fn shell(request: &Value) -> Result<Value, String> {
     if run.truncated {
         output.push_str("\nOutput was truncated.");
     }
+    let output = clip_output(output);
     let is_error = run.timed_out || code != Some(0);
     Ok(json!({
         "output": output,
@@ -156,5 +178,16 @@ mod tests {
         assert!(missing.unwrap_err().contains("introuvable"));
         assert!(shell(&json!({ "command": "   ", "base": base.to_str().unwrap() })).is_err());
         let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn clips_long_output_keeping_head_and_tail() {
+        let long = format!("DEBUT\n{}\nFIN", "a".repeat(OUTPUT_MAX + 100));
+        let clipped = clip_output(long.clone());
+        assert!(clipped.len() < long.len());
+        assert!(clipped.starts_with("DEBUT\n"));
+        assert!(clipped.ends_with("FIN"));
+        assert!(clipped.contains("output cut:"));
+        assert_eq!(clip_output("court".into()), "court");
     }
 }
