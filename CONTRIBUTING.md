@@ -101,13 +101,17 @@ gardées ouvertes (relancées si la config change ou si le serveur tombe), trans
 (processus enfant sans fenêtre ; `.cmd`/`.bat` et commandes du PATH par `cmd.exe` ; `${VAR}`
 remplacées) et HTTP local (Streamable HTTP : JSON ou flux SSE, `Mcp-Session-Id`,
 `MCP-Protocol-Version` ; seules les adresses `http://127.0.0.1`, `localhost` ou `[::1]` sont
-acceptées). Commandes : `fsmcp list` (et `fsmcp list --json` : nom, type, actif, détail en JSON),
-`fsmcp tools <serveur> [mot]` (filtre par mot du nom ou de la description, compte « N of M tools »),
-`fsmcp call <serveur> <outil> '<json>'`, `fsmcp find <mot>` (cherche dans les outils de tous les
-serveurs, 20 lignes au plus), `fsmcp ping <serveur>` (temps de `tools/list`), `fsmcp restart
-<serveur>` (ferme la session puis relance `tools/list`), `fsmcp help` ; sortie coupée à 30 000
-caractères, schémas à 4 000, avec `work-core/src/mcp.rs` (`tools`, `tool_matches`, `fold_text`,
-`find`, `ping`, `restart`, `list_json`) et la consigne de `loader/src/mcp.js`. Pour un outil dont le schéma
+acceptées). Commandes : `fsmcp list` (et `fsmcp list --json` : nom, type, actif, détail en JSON) —
+sortie compacte, pour consommer moins de tokens : une ligne par serveur avec le nombre d'outils et
+leurs noms, sans description (`list_line`) ; `fsmcp find <mot>` (cherche dans le nom et la
+description des outils de tous les serveurs, 15 lignes au plus, description coupée à 70
+caractères), `fsmcp tools <serveur> [mot]` (filtre par mot du nom ou de la description, compte « N
+of M tools », description de chaque outil coupée à 600 caractères, schéma à 2 000), `fsmcp call
+<serveur> <outil> '<json>'`, `fsmcp ping <serveur>` (temps de `tools/list`), `fsmcp restart
+<serveur>` (ferme la session puis relance `tools/list`), `fsmcp help` (aide courte) ; listes
+coupées à 10 000 caractères (`clip_listing`), résultat d'un outil coupé à 20 000 (JSON
+`structuredContent` compact), avec `work-core/src/mcp.rs` (`tools`, `list_line`, `tool_matches`,
+`fold_text`, `find`, `ping`, `restart`, `list_json`) et la consigne de `loader/src/mcp.js`. Pour un outil dont le schéma
 n'a qu'un seul argument texte (`properties` avec une seule propriété de type `string`, comme `code`
 de `execute_blender_code`), le texte écrit après le nom de l'outil, sans JSON ni guillemets (sur
 une ou plusieurs lignes), devient la valeur de cet argument : `fsmcp tools` le signale par « Single

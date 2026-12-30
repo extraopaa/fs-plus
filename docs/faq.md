@@ -86,7 +86,9 @@ journal reste sur le PC (`fsp-mcp:journal`), sans argument complet ni réponse e
 conversation, l'IA peut aussi utiliser `fsmcp find <mot>` (chercher un outil dans tous les
 serveurs), `fsmcp ping <serveur>` (temps de réponse), `fsmcp restart <serveur>` (relancer une
 session bloquée), `fsmcp tools <serveur> <mot>` (filtrer les outils) et `fsmcp list --json` ;
-`fsmcp help` les détaille.
+`fsmcp help` les détaille. Pour consommer moins de tokens, `fsmcp list` ne donne que les noms des
+serveurs et de leurs outils (sans description), et les longues réponses de `fsmcp` sont coupées
+(10 000 caractères pour une liste, 20 000 pour le résultat d'un outil).
 
 **GitHub :** dans **Paramètres > MCP**, la ligne **GitHub** de la section Apps a un bouton
 **Connecter** propre à FS Plus (le bouton désactivé de l'application est remplacé). Clique dessus :
