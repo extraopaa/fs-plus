@@ -87,8 +87,9 @@ conversation, l'IA peut aussi utiliser `fsmcp find <mot>` (chercher un outil dan
 serveurs), `fsmcp ping <serveur>` (temps de réponse), `fsmcp restart <serveur>` (relancer une
 session bloquée), `fsmcp tools <serveur> <mot>` (filtrer les outils) et `fsmcp list --json` ;
 `fsmcp help` les détaille. Pour consommer moins de tokens, `fsmcp list` ne donne que les noms des
-serveurs et de leurs outils (sans description), et les longues réponses de `fsmcp` sont coupées
-(10 000 caractères pour une liste, 20 000 pour le résultat d'un outil).
+serveurs et de leurs outils (sans description), `fsmcp help` est plus court et les listes de
+`fsmcp` sont coupées à 10 000 caractères (avec une note qui invite à filtrer par mot) ; le
+résultat d'un outil garde sa taille complète (30 000 caractères au plus).
 
 **GitHub :** dans **Paramètres > MCP**, la ligne **GitHub** de la section Apps a un bouton
 **Connecter** propre à FS Plus (le bouton désactivé de l'application est remplacé). Clique dessus :

@@ -11,7 +11,7 @@ use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
 const MAX_ACTIONS: usize = 30;
 const JOURNAL_MAX: usize = 50;
 /// Taille maximale du texte renvoyé par une commande `fsplus` à l'IA (caractères).
-const REPLY_MAX: usize = 8_000;
+const REPLY_MAX: usize = 10_000;
 
 /// Journal des actions : 50 dernières, sans le texte tapé ni les titres de fenêtres.
 static JOURNAL: Mutex<Vec<String>> = Mutex::new(Vec::new());
@@ -77,7 +77,7 @@ Example, in a single command:
 Rules
 - Coordinates are pixels of the latest screenshot. Prefer click with the exact name shown by elements, or its positions. Use zoom to read a small area.
 - An answer can hold about 30 commands at most: group the actions that do not depend on what appears next, and put at most one screenshot or zoom line at the end of the group.
-- Do not ask for a screenshot after every action: ask one at the end of a group, when you need to see the layout, or after an unexpected result. Check with elements, read, waitfor or a window title first; they cost no image. A failed action sends a screenshot.
+- Do not ask for a screenshot after every action: ask one at the end of a group, when you need to see the layout, or after an unexpected result. Check with elements, read, waitfor or a window title first; they cost no image. A failed action sends a screenshot. If a screenshot shows a problem, correct it before going on.
 - Use paste instead of type for long text, code, or special characters.
 - Work without asking for each step. Ask first only before something hard to undo that the user did not clearly request: paying, sending, publishing, deleting, changing security settings.
 - Never type passwords or payment details: let the user do it. Password fields are refused.

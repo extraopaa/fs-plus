@@ -14,7 +14,7 @@ const TIMEOUT_DEFAULT: u64 = 120;
 const TIMEOUT_MAX: u64 = 600;
 /// Taille maximale du texte d'une commande renvoyé à l'IA (caractères) : au-delà, le début et la
 /// fin sont gardés et le milieu est coupé (moins de tokens dans la conversation).
-const OUTPUT_MAX: usize = 16_000;
+const OUTPUT_MAX: usize = 20_000;
 /// Part gardée à la fin quand la sortie est coupée.
 const OUTPUT_TAIL: usize = 3_000;
 

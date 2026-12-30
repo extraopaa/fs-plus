@@ -11,9 +11,9 @@ use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::UI::Accessibility::*;
 use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
 
-const MAX: usize = 100;
+const MAX: usize = 150;
 /// Longueur maximale du texte renvoyé par `read`.
-const TEXT_MAX: usize = 6_000;
+const TEXT_MAX: usize = 8_000;
 const KINDS: [(UIA_CONTROLTYPE_ID, &str); 15] = [
     (UIA_ButtonControlTypeId, "button"),
     (UIA_SplitButtonControlTypeId, "button"),
