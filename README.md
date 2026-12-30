@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  <a href="../../releases/download/v1.0.9/FS-Plus-Setup.exe"><strong>⬇ Télécharger pour Windows</strong></a>
+  <a href="../../releases/download/v1.0.10/FS-Plus-Setup.exe"><strong>⬇ Télécharger pour Windows</strong></a>
   &nbsp;&nbsp;·&nbsp;&nbsp;
   <a href="../../releases/download/v1.0.9/FS-Plus-macOS.dmg"><strong>⬇ Télécharger pour macOS</strong></a>
 </p>
@@ -26,7 +26,7 @@
 fonctions à l’application déjà installée, sans modifier son fichier ni inclure son code.
 
 > [!NOTE]
-> FS Plus **1.0.9** a été testé avec FranceStudent IA 0.3.2 sur Windows 11 et macOS. Le projet est indépendant de France Student.
+> FS Plus **1.0.10** a été testé avec FranceStudent IA 0.3.2 sur Windows 11 et macOS. Le projet est indépendant de France Student.
 
 ## Un espace qui te ressemble
 
@@ -49,7 +49,7 @@ fonctions à l’application déjà installée, sans modifier son fichier ni inc
 ### Sur Windows
 
 1. Télécharge et installe d'abord [**FranceStudent IA pour Windows**](https://ia.francestudent.org/api/desktop/latest/windows). Si tu as encore **FranceStudent GPT**, son ancien nom, mets-la à jour.
-2. Télécharge [**FS-Plus-Setup.exe**](../../releases/download/v1.0.9/FS-Plus-Setup.exe) et lance-le.
+2. Télécharge [**FS-Plus-Setup.exe**](../../releases/download/v1.0.10/FS-Plus-Setup.exe) et lance-le.
 3. Ferme l'application, puis rouvre-la.
 
 Les réglages sont dans **Paramètres > Apparence**.
