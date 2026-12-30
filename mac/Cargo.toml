@@ -1,6 +1,6 @@
 [package]
 name = "fs-plus-mac"
-version = "1.0.10"
+version = "1.0.11"
 description = "FS Plus pour FranceStudent IA sur macOS"
 edition = "2021"
 license = "MIT"
