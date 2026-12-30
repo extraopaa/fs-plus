@@ -1,63 +1,125 @@
-// Consignes FS Plus (contrôle du PC, serveurs MCP locaux). Elles sont écrites une seule fois dans
-// les « Instructions personnalisées » du compte (Paramètres > Personnalisation), dans un bloc
-// <fsplus>…</fsplus> géré automatiquement, au lieu d'être ajoutées à la fin du premier message de
-// chaque conversation : les messages restent propres et les anciennes conversations qui gardent
-// une consigne sont nettoyées quand l'application recharge leurs messages (GET /chats/{id}).
+// Consignes FS Plus (contrôle du PC, serveurs MCP locaux). Elles ne sont plus écrites dans les
+// « Instructions personnalisées » du compte : l'application les envoie avec chaque message.
+// À la place, une consigne d'une ligne (moins de 250 caractères) est ajoutée au message de
+// l'utilisateur au moment de l'envoi (POST /chats/stream ou /chats/{id}/stream) : toujours au
+// premier message d'une conversation (même demande vague), et sur un message suivant seulement
+// s'il demande d'agir sur le PC (écran, souris, clavier, ouvrir une appli...) ou d'utiliser un
+// serveur MCP local, quand la conversation n'a pas déjà reçu la consigne (liste `seen`,
+// localStorage). La consigne n'est ajoutée que si l'outil run_command est dans la requête.
+// Le détail des commandes et des règles est donné à l'IA seulement quand elle en a besoin, par
+// `fsplus help` (loader/src/control/commands.rs) et `fsmcp help` (work-core/src/mcp.rs).
+// Le bloc <fsplus>…</fsplus> laissé par les anciennes versions dans les instructions
+// personnalisées est retiré au lancement. Les anciennes consignes collées aux messages
+// ((FS Plus …), (Des serveurs MCP …)) sont retirées à l'affichage (GET /chats/{id}).
 {
   const API = 'https://api.francestudent.org';
-  const PC_NOTE =
-    "FS Plus est installé sur mon PC et j'ai activé son contrôle du PC. Quand ton outil run_command " +
-    "est disponible, il lance les commandes sur ce PC : avec la commande `fsplus`, tu vois mon écran " +
-    'tu as ton propre pointeur (ma souris reste libre) et tu utilises mon clavier ; sinon, ignore cette consigne. Commandes : ' +
-    '`screenshot`, `screens`, `zoom x y w h` (ou `zoom reset`), `elements [mot]`, `read`, ' +
-    '`windows [n] [mot]`, `info`, `open`, `url`, `focus`, `move x y`, `click x y` ou ' +
-    '`click "Nom"`, `drag`, `scroll`, `type` / `paste "texte" [in "Champ"]`, `keys`, `wait`, ' +
-    '`wait stable`, `waitfor "texte"`, `journal [n|clear]`, `version`, `help [commande]`. ' +
-    "Les actions n'envoient pas de capture par défaut : une image coûte cher en tokens, donc ajoute " +
-    "une ligne `screenshot` ou `zoom ...` dans la même commande seulement quand tu as besoin de voir " +
-    "l'écran (sur Mac, chaque commande en envoie encore une). Ses coordonnées sont celles de la " +
-    'dernière capture. Sans capture, utilise `elements` (positions exactes), `read`, `windows` ou ' +
-    "`waitfor` : c'est du texte, sans image. Groupe les actions dans une même commande et demande " +
-    'une capture à la fin du groupe, pas après chaque action ; un échec renvoie une capture. ' +
-    "`screenshot N` choisit l'écran (voir `screens`) et le garde pour les actions suivantes. " +
-    "Le pointeur de l'IA est une flèche bleue, visible sur l'écran et dans les captures. " +
-    "Dans certaines applications Windows modernes, le glisser n'est pas disponible : utilise click, scroll ou keys. " +
-    'Pour viser juste, utilise `elements` ou `zoom` ; utilise `paste` pour les textes longs et ' +
-    '`wait stable` après un chargement. Ne tape jamais de mot de passe. `fsplus help` donne la ' +
-    "liste complète, `fsplus help <commande>` le détail d'une commande.";
-
-  const mcpNote = (servers) => {
+  const SEEN_KEY = 'fsp-notes:chats';
+  const SEEN_MAX = 200;
+  const pcPart = '`fsplus help` pour voir mon écran et le piloter (souris, clavier)';
+  const mcpPart = (servers) => {
     const names = (Array.isArray(servers) ? servers : []).map(String).filter(Boolean);
     if (!names.length) return '';
-    const roblox = names.some((name) => /^roblox_studio$/i.test(name));
-    const blender = names.some((name) => /^blender$/i.test(name));
-    return (
-      'Des serveurs MCP locaux sont installés sur mon PC et branchés dans FS Plus : ' +
-      names.join(', ') +
-      '. Quand ton outil run_command est disponible, il peut les utiliser ; sinon, ignore cette ' +
-      'consigne : `fsmcp list` liste leurs outils, `fsmcp find <mot>` cherche un outil par mot, ' +
-      "`fsmcp tools <serveur> [mot]` donne les arguments d'un outil, et " +
-      "`fsmcp call <serveur> <outil> '<json>'` appelle un outil. Si un serveur ne répond pas ou " +
-      'bloque, `fsmcp ping <serveur>` mesure sa réponse et `fsmcp restart <serveur>` le relance. ' +
-      "Si un outil n'a qu'un seul texte ou code (par exemple execute_blender_code), ne mets pas de " +
-      'JSON : écris `fsmcp call blender execute_blender_code` suivi du code directement, même sur ' +
-      'plusieurs lignes. Lance toujours la commande fsmcp telle quelle, sans python ni heredoc. ' +
-      'Utilise-les quand ma demande en a besoin ; si un appel échoue, dis-le simplement.' +
-      (blender
-        ? " Pour Blender : `fsmcp call blender get_viewport_screenshot '{}'` prend une capture de la vue 3D et te l'envoie en image ; utilise-la seulement quand tu as besoin de voir la scène (vérifier une modification, un rendu ou un objet), pas à chaque étape."
-        : '') +
-      (roblox
-        ? " Pour Roblox Studio : commence par `fsmcp call Roblox_Studio list_roblox_studios '{}'` (pas d'autre argument), puis passe l'`id` du Studio dans `studio_id` à chaque autre outil Roblox. Si la liste est vide, dis à l'utilisateur d'ouvrir Roblox Studio et d'activer « Enable Studio as MCP server » dans Assistant > … > Manage MCP Servers (ou Settings > MCP Servers). Si un Studio indique `state: \"Place is not open\"`, ouvre un projet avec `list_place` puis `open_place`, ou demande à l'utilisateur d'en ouvrir un."
-        : '')
-    );
+    return '`fsmcp help` pour les serveurs MCP locaux (' + names.join(', ') + ')';
+  };
+  // La consigne n'est ajoutée que dans une requête qui a l'outil run_command : inutile d'écrire
+  // « sinon, ignore cette consigne ».
+  const withIntro = (parts) =>
+    parts.length ? 'FS Plus : ton outil run_command peut lancer ' + parts.join(', et ') + '.' : '';
+  const pcNote = () => withIntro([pcPart]);
+  const mcpNote = (servers) => withIntro([mcpPart(servers)].filter(Boolean));
+  // Texte des consignes FS Plus selon l'état : contrôle du PC prêt, serveurs MCP configurés.
+  const notesText = (pcReady, servers) => withIntro([pcReady ? pcPart : '', mcpPart(servers)].filter(Boolean));
+
+  // Texte sans accents ni majuscules : « Écran » devient « ecran ».
+  const fold = (text) =>
+    String(text ?? '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase();
+
+  // Mots qui demandent d'agir sur le PC : écran, souris, fenêtres, applis courantes, actions.
+  const PC_INTENT = new RegExp(
+    [
+      '\\becran\\b', 'screenshot', '\\bcapture\\b', '\\bsouris\\b', '\\bmouse\\b', '\\bclavier\\b', 'keyboard',
+      '\\bordinateur\\b', '\\bordi\\b', '\\bcomputer\\b', '\\bpc\\b', '\\bbureau\\b', '\\bdesktop\\b',
+      '\\bfenetre\\b', '\\bwindow\\b', '\\bonglet\\b', '\\bnavigateur\\b', '\\bbrowser\\b', '\\bcurseur\\b',
+      '\\bcursor\\b', '\\bicone\\b', '\\bbouton\\b', '\\bbutton\\b', '\\bchamp\\b', '\\bpopup\\b',
+      'boite de dialogue', 'barre des taches', 'taskbar', 'menu demarrer', 'presse-papiers', 'clipboard',
+      '\\bpaint\\b', '\\bexcel\\b', 'powerpoint', '\\bword\\b', 'notepad', 'bloc-notes', 'calculatrice',
+      '\\bcalculator\\b', 'explorateur', '\\bchrome\\b', '\\bfirefox\\b', 'microsoft edge', '\\bvscode\\b',
+      'visual studio code', '\\bdiscord\\b', '\\bspotify\\b', '\\bsteam\\b',
+      '\\bouvre\\b', '\\bouvrir\\b', '\\bopen\\b', '\\blance\\b', '\\blancer\\b', '\\blaunch\\b',
+      '\\bclique', '\\bcliquer\\b', '\\bclick\\b', '\\btape\\b', '\\btaper\\b', '\\bsaisi', '\\bsaisir\\b',
+      '\\bdessine', '\\bdessiner\\b', '\\bpeins\\b', '\\bpeindre\\b', '\\bdeplace', '\\bdeplacer\\b',
+      '\\bglisse', '\\bglisser\\b', '\\bdrag\\b', '\\bdefile', '\\bdefiler\\b', '\\bscroll\\b',
+      '\\bva sur\\b', '\\bvas sur\\b', '\\baller sur\\b', 'site web', 'page web', 'sur le site', 'sur internet',
+      'mon (?:ordi|ordinateur|pc|bureau)', '\\btelecharg', '\\binstall', '\\bferme (?:la|le|cette)\\b',
+      '\\bprends (?:une|un) (?:capture|photo|screenshot)',
+    ].join('|'),
+    'i',
+  );
+
+  // Mots des serveurs MCP locaux : nom complet, nom avec « _ », premier mot (3 lettres au moins).
+  const serverWords = (servers) =>
+    (Array.isArray(servers) ? servers : [])
+      .map((name) => fold(name).replace(/[_\s]+/g, ' ').trim())
+      .filter(Boolean)
+      .flatMap((name) => [name, name.replace(/ /g, '_'), name.split(' ')[0]].filter((word) => word.length >= 3));
+
+  // Vrai si le message de l'utilisateur peut demander le contrôle du PC ou un serveur MCP local.
+  const wantsNotes = (text, pcReady, servers) => {
+    const folded = fold(text);
+    if (!folded) return false;
+    if (pcReady && PC_INTENT.test(folded)) return true;
+    if (serverWords(servers).some((word) => folded.includes(word))) return true;
+    return /\bfsplus\b|\bfsmcp\b/.test(folded);
   };
 
-  // Texte des consignes FS Plus selon l'état : contrôle du PC prêt, serveurs MCP configurés.
-  const notesText = (pcReady, servers) => [pcReady ? PC_NOTE : '', mcpNote(servers)].filter(Boolean).join('\n\n');
+  // Requête de conversation à modifier, ou null. Premier message : POST /chats/stream, le texte
+  // est `initialContent` ; message suivant : POST /chats/{id}/stream, le texte est `content`.
+  // Rien n'est ajouté sans l'outil run_command, si le message est vide, si la conversation a déjà
+  // reçu la consigne (liste `seen`), ou pour un message suivant qui ne parle ni du PC ni des
+  // serveurs MCP locaux.
+  const planRequest = (url, raw, state) => {
+    if (typeof raw !== 'string') return null;
+    let body;
+    try {
+      body = JSON.parse(raw);
+    } catch {
+      return null;
+    }
+    if (!body || typeof body !== 'object') return null;
+    const tools = Array.isArray(body.clientTools) ? body.clientTools : [];
+    if (!tools.includes('run_command')) return null;
+    const first = /^https:\/\/api\.francestudent\.org\/chats\/stream(?:\?|$)/i.test(url);
+    let chatId = '';
+    if (first) {
+      chatId = typeof body.chatId === 'string' ? body.chatId : '';
+    } else {
+      const match = /^https:\/\/api\.francestudent\.org\/chats\/([0-9a-f-]{36})\/stream(?:\?|$)/i.exec(url);
+      if (!match) return null;
+      chatId = match[1];
+    }
+    const key = first ? 'initialContent' : 'content';
+    const text = typeof body[key] === 'string' ? body[key] : '';
+    if (!text.trim()) return null;
+    if (chatId && (Array.isArray(state?.seen) ? state.seen : []).includes(chatId)) return null;
+    const pcReady = Boolean(state?.pcReady);
+    const servers = state?.servers;
+    // Premier message : la consigne est toujours ajoutée (même demande vague), pour que l'IA sache
+    // utiliser le PC ou les serveurs MCP dans toute la conversation. Message suivant : seulement
+    // s'il parle du PC ou d'un serveur local (conversation dont le premier message ne l'a pas eue).
+    if (!first && !wantsNotes(text, pcReady, servers)) return null;
+    const note = notesText(pcReady, servers);
+    if (!note) return null;
+    const next = { ...body, [key]: text.replace(/\s+$/, '') + '\n\n(' + note + ')' };
+    return { chatId, raw: JSON.stringify(next) };
+  };
 
   const trim = (text) => String(text ?? '').replace(/^\s+|\s+$/g, '');
 
-  // Instructions personnalisées sans l'ancien bloc FS Plus, puis avec le bloc courant (ou sans lui).
+  // Instructions personnalisées sans l'ancien bloc FS Plus, puis avec le bloc courant (ou sans
+  // lui). Sert au retrait du bloc laissé par les anciennes versions.
   const mergeInstructions = (current, notes) => {
     const base = trim(String(current ?? '').replace(/<fsplus>[\s\S]*?<\/fsplus>/g, ''));
     const body = trim(notes);
@@ -99,7 +161,16 @@
     return changed;
   };
 
-  window.__fspNotes = { mergeInstructions, stripNotes, stripChat, mcpNote, pcNote: () => PC_NOTE, notesText };
+  window.__fspNotes = {
+    mergeInstructions,
+    stripNotes,
+    stripChat,
+    mcpNote,
+    pcNote,
+    notesText,
+    wantsNotes,
+    planRequest,
+  };
 
   const bridge = window.chrome && window.chrome.webview;
   if (!bridge) {
@@ -107,21 +178,29 @@
   } else {
     const real = window.fetch;
     let pcReady = false; // contrôle du PC prêt (fsplus:control:ready)
-    let seenControl = false;
     let servers = []; // serveurs MCP locaux configurés (fsplus:mcp-servers:{servers:[...]})
-    let seenServers = false;
-    let timer = 0;
-    let syncing = false;
-    let again = false;
-    let failures = 0;
 
-    // Recopie les consignes dans les instructions personnalisées du compte, si elles ont changé.
-    async function syncNow() {
-      if (syncing) {
-        again = true;
-        return;
+    const seenChats = () => {
+      try {
+        const raw = JSON.parse(localStorage.getItem(SEEN_KEY) || '[]');
+        return Array.isArray(raw) ? raw.map(String) : [];
+      } catch {
+        return [];
       }
-      syncing = true;
+    };
+    const rememberChat = (chatId) => {
+      if (!chatId) return;
+      try {
+        const list = seenChats().filter((id) => id !== chatId);
+        list.push(String(chatId));
+        localStorage.setItem(SEEN_KEY, JSON.stringify(list.slice(-SEEN_MAX)));
+      } catch {
+        // Stockage indisponible : la consigne peut être ajoutée de nouveau.
+      }
+    };
+
+    // Retire le bloc <fsplus> des instructions personnalisées, laissé par les anciennes versions.
+    async function cleanInstructions(attempt = 0) {
       try {
         const session = await window.__TAURI_INTERNALS__?.invoke?.('desktop_session');
         const token = typeof session?.accessToken === 'string' ? session.accessToken : '';
@@ -135,45 +214,24 @@
         if (!current.ok) throw new Error('GET ' + current.status);
         const data = await current.json().catch(() => null);
         const before = typeof data?.customInstructions === 'string' ? data.customInstructions : '';
-        const after = mergeInstructions(before, notesText(pcReady, servers));
-        if (after !== before) {
-          const patched = await real.call(window, `${API}/user/instructions`, {
-            method: 'PATCH',
-            headers,
-            body: JSON.stringify({ customInstructions: after }),
-          });
-          if (!patched.ok) throw new Error('PATCH ' + patched.status);
-        }
-        failures = 0;
+        const after = mergeInstructions(before, '');
+        if (after === before) return;
+        const patched = await real.call(window, `${API}/user/instructions`, {
+          method: 'PATCH',
+          headers,
+          body: JSON.stringify({ customInstructions: after }),
+        });
+        if (!patched.ok) throw new Error('PATCH ' + patched.status);
       } catch (e) {
-        failures++;
-        if (failures <= 5) schedule(failures * 10000);
-      } finally {
-        syncing = false;
-        if (again) {
-          again = false;
-          schedule(150);
-        }
+        if (attempt < 5) setTimeout(() => void cleanInstructions(attempt + 1), 10000 * (attempt + 1));
       }
     }
-
-    function schedule(delay = 700) {
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        timer = 0;
-        void syncNow();
-      }, delay);
-    }
+    setTimeout(() => void cleanInstructions(), 800);
 
     bridge.addEventListener('message', ({ data }) => {
       if (typeof data !== 'string') return;
       if (data.startsWith('fsplus:control:')) {
-        const next = data.startsWith('fsplus:control:ready');
-        if (!seenControl || next !== pcReady) {
-          seenControl = true;
-          pcReady = next;
-          schedule();
-        }
+        pcReady = data.startsWith('fsplus:control:ready');
       } else if (data.startsWith('fsplus:mcp-servers:')) {
         let next = [];
         try {
@@ -182,24 +240,34 @@
         } catch {
           // Message illisible : liste vide.
         }
-        if (!seenServers || next.join('\n') !== servers.join('\n')) {
-          seenServers = true;
-          servers = next;
-          schedule();
-        }
+        servers = next;
       }
     });
 
-    // Les consignes ne sont plus ajoutées aux messages : on retire celles des anciennes
-    // conversations quand l'application recharge leur contenu.
+    const CHAT_POST = /^https:\/\/api\.francestudent\.org\/chats\/(?:stream|[0-9a-f-]{36}\/stream)(?:\?|$)/i;
+    const CHAT_GET = /^https:\/\/api\.francestudent\.org\/chats\/[0-9a-f-]{36}(?:\?|$)/i;
+
     window.fetch = function (input, options) {
-      const answer = real.apply(this, arguments);
-      try {
-        const url = typeof input === 'string' ? input : (input?.url ?? input?.href ?? '');
-        const method = String(options?.method ?? 'GET').toUpperCase();
-        if (method !== 'GET' || !/^https:\/\/api\.francestudent\.org\/chats\/[0-9a-f-]{36}(?:\?|$)/.test(url)) {
-          return answer;
+      // Appels des Colocs, de Plan et des MCP : aucune interception.
+      if (window.__fspColocCall) return real.call(window, input, options);
+      const url = typeof input === 'string' ? input : (input?.url ?? input?.href ?? '');
+      const method = String(options?.method ?? 'GET').toUpperCase();
+      if (method === 'POST' && options && typeof options.body === 'string' && CHAT_POST.test(url)) {
+        try {
+          const plan = planRequest(url, options.body, { pcReady, servers, seen: seenChats() });
+          if (plan) {
+            rememberChat(plan.chatId);
+            return real.call(this, input, { ...options, body: plan.raw });
+          }
+        } catch (e) {
+          // La demande d'origine part telle quelle.
         }
+        return real.apply(this, arguments);
+      }
+      const answer = real.apply(this, arguments);
+      if (method !== 'GET' || !CHAT_GET.test(url)) return answer;
+      // Retire les consignes des anciennes versions quand l'application recharge un message.
+      try {
         return answer.then((res) => {
           try {
             if (!res || !res.ok || !/json/i.test(res.headers.get('content-type') || '')) return res;

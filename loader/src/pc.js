@@ -256,7 +256,7 @@
     });
 
   // Message vers une conversation : captures jointes aux résultats d'outils. La consigne du
-  // contrôle du PC vit dans les instructions personnalisées du compte (voir notes.js).
+  // contrôle du PC est ajoutée au message par notes.js quand il parle du PC (voir notes.js).
   const prepare = (url, options) => {
     const path = url.slice(API.length).split('?')[0];
     const match = /^\/chats\/(stream|[0-9a-f-]{36})$/.exec(path);

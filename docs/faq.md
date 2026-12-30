@@ -239,13 +239,17 @@ menu Démarrer, ou relance `FS-Plus-Setup.exe` : il propose de corriger l'ancien
 <summary><b>FS Plus voit-il mes conversations ?</b></summary><br>
 
 L'addon s'exécute dans la page de l'application, mais il n'enregistre pas tes conversations et ne les
-envoie nulle part ailleurs. Quand le contrôle du PC est allumé (ou que des serveurs MCP locaux sont
-branchés), il écrit ses consignes dans tes **Instructions personnalisées** (Paramètres >
-Personnalisation, bloc `<fsplus>` mis à jour tout seul, retiré quand il n'y a plus ni contrôle du PC
-ni serveur MCP), joint les captures à la conversation et utilise pour cela la session de
-l'application, seulement avec France Student. Tes messages restent sans consigne, et les anciennes
-conversations qui en gardaient une s'affichent sans ce bloc. Le code est public pour que chacun
-puisse le vérifier.
+envoie nulle part ailleurs. Il n'écrit rien dans tes Instructions personnalisées (le bloc `<fsplus>`
+d'une ancienne version y est retiré au lancement). Quand le contrôle du PC est allumé ou qu'un
+serveur MCP local est branché, il ajoute une courte consigne (une ligne) au premier message de
+chaque conversation, pour que l'IA sache utiliser le PC ou les serveurs locaux même si la demande
+est vague ; un message suivant ne la reçoit que s'il parle de l'écran, du PC ou d'un serveur local
+(par exemple « ouvre Paint » ou « dans Blender »). Il n'y en a qu'une par conversation, et le
+détail des commandes n'est donné à l'IA que quand elle en a besoin, avec `fsplus help` ou
+`fsmcp help`. Il joint aussi les captures à la
+conversation et utilise pour cela la session de l'application, seulement avec France Student. Les
+anciennes conversations qui gardaient une consigne s'affichent sans ce bloc. Le code est public pour
+que chacun puisse le vérifier.
 </details>
 
 <details>

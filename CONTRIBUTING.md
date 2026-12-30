@@ -45,19 +45,28 @@ Seules les adresses `about:` sont reprises : les liens ordinaires ne changent pa
 
 ### Consignes FS Plus (`loader/src/notes.js`)
 
-Les consignes données à l'IA (contrôle du PC, serveurs MCP locaux) ne sont plus ajoutées à la fin du
-premier message de chaque conversation : `loader/src/notes.js` (isolé par `guard("consignes")`,
-placé avant `pc.js` dans `page.js` donc wrapper `fetch` le plus proche du réseau) tient un bloc
-`<fsplus>…</fsplus>` à la fin de `customInstructions` (`GET` puis `PATCH /user/instructions` avec le
-jeton `desktop_session`) sans toucher au texte personnel. Le bloc est recalculé (débounce 700 ms,
-5 réessais) d'après les messages du pont : `fsplus:control:ready` (contrôle du PC prêt, sinon la
-consigne est retirée) et `fsplus:mcp-servers:{"servers": [...]}` (liste des serveurs, envoyée quand
-la page est prête et après chaque commande). Le texte conditionne chaque consigne à la présence de
-`run_command` (« Quand ton outil run_command est disponible… sinon, ignore cette consigne ») car les
-instructions personnalisées s'appliquent aussi hors FS Plus. Les anciennes conversations gardent la
-consigne dans leurs messages : sur `GET /chats/{uuid}`, `stripChat`/`stripNotes` retirent les
-paragraphes finaux `(FS Plus …)` et `(Des serveurs MCP …)` (plusieurs à la suite possibles, texte
-entre parenthèses du message intact) et renvoient une `Response` recopiée. Tests :
+Les consignes données à l'IA (contrôle du PC, serveurs MCP locaux) ne sont pas écrites dans les
+instructions personnalisées du compte, que l'application envoie avec chaque message. Le bloc
+`<fsplus>…</fsplus>` qu'y laissaient les anciennes versions est retiré au lancement (`GET` puis
+`PATCH /user/instructions` avec le jeton `desktop_session`, texte personnel gardé, 5 réessais).
+À la place, `loader/src/notes.js` (isolé par `guard("consignes")`, placé avant `pc.js` dans
+`page.js` donc wrapper `fetch` le plus proche du réseau) ajoute une consigne d'une ligne (moins de
+250 caractères : « FS Plus : ton outil run_command peut lancer … ») au message de l'utilisateur, au
+moment de l'envoi : `POST /chats/stream` (`initialContent`, premier message) ou
+`POST /chats/{uuid}/stream` (`content`, message suivant). Elle est toujours ajoutée au premier
+message d'une conversation (même demande vague, pour que l'IA sache utiliser le PC dès le début),
+et sur un message suivant seulement si celui-ci parle du PC (mots de `PC_INTENT` : écran, souris,
+fenêtre, ouvrir, clic, Paint...) ou d'un serveur MCP local (nom d'un serveur du pont
+`fsplus:mcp-servers:{"servers": [...]}`). Rien n'est ajouté sans `clientTools` contenant
+`run_command`, quand ni le contrôle du PC n'est prêt ni aucun serveur MCP local n'est configuré, ni
+dans une conversation qui a déjà reçu la consigne (liste des identifiants dans `localStorage`, clé
+`fsp-notes:chats`, 200 au plus). L'état vient des
+messages du pont `fsplus:control:ready` (contrôle du PC prêt) et `fsplus:mcp-servers:…`. La
+consigne est entre parenthèses (`(FS Plus : …)`), donc `stripChat`/`stripNotes` la retirent à
+l'affichage quand l'application recharge un message (`GET /chats/{uuid}` : paragraphes finaux
+`(FS Plus …)` et `(Des serveurs MCP …)`, plusieurs à la suite possibles, texte entre parenthèses du
+message intact ; `Response` recopiée). Le détail des commandes et des règles est donné à l'IA
+seulement quand elle en a besoin, par `fsplus help` et `fsmcp help`. Tests :
 `node --test tools/notes.test.mjs`.
 
 ### MCP locaux
@@ -69,8 +78,8 @@ s'appliquent) intercepte `desktop_tools_run` quand `name` vaut `run_command` et 
 commence par `fsmcp`, envoie `fsplus:mcp:<numéro>|<commande>` au natif, puis renvoie la réponse
 `{id, ok, text, image, mime}` (`fsplus:mcp:<json>`) à l'application ; une image est téléversée en
 fichier du compte et jointe au message suivant comme pour le contrôle du PC. La consigne avec les
-noms des serveurs (`fsplus:mcp-servers:{"servers": [...]}`) est écrite par `notes.js` dans les
-instructions personnalisées, pas dans les messages.
+noms des serveurs est ajoutée par `notes.js` au message de l'utilisateur quand il nomme un serveur
+MCP local (voir ci-dessus), pas dans les instructions personnalisées.
 
 Tout est dans `work-core/src/mcp.rs` (partagé Windows/macOS). FS Plus est autonome : il lit
 uniquement son propre fichier `<données FS Plus>/mcp.json` (format `mcpServers` : `command`,
@@ -136,10 +145,11 @@ MCP). Le pont `mcpcfg` accepte deux opérations de plus : `roblox_check` ->
 `{ "roblox": {...} }` et `roblox_connect` -> `{ "servers": [...], "roblox": {...} }`
 (`loader/src/mcp.rs` et `mac/src/mcp.rs`). La page interroge `roblox_check` toutes les 3 s (8 s une
 fois connecté) tant que le panneau MCP est ouvert ; la carte n'est redessinée que quand son état
-change (`mcpCfgRobloxPaint`). `loader/src/notes.js` ajoute aussi à la consigne des serveurs locaux,
-quand `Roblox_Studio` est présent, de commencer par `fsmcp call Roblox_Studio list_roblox_studios
-'{}'`, de passer l'`id` du Studio en `studio_id` à chaque outil Roblox et d'ouvrir un projet
-(`list_place` puis `open_place`) si `state` vaut « Place is not open ». Tests :
+change (`mcpCfgRobloxPaint`). L'aide `fsmcp help` (`work-core/src/mcp.rs`) indique, pour Roblox
+Studio, de commencer par `fsmcp call Roblox_Studio list_roblox_studios '{}'`, de passer l'`id` du
+Studio en `studio_id` à chaque outil Roblox et d'ouvrir un projet (`list_place` puis `open_place`)
+si `state` vaut « Place is not open » ; cette aide n'est lue par l'IA que quand elle utilise
+`fsmcp`. Tests :
 `cargo test --manifest-path work-core/Cargo.toml` (écriture/remplacement de l'entrée
 `Roblox_Studio`, lecture de `list_roblox_studios`, Studio sur la page d'accueil ou avec un projet).
 
@@ -486,7 +496,7 @@ la réponse finale arrive (événement `completed` sans `toolCalls`), qu'une err
 flux s'arrête, `pc.js` supprime ces fichiers du stockage France Student (`DELETE /filesv2/{id}`, la
 même route que la médiathèque de l'application). Une capture jamais jointe (tour arrêté avant
 l'envoi du résultat) part après 5 minutes. Tests : `node --test tools/pc.test.mjs`. Aucun port n'est ouvert. Le mémo des commandes
-vit dans les instructions personnalisées du compte (bloc écrit par `notes.js`) ; `pc.js` abandonne une réponse native après
+est la consigne ajoutée au message par `notes.js` (voir Consignes FS Plus) ; `pc.js` abandonne une réponse native après
 120 s (message clair, sans laisser l'attente bloquée).
 
 Les commandes `fsplus` sont les mêmes sur Windows et sur Mac (`HELP` dans

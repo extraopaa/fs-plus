@@ -14,6 +14,11 @@ FS Plus suffit, il n'y a rien d'autre à installer.
 3. Ouvre une nouvelle conversation avec un modèle **Claude ou GPT**, puis demande par exemple
    « Ouvre Paint et dessine une maison ».
 
+FS Plus n'écrit rien dans tes instructions personnalisées : il ajoute une consigne d'une ligne au
+premier message de chaque conversation, puis seulement aux messages qui parlent du PC ou d'un
+serveur MCP local (une seule consigne par conversation). L'IA sait ainsi utiliser le PC même si
+ta demande est vague.
+
 L'IA a son propre pointeur : une flèche bleue entourée d'un anneau fin, visible à l'écran et dans ses captures. Elle ne déplace jamais ta souris : tu peux continuer à utiliser la tienne en même temps. Une pilule sombre « L'IA contrôle ton PC » (rappelant qu'Échap deux fois arrête tout) s'affiche en haut de l'écran pendant que l'IA travaille ; son bouton **Arrêter** coupe tout de suite le contrôle.
 **Échap deux fois de suite arrête tout**, tant que le contrôle est activé, même entre deux actions.
 

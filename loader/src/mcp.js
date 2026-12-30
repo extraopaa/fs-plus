@@ -14,7 +14,7 @@
     bridge.addEventListener('message', ({ data }) => {
       if (typeof data !== 'string') return;
       if (data.startsWith('fsplus:mcp-servers:')) {
-        // Liste des serveurs locaux : sa consigne est gérée par notes.js (instructions personnalisées).
+        // Liste des serveurs locaux : sa consigne est ajoutée au message par notes.js.
         ready = true;
       } else if (data.startsWith('fsplus:mcp:')) {
         let answer;
@@ -125,7 +125,7 @@
     };
 
     // Message vers une conversation : images jointes aux résultats d'outils. La consigne des
-    // serveurs MCP vit dans les instructions personnalisées du compte (voir notes.js).
+    // serveurs MCP est ajoutée au message par notes.js quand il nomme un serveur (voir notes.js).
     const prepare = (url, options) => {
       const path = url.slice(API.length).split('?')[0];
       if (!/^\/chats\/(stream|[0-9a-f-]{36})$/.test(path)) return options;

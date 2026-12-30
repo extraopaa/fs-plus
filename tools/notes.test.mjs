@@ -1,4 +1,5 @@
-// Contrôle des consignes FS Plus : bloc des instructions personnalisées et nettoyage des
+// Contrôle des consignes FS Plus : consigne courte ajoutée au message quand il parle du PC ou
+// des serveurs MCP locaux, retrait du bloc des instructions personnalisées et nettoyage des
 // anciennes consignes collées aux messages (sans l'application) : node --test tools/notes.test.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -9,43 +10,170 @@ const source = readFileSync(new URL('../loader/src/notes.js', import.meta.url), 
 const window = {};
 vm.runInNewContext(source, { window });
 const N = window.__fspNotes;
+const API = 'https://api.francestudent.org';
 
-test('instructions personnalisées : ajout, mise à jour et retrait du bloc FS Plus', () => {
+test('consigne très courte : une ligne, selon l’état', () => {
   const note = N.notesText(true, ['Roblox_Studio', 'blender']);
-  assert.match(note, /FS Plus est installé sur mon PC/);
-  // Contrôle du PC : capture à la demande seulement, texte d'abord.
-  assert.match(note, /n'envoient pas de capture par défaut/);
-  assert.match(note, /ajoute une ligne `screenshot` ou `zoom/);
-  assert.match(note, /utilise `elements` \(positions exactes\), `read`, `windows` ou `waitfor`/);
-  assert.doesNotMatch(note, /Chaque commande renvoie une capture/);
+  assert.equal(
+    note,
+    'FS Plus : ton outil run_command peut lancer `fsplus help` pour voir mon écran et le piloter ' +
+      '(souris, clavier), et `fsmcp help` pour les serveurs MCP locaux (Roblox_Studio, blender).',
+  );
+  assert.equal(note.length < 250, true);
+  assert.doesNotMatch(note, /screenshot|elements|execute_blender_code|list_roblox_studios|mot de passe/);
   assert.match(note, /Roblox_Studio, blender/);
-  assert.match(note, /list_roblox_studios/);
-  // Blender : capture de la vue 3D à la demande, seulement quand l'IA en a besoin.
-  assert.match(note, /fsmcp call blender get_viewport_screenshot '\{\}'/);
-  assert.match(note, /seulement quand tu as besoin de voir la scène/);
-  assert.doesNotMatch(N.mcpNote(['Roblox_Studio']), /get_viewport_screenshot/);
-
-  const value = N.mergeInstructions('', note);
-  assert.equal(value.startsWith('<fsplus>\n'), true);
-  assert.equal(value.endsWith('\n</fsplus>'), true);
-  assert.match(value, /Quand ton outil run_command est disponible/);
-
-  // Le texte personnel reste, le bloc est remplacé sans doublon.
-  const merged = N.mergeInstructions('Réponds en français.\n\n' + value, note);
-  assert.equal(merged.startsWith('Réponds en français.\n\n<fsplus>\n'), true);
-  assert.equal(merged.split('<fsplus>').length, 2);
-  const changed = N.mergeInstructions(merged, N.notesText(false, ['blender']));
-  assert.match(changed, /^Réponds en français\.\n\n<fsplus>\n/);
-  assert.doesNotMatch(changed, /FS Plus est installé sur mon PC/);
-  assert.match(changed, /branchés dans FS Plus : blender\./);
-  assert.doesNotMatch(changed, /Roblox_Studio/);
-
-  // Plus aucune consigne : le bloc disparaît, le texte personnel reste.
-  assert.equal(N.mergeInstructions(changed, ''), 'Réponds en français.');
-  assert.equal(N.mergeInstructions('<fsplus>\nx\n</fsplus>', ''), '');
-  assert.equal(N.mergeInstructions('', ''), '');
+  assert.equal(
+    N.pcNote(),
+    'FS Plus : ton outil run_command peut lancer `fsplus help` pour voir mon écran et le piloter ' +
+      '(souris, clavier).',
+  );
+  assert.equal(
+    N.mcpNote(['blender']),
+    'FS Plus : ton outil run_command peut lancer `fsmcp help` pour les serveurs MCP locaux (blender).',
+  );
+  assert.doesNotMatch(N.mcpNote(['Roblox_Studio']), /list_roblox_studios/);
   assert.equal(N.mcpNote([]), '');
   assert.equal(N.notesText(false, []), '');
+});
+
+test('bloc des anciennes instructions personnalisées retiré, texte personnel gardé', () => {
+  const value = N.mergeInstructions('', 'FS Plus : …');
+  assert.equal(value.startsWith('<fsplus>\n'), true);
+  assert.equal(value.endsWith('\n</fsplus>'), true);
+  const merged = N.mergeInstructions('Réponds en français.\n\n' + value, 'FS Plus : …');
+  assert.equal(merged.split('<fsplus>').length, 2);
+  assert.equal(N.mergeInstructions(merged, ''), 'Réponds en français.');
+  assert.equal(N.mergeInstructions('<fsplus>\nx\n</fsplus>', ''), '');
+  assert.equal(N.mergeInstructions('', ''), '');
+  assert.equal(N.mergeInstructions('Réponds en français.', ''), 'Réponds en français.');
+});
+
+test('message retenu seulement s’il parle du PC ou des serveurs MCP locaux', () => {
+  assert.equal(N.wantsNotes('Ouvre Paint et dessine une maison', true, []), true);
+  assert.equal(N.wantsNotes('Regarde mon écran', true, []), true);
+  assert.equal(N.wantsNotes('CLIQUE sur Valider', true, []), true);
+  assert.equal(N.wantsNotes('Tape bonjour dans le champ', true, []), true);
+  assert.equal(N.wantsNotes('ÉCRAN', true, []), true);
+  assert.equal(N.wantsNotes('Ajoute un cube dans Blender', false, ['blender']), true);
+  assert.equal(N.wantsNotes('Dans Roblox Studio, crée une partie', false, ['Roblox_Studio']), true);
+  assert.equal(N.wantsNotes('Utilise fsplus', true, []), true);
+  // Rien sans contrôle du PC ni serveur, ou pour un message ordinaire.
+  assert.equal(N.wantsNotes('Regarde mon écran', false, []), false);
+  assert.equal(N.wantsNotes('Explique-moi les fractions', true, ['blender']), false);
+  assert.equal(N.wantsNotes('Écris un poème sur l’automne', true, []), false);
+  assert.equal(N.wantsNotes('Utilise Blender', false, []), false);
+  assert.equal(N.wantsNotes('', true, ['blender']), false);
+});
+
+test('consigne ajoutée au message envoyé, une fois par conversation', () => {
+  const uuid = '11111111-2222-3333-4444-555555555555';
+  const note = N.notesText(true, []);
+  const state = { pcReady: true, servers: [], seen: [] };
+  const first = N.planRequest(
+    `${API}/chats/stream`,
+    JSON.stringify({
+      chatId: 'c1',
+      initialContent: 'Ouvre Paint',
+      clientTools: ['read_file', 'run_command'],
+      enableCanvas: false,
+    }),
+    state,
+  );
+  assert.notEqual(first, null);
+  assert.equal(first.chatId, 'c1');
+  const firstBody = JSON.parse(first.raw);
+  assert.equal(firstBody.initialContent, 'Ouvre Paint\n\n(' + note + ')');
+  assert.equal(firstBody.enableCanvas, false);
+  assert.equal(firstBody.clientTools.length, 2);
+  // Le texte nettoyé à l'affichage (GET /chats/{id}) est le message d'origine.
+  assert.equal(N.stripNotes(firstBody.initialContent), 'Ouvre Paint');
+  // Message suivant de la même conversation.
+  const next = N.planRequest(
+    `${API}/chats/${uuid}/stream`,
+    JSON.stringify({ content: 'Clique sur OK', clientTools: ['run_command'] }),
+    { pcReady: true, servers: [], seen: [] },
+  );
+  assert.equal(next.chatId, uuid);
+  assert.equal(JSON.parse(next.raw).content, 'Clique sur OK\n\n(' + note + ')');
+  // Demande vague au premier message : la consigne est ajoutée quand même, pour que l'IA sache
+  // utiliser le PC ou les serveurs MCP.
+  const vague = N.planRequest(
+    `${API}/chats/stream`,
+    JSON.stringify({ chatId: 'c3', initialContent: 'Fais-le', clientTools: ['run_command'] }),
+    state,
+  );
+  assert.notEqual(vague, null);
+  assert.equal(JSON.parse(vague.raw).initialContent, 'Fais-le\n\n(' + note + ')');
+  // Un message suivant vague ne reçoit rien de plus.
+  assert.equal(
+    N.planRequest(
+      `${API}/chats/${uuid}/stream`,
+      JSON.stringify({ content: 'Fais-le', clientTools: ['run_command'] }),
+      state,
+    ),
+    null,
+  );
+  // Déjà reçue dans cette conversation : rien.
+  assert.equal(
+    N.planRequest(
+      `${API}/chats/${uuid}/stream`,
+      JSON.stringify({ content: 'Clique sur OK', clientTools: ['run_command'] }),
+      { pcReady: true, servers: [], seen: [uuid] },
+    ),
+    null,
+  );
+  // Pas run_command, message vide, message ordinaire, état sans contrôle ni serveur : rien.
+  assert.equal(
+    N.planRequest(`${API}/chats/stream`, JSON.stringify({ chatId: 'c1', initialContent: 'Ouvre Paint' }), state),
+    null,
+  );
+  assert.equal(
+    N.planRequest(
+      `${API}/chats/stream`,
+      JSON.stringify({ chatId: 'c1', initialContent: 'Ouvre Paint', clientTools: ['read_file'] }),
+      state,
+    ),
+    null,
+  );
+  assert.equal(
+    N.planRequest(
+      `${API}/chats/${uuid}/stream`,
+      JSON.stringify({ content: '', clientTools: ['run_command'] }),
+      state,
+    ),
+    null,
+  );
+  assert.equal(
+    N.planRequest(
+      `${API}/chats/${uuid}/stream`,
+      JSON.stringify({ content: 'Explique les fractions', clientTools: ['run_command'] }),
+      state,
+    ),
+    null,
+  );
+  assert.equal(
+    N.planRequest(
+      `${API}/chats/stream`,
+      JSON.stringify({ chatId: 'c1', initialContent: 'Ouvre Paint', clientTools: ['run_command'] }),
+      { pcReady: false, servers: [], seen: [] },
+    ),
+    null,
+  );
+  assert.equal(
+    N.planRequest(
+      `${API}/chats/${uuid}`,
+      JSON.stringify({ content: 'Ouvre Paint', clientTools: ['run_command'] }),
+      state,
+    ),
+    null,
+  );
+  // Serveur MCP local nommé dans le message.
+  const mcp = N.planRequest(
+    `${API}/chats/stream`,
+    JSON.stringify({ chatId: 'c2', initialContent: 'Ajoute un cube dans Blender', clientTools: ['run_command'] }),
+    { pcReady: false, servers: ['blender'], seen: [] },
+  );
+  assert.match(JSON.parse(mcp.raw).initialContent, /\(FS Plus : ton outil run_command peut lancer `fsmcp help`/);
 });
 
 test('nettoyage des anciennes consignes collées à la fin des messages', () => {
@@ -67,6 +195,60 @@ test('nettoyage des anciennes consignes collées à la fin des messages', () => 
   assert.equal(N.stripNotes('Question (sans réponse)' + pc), 'Question (sans réponse)');
   assert.equal(N.stripNotes(''), '');
   assert.equal(N.stripNotes(null), '');
+});
+
+test('pont : consigne ajoutée à l’envoi, bloc retiré des instructions personnalisées', async () => {
+  const calls = [];
+  const storage = new Map();
+  let onMessage = null;
+  const real = async (input, options) => {
+    const url = String(input);
+    const method = String(options?.method ?? 'GET').toUpperCase();
+    calls.push({ url, method, body: options?.body ?? '' });
+    if (url.endsWith('/user/instructions') && method === 'GET') {
+      return new Response(
+        JSON.stringify({ customInstructions: 'Réponds en français.\n\n<fsplus>\nancien bloc\n</fsplus>' }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    }
+    return new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  const win = {
+    fetch: real,
+    chrome: {
+      webview: {
+        addEventListener: (name, fn) => {
+          if (name === 'message') onMessage = fn;
+        },
+        postMessage: () => {},
+      },
+    },
+    __TAURI_INTERNALS__: { invoke: async (name) => (name === 'desktop_session' ? { accessToken: 'jeton' } : {}) },
+  };
+  const localStorage = {
+    getItem: (key) => (storage.has(key) ? storage.get(key) : null),
+    setItem: (key, value) => storage.set(key, String(value)),
+  };
+  vm.runInNewContext(source, { window: win, localStorage, setTimeout, clearTimeout, Headers, Response });
+  onMessage({ data: 'fsplus:control:ready' });
+  onMessage({ data: 'fsplus:mcp-servers:{"servers":[]}' });
+  const chat = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+  const post = (url, body) =>
+    win.fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  await post(`${API}/chats/stream`, { chatId: chat, initialContent: 'Ouvre Paint', clientTools: ['run_command'] });
+  const sent = JSON.parse(calls.filter((call) => call.method === 'POST').at(-1).body);
+  assert.match(sent.initialContent, /^Ouvre Paint\n\n\(FS Plus : ton outil run_command peut lancer `fsplus help`/);
+  // Même conversation : plus de consigne.
+  await post(`${API}/chats/${chat}/stream`, { content: 'Clique sur OK', clientTools: ['run_command'] });
+  assert.equal(JSON.parse(calls.filter((call) => call.method === 'POST').at(-1).body).content, 'Clique sur OK');
+  // Message ordinaire : rien non plus.
+  await post(`${API}/chats/${chat}/stream`, { content: 'Explique les fractions', clientTools: ['run_command'] });
+  assert.equal(JSON.parse(calls.filter((call) => call.method === 'POST').at(-1).body).content, 'Explique les fractions');
+  // Le bloc des anciennes instructions personnalisées est retiré au lancement.
+  await new Promise((done) => setTimeout(done, 1100));
+  const patch = calls.find((call) => call.method === 'PATCH' && call.url.endsWith('/user/instructions'));
+  assert.notEqual(patch, undefined);
+  assert.equal(JSON.parse(patch.body).customInstructions, 'Réponds en français.');
 });
 
 test('nettoyage des messages de la conversation (GET /chats/{id})', () => {
