@@ -3945,47 +3945,30 @@ html[data-lg-on] .fsw-toast {
   color: #c7d2fe;
 }
 
-.fsw-comp-overlay,
-.fsw-comp-overlay * {
+#fsw-comp-settings,
+#fsw-comp-settings * {
   box-sizing: border-box;
 }
 
-.fsw-comp-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 100;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-  background: rgba(0, 0, 0, .45);
-  pointer-events: auto;
-  font-family: -apple-system, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
-  -webkit-font-smoothing: antialiased;
-}
-
-.fsw-comp-dialog {
+#fsw-comp-settings {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  width: min(520px, 100%);
-  max-height: 100%;
-  margin: 0;
-  padding: 20px;
-  overflow-y: auto;
-  border: 1px solid var(--border, #94a3b824);
-  border-radius: 14px;
-  background: var(--popover, #070a12);
+  width: 100%;
+  min-width: 0;
+  margin: 24px 0 0;
+  padding: 20px 0 8px;
+  border-top: 1px solid var(--border, #94a3b824);
   color: var(--foreground, #f4f7fa);
-  box-shadow: 0 24px 64px rgba(0, 0, 0, .5), 0 2px 8px rgba(0, 0, 0, .3);
   text-align: left;
+  scroll-margin-top: 96px;
 }
 
-.fsw-comp-dialog [hidden] {
+#fsw-comp-settings [hidden] {
   display: none !important;
 }
 
-.fsw-comp-dialog button {
+#fsw-comp-settings button {
   appearance: none;
   -webkit-appearance: none;
   margin: 0;
@@ -3997,7 +3980,7 @@ html[data-lg-on] .fsw-toast {
   cursor: pointer;
 }
 
-.fsw-comp-dialog button:disabled {
+#fsw-comp-settings button:disabled {
   opacity: .5;
   cursor: default;
 }
@@ -4019,9 +4002,12 @@ html[data-lg-on] .fsw-toast {
 
 .fsw-comp-heading {
   margin: 0;
-  font-size: 16px;
+  font-size: 12px;
   font-weight: 600;
+  letter-spacing: .04em;
   line-height: 1.3;
+  text-transform: uppercase;
+  color: var(--muted-foreground, #b1bac9);
 }
 
 .fsw-comp-badge {
@@ -4044,28 +4030,9 @@ html[data-lg-on] .fsw-toast {
   height: 16px;
 }
 
-.fsw-comp-dialog .fsw-comp-x {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--muted-foreground, #b1bac9);
-}
-
-.fsw-comp-x:hover {
-  color: var(--foreground, #f4f7fa);
-  background: color-mix(in srgb, var(--foreground, #fff) 8%, transparent);
-}
-
 .fsw-comp-lead {
-  margin: 0;
-  font-size: 13px;
+  margin: -6px 0 0;
+  font-size: 13.5px;
   line-height: 1.5;
   color: var(--muted-foreground, #b1bac9);
 }
@@ -4101,7 +4068,7 @@ html[data-lg-on] .fsw-toast {
   color: var(--muted-foreground, #b1bac9);
 }
 
-.fsw-comp-dialog .fsw-comp-switch {
+#fsw-comp-settings .fsw-comp-switch {
   position: relative;
   flex: none;
   width: 42px;
@@ -4125,7 +4092,7 @@ html[data-lg-on] .fsw-toast {
   transition: transform .16s ease, background-color .16s ease;
 }
 
-.fsw-comp-dialog .fsw-comp-switch.is-on {
+#fsw-comp-settings .fsw-comp-switch.is-on {
   border-color: transparent;
   background: var(--primary, #c7d2fe);
 }
@@ -4210,7 +4177,7 @@ html[data-lg-on] .fsw-toast {
   gap: 6px;
 }
 
-.fsw-comp-dialog .fsw-comp-chip {
+#fsw-comp-settings .fsw-comp-chip {
   height: 26px;
   padding: 0 11px;
   border: 1px solid var(--border, #94a3b824);
@@ -4226,7 +4193,7 @@ html[data-lg-on] .fsw-toast {
   color: var(--foreground, #f4f7fa);
 }
 
-.fsw-comp-dialog .fsw-comp-chip[aria-pressed="true"] {
+#fsw-comp-settings .fsw-comp-chip[aria-pressed="true"] {
   border-color: transparent;
   background: var(--primary, #c7d2fe);
   color: var(--primary-foreground, #0b1020);
@@ -4243,7 +4210,7 @@ html[data-lg-on] .fsw-toast {
   scrollbar-width: thin;
 }
 
-.fsw-comp-dialog .fsw-comp-pet {
+#fsw-comp-settings .fsw-comp-pet {
   position: relative;
   display: flex;
   align-items: center;
@@ -4263,7 +4230,7 @@ html[data-lg-on] .fsw-toast {
   background: color-mix(in srgb, var(--foreground, #fff) 5%, transparent);
 }
 
-.fsw-comp-dialog .fsw-comp-pet.is-selected {
+#fsw-comp-settings .fsw-comp-pet.is-selected {
   border-color: var(--primary, #c7d2fe);
   background: color-mix(in srgb, var(--primary, #c7d2fe) 12%, transparent);
   color: var(--foreground, #f4f7fa);
@@ -4449,7 +4416,7 @@ html[data-lg-on] .fsw-toast {
   padding-top: 10px;
 }
 
-.fsw-comp-dialog .fsw-comp-btn {
+#fsw-comp-settings .fsw-comp-btn {
   padding: 6px 12px;
   border: 1px solid var(--border, #94a3b824);
   border-radius: 8px;
@@ -4464,7 +4431,7 @@ html[data-lg-on] .fsw-toast {
   background: color-mix(in srgb, var(--foreground, #fff) 8%, transparent);
 }
 
-.fsw-comp-dialog .fsw-comp-mini {
+#fsw-comp-settings .fsw-comp-mini {
   flex: none;
   padding: 2px 8px;
   border: 1px solid var(--border, #94a3b824);
@@ -4502,11 +4469,11 @@ html[data-lg-on] .fsw-toast {
   overflow-wrap: anywhere;
 }
 
-.fsw-comp-dialog .fsw-comp-credit-btn {
+#fsw-comp-settings .fsw-comp-credit-btn {
   align-self: flex-start;
 }
 
-.fsw-comp-dialog button:focus-visible,
+#fsw-comp-settings button:focus-visible,
 .fsw-comp-pet:focus-visible {
   outline: 2px solid var(--ring, #6366f1);
   outline-offset: 2px;

@@ -15,7 +15,7 @@
   const PROJECT_URL = 'https://github.com/leo51500/Compagnon-France-Student-IA-Non-Officiel';
   const PEOPLE_SPECIAL = ['codix', 'dario', 'goblin-lp', 'mini-elon', 'mini-sama'];
   const ANIMALS_SPECIAL = ['apupepe', 'luoxiaohei2d'];
-  const DEFAULTS = { on: true, pet: 'bear', size: 120, bubbles: true };
+  const DEFAULTS = { on: false, pet: 'bear', size: 120, bubbles: true };
   const SIZE_MIN = 64;
   const SIZE_MAX = 280;
   const SIZE_STEP = 8;
@@ -50,6 +50,8 @@
   const pending = new Map();
   const sheets = new Map(); // pet -> promesse de chargement (évite les doublons)
   let dialog = null;
+  let ensureTimer = 0;
+  let navRun = 0;
   const avail = { list: [], loading: false, error: '', fallback: false, loaded: false };
 
   const t = (a, b) => (fr ? a : b);
@@ -66,7 +68,7 @@
       raw = {};
     }
     return {
-      on: raw.on !== false,
+      on: raw.on === true,
       pet: known(raw.pet) ? raw.pet : DEFAULTS.pet,
       size: clampSize(raw.size ?? DEFAULTS.size),
       bubbles: raw.bubbles !== false,
@@ -341,7 +343,7 @@
     else ensureShown().then(play);
   }
 
-  // Remet le personnage, la taille, les bulles et l'affichage par défaut, puis met à jour le dialogue.
+  // Remet le personnage, la taille, les bulles et l'affichage par défaut, puis met à jour la section.
   function resetSettings() {
     comp = { ...DEFAULTS };
     applySettings();
@@ -356,40 +358,22 @@
     if (env) env.toast(t('Réglages du compagnon réinitialisés.', 'Companion settings reset.'), 'ok');
   }
 
-  // --- Dialogue des réglages --------------------------------------------------------------------
+  // --- Section dans Paramètres > Personnalisation > Compagnon -----------------------------------
 
-  function closeDialog() {
-    if (!dialog) return;
-    window.removeEventListener('keydown', dialog.key, true);
-    dialog.overlay.remove();
-    dialog = null;
-  }
-
-  function open() {
-    if (!env || env.isMac || dialog) return;
+  function buildSection() {
     const U = env.U;
-    const overlay = U.el('div', 'fsw-comp-overlay');
-    overlay.setAttribute('data-fsw-comp-dialog', '');
-    const box = U.el('div', 'fsw-comp-dialog');
-    box.setAttribute('role', 'dialog');
-    box.setAttribute('aria-modal', 'true');
+    const box = U.el('section', 'fsw-comp-settings');
+    box.id = 'fsw-comp-settings';
     box.setAttribute('aria-labelledby', 'fsw-comp-title');
 
     // En-tête
     const head = U.el('div', 'fsw-comp-head');
     const titleWrap = U.el('div', 'fsw-comp-title-wrap');
-    const heading = U.el('h2', 'fsw-comp-heading', t('Compagnon', 'Companion'));
+    const heading = U.el('h2', 'fsw-comp-heading', t('Compagnon de bureau', 'Desktop companion'));
     heading.id = 'fsw-comp-title';
     const badge = U.el('span', 'fsw-comp-badge', 'FS PLUS');
     titleWrap.append(heading, badge);
-    const closeBtn = U.el('button', 'fsw-comp-x');
-    closeBtn.type = 'button';
-    closeBtn.id = 'fsw-comp-close';
-    closeBtn.setAttribute('aria-label', t('Fermer', 'Close'));
-    closeBtn.title = t('Fermer', 'Close');
-    closeBtn.append(U.icon('close', 'fsw-comp-icon'));
-    closeBtn.addEventListener('click', closeDialog);
-    head.append(titleWrap, closeBtn);
+    head.append(titleWrap);
 
     const lead = U.el(
       'p',
@@ -568,11 +552,8 @@
     foot.append(credit, creditLink, creditBtn);
 
     box.append(head, lead, switchRow, petsSection, settingsSection, foot);
-    overlay.append(box);
-    document.body.append(overlay);
 
     dialog = {
-      overlay,
       box,
       query: '',
       cat: 'all',
@@ -587,31 +568,184 @@
       testBtn,
       defaultsBtn,
       renderChips,
-      key: null,
     };
+  }
 
-    overlay.addEventListener('mousedown', (e) => {
-      if (e.target === overlay) closeDialog();
-    });
-    dialog.key = (e) => {
-      if (e.key !== 'Escape') return;
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      closeDialog();
-    };
-    window.addEventListener('keydown', dialog.key, true);
+  // La section vit dans la page officielle Paramètres > Personnalisation > Compagnon : elle est
+  // ajoutée sous la grille des personnages quand cette page est affichée, puis retirée ailleurs.
+  function settingsScroll() {
+    return document.querySelector('[role="dialog"] [data-settings-scroll]');
+  }
 
-    renderChips();
+  function unmountSection() {
+    if (!dialog) return;
+    try {
+      dialog.box.remove();
+    } catch {
+      // Rien à faire.
+    }
+    dialog = null;
+  }
+
+  function mountSection(scroll) {
+    buildSection();
+    scroll.append(dialog.box);
+    dialog.renderChips();
     renderState();
     if (!avail.loaded) loadPets();
     else renderPets();
-    setTimeout(() => {
+  }
+
+  function ensureMounted() {
+    if (!env || env.isMac) return false;
+    const scroll = settingsScroll();
+    if (!scroll || !scroll.querySelector('input[name="pet-v2"]')) {
+      if (dialog) unmountSection();
+      return false;
+    }
+    if (dialog && !dialog.box.isConnected) dialog = null;
+    if (!dialog) mountSection(scroll);
+    else if (dialog.box.parentElement !== scroll) scroll.append(dialog.box);
+    return Boolean(dialog);
+  }
+
+  function watchSettings() {
+    const check = () => {
       try {
-        sw.focus();
+        ensureMounted();
+      } catch (e) {
+        if (env) env.report(e);
+      }
+    };
+    const soon = () => {
+      if (ensureTimer) return;
+      ensureTimer = setTimeout(() => {
+        ensureTimer = 0;
+        check();
+      }, 80);
+    };
+    try {
+      const observer = new MutationObserver(soon);
+      observer.observe(document.documentElement, { childList: true, subtree: true });
+    } catch {
+      // Observation facultative : la vérification périodique suffit.
+    }
+    setInterval(check, 800);
+    soon();
+  }
+
+  function revealSection() {
+    if (!dialog) return;
+    try {
+      dialog.box.scrollIntoView({ block: 'start' });
+    } catch {
+      // Rien à faire.
+    }
+    setTimeout(() => {
+      if (!dialog || !dialog.box.isConnected) return;
+      try {
+        dialog.sw.focus({ preventScroll: true });
       } catch {
         // Rien à faire.
       }
-    }, 0);
+    }, 60);
+  }
+
+  // Le bouton patte ouvre les paramètres officiels sur la page du Compagnon.
+  function open() {
+    if (!env || env.isMac) return;
+    if (ensureMounted()) {
+      revealSection();
+      return;
+    }
+    const token = ++navRun;
+    const alive = () => token === navRun;
+    const later = (fn, ms) => {
+      setTimeout(() => {
+        if (alive()) fn();
+      }, ms);
+    };
+    const dialogButton = (test) => {
+      const modal = document.querySelector('[role="dialog"]');
+      if (!modal) return false;
+      const nodes = modal.querySelectorAll('button, [role="button"], [role="tab"], a');
+      for (const node of nodes) {
+        if (node.disabled || node.closest('#fsw-comp-settings')) continue;
+        const text = (node.textContent || '').replace(/\s+/g, ' ').trim();
+        if (!test(text)) continue;
+        try {
+          node.click();
+          return true;
+        } catch {
+          // Bouton suivant.
+        }
+      }
+      return false;
+    };
+    const step = (name, left) => {
+      if (!alive()) return;
+      if (ensureMounted()) {
+        revealSection();
+        return;
+      }
+      if (left <= 0) return;
+      if (name === 'open') {
+        if (document.querySelector('[role="dialog"] [data-settings-scroll]')) {
+          later(() => step('section', left), 100);
+          return;
+        }
+        const entry = document.querySelector('[data-testid="user-nav-item-settings"]');
+        if (entry) {
+          try {
+            entry.click();
+          } catch {
+            return;
+          }
+          later(() => step('dialog', left), 450);
+          return;
+        }
+        const trigger = document.querySelector('[data-testid="user-nav-button"]');
+        if (trigger) {
+          try {
+            trigger.click();
+          } catch {
+            return;
+          }
+          later(() => {
+            const item = document.querySelector('[data-testid="user-nav-item-settings"]');
+            if (item) {
+              try {
+                item.click();
+              } catch {
+                // Nouvelle tentative au tour suivant.
+              }
+            }
+            step('dialog', left);
+          }, 280);
+          return;
+        }
+        later(() => step('open', left - 1), 300);
+      } else if (name === 'dialog') {
+        if (document.querySelector('[role="dialog"] [data-settings-scroll]')) later(() => step('section', left), 120);
+        else later(() => step('dialog', left - 1), 240);
+      } else if (name === 'section') {
+        // Le titre et la description sont deux spans collés dans textContent : pas de frontière de mot.
+        if (dialogButton((text) => /^(?:Personnalisation|Personalization)/i.test(text))) {
+          later(() => step('pets', left), 320);
+        } else {
+          later(() => step('section', left - 1), 240);
+        }
+      } else if (name === 'pets') {
+        if (dialogButton((text) => /^(?:Compagnon|Companion)/i.test(text))) {
+          later(() => step('mount', left), 260);
+        } else {
+          later(() => step('pets', left - 1), 240);
+        }
+      } else if (name === 'mount') {
+        later(() => step('mount', left - 1), 220);
+      }
+    };
+    step('open', 20);
   }
 
   function renderState() {
@@ -740,10 +874,8 @@
     env = envIn;
     fr = env.t('fr', 'en') === 'fr';
     comp = readComp();
-    if (env.isMac || !env.hasBridge) {
-      syncUi();
-      return;
-    }
+    syncUi();
+    if (env.isMac) return;
     window.addEventListener('pets-v2:activity', (e) => {
       try {
         activity(e?.detail);
@@ -751,7 +883,7 @@
         env.report(err);
       }
     });
-    syncUi();
+    watchSettings();
     if (comp.on) ensureShown();
   }
 

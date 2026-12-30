@@ -439,6 +439,14 @@
       keywords: ['performance', 'animation', 'ralentissement', 'neige', 'flou'],
     },
     {
+      id: 'lumo',
+      group: 'Apparence',
+      groupEn: 'Appearance',
+      label: 'Interface Lumo : installer ou retirer',
+      labelEn: 'Lumo interface: install or remove',
+      keywords: ['lumo', 'interface', 'theme', 'apparence', 'mascotte'],
+    },
+    {
       id: 'companion',
       group: 'Apparence',
       groupEn: 'Appearance',
@@ -910,6 +918,14 @@
       case 'eco':
         toggleEco();
         break;
+      case 'lumo':
+        if (window.fsLumo) {
+          window.fsLumo.toggle();
+          notify(window.fsLumo.enabled ? t('Interface Lumo installée.', 'Lumo interface installed.') : t('Interface Lumo retirée.', 'Lumo interface removed.'), 'ok');
+        } else {
+          notify(t('Ouvre Paramètres > Apparence pour installer l’interface Lumo.', 'Open Settings > Appearance to install the Lumo interface.'), 'info');
+        }
+        break;
       case 'backup':
         exportBackup();
         break;
@@ -1044,14 +1060,14 @@
         title: 'Compagnon',
         body: [
           'Le Compagnon est un personnage de bureau (Windows) qui suit l’activité de l’IA : il réfléchit, travaille, rebondit quand c’est prêt et réagit aux tâches Planifier et aux réponses des Colocs.',
-          'Le bouton patte règle le personnage, sa taille et les bulles. Sur Mac, le Compagnon n’est pas encore disponible.',
+          'Ses réglages sont dans Paramètres > Personnalisation > Compagnon, sous la grille des pets de l’application ; le bouton patte ouvre cette page. Sur Mac, le Compagnon n’est pas encore disponible.',
         ],
       },
       en: {
         title: 'Companion',
         body: [
           'The Companion is a desktop character (Windows) that follows AI activity: it thinks, works, bounces when ready and reacts to Planifier tasks and Colocs replies.',
-          'The paw button sets the character, its size and bubbles. On Mac, the Companion is not available yet.',
+          'Its settings are in Settings > Personalization > Companion, under the app pet grid; the paw button opens that page. On Mac, the Companion is not available yet.',
         ],
       },
     },

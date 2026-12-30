@@ -1,0 +1,657 @@
+/* ==========================================================================
+   Interface alternative « Lumo » (Paramètres > Apparence)
+   ========================================================================== */
+
+/* --- Section d'installation dans Apparence --- */
+.fsw-lumo-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px;
+  border: 1px solid color-mix(in srgb, var(--foreground) 11%, transparent);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--foreground) 3%, transparent);
+}
+.fsw-lumo-preview {
+  position: relative;
+  flex: none;
+  width: 124px;
+  height: 82px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  background:
+    radial-gradient(60% 65% at 55% 55%, rgba(112, 86, 255, 0.5), transparent 72%),
+    radial-gradient(40% 45% at 38% 45%, rgba(52, 105, 255, 0.28), transparent 75%),
+    #07070a;
+}
+.fsw-lumo-pv-side {
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  bottom: 4px;
+  width: 27px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 6px;
+  background: #111118;
+}
+.fsw-lumo-pv-cat {
+  position: absolute;
+  left: 47px;
+  top: 9px;
+  width: 24px;
+  height: 24px;
+}
+.fsw-lumo-pv-cat svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.fsw-lumo-pv-title {
+  position: absolute;
+  left: 41px;
+  top: 40px;
+  width: 42px;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.82);
+}
+.fsw-lumo-pv-prompt {
+  position: absolute;
+  left: 36px;
+  right: 9px;
+  bottom: 9px;
+  height: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 6px;
+  background: #14141b;
+}
+.fsw-lumo-pv-prompt::after {
+  content: "";
+  position: absolute;
+  left: 6px;
+  top: 7px;
+  width: 32px;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.22);
+}
+.fsw-lumo-info {
+  flex: 1;
+  min-width: 0;
+}
+.fsw-lumo-kicker {
+  margin: 0 0 2px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+.fsw-lumo-name {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.25;
+  color: var(--foreground);
+}
+.fsw-lumo-desc {
+  margin: 3px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted-foreground);
+}
+.fsw-lumo-state {
+  margin: 5px 0 0;
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--muted-foreground);
+}
+.fsw-lumo-card[data-on="true"] .fsw-lumo-state {
+  color: #7c5cff;
+}
+.fsw-lumo-btn {
+  flex: none;
+  min-width: 98px;
+  height: 34px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 9px;
+  background: linear-gradient(180deg, #7f63ff 0%, #6045f2 100%);
+  color: #fff;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 8px 18px rgba(94, 68, 240, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  transition: filter 0.15s, background-color 0.15s, color 0.15s;
+}
+.fsw-lumo-btn:hover {
+  filter: brightness(1.09);
+}
+.fsw-lumo-btn:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.fsw-lumo-btn.is-on {
+  border: 1px solid color-mix(in srgb, var(--foreground) 18%, transparent);
+  background: transparent;
+  color: var(--foreground);
+  box-shadow: none;
+}
+.fsw-lumo-btn.is-on:hover {
+  filter: none;
+  background: color-mix(in srgb, var(--foreground) 7%, transparent);
+}
+@media (max-width: 640px) {
+  .fsw-lumo-preview {
+    display: none;
+  }
+  .fsw-lumo-card {
+    flex-wrap: wrap;
+  }
+  .fsw-lumo-btn {
+    width: 100%;
+  }
+}
+
+/* --- Variables du thème --- */
+html[data-fs-lumo] {
+  color-scheme: dark !important;
+  --background: #08080b;
+  --foreground: #f5f5f7;
+  --card: #121218;
+  --card-foreground: #f5f5f7;
+  --popover: #14141b;
+  --popover-foreground: #f5f5f7;
+  --primary: #7357ff;
+  --primary-foreground: #ffffff;
+  --secondary: #1b1b24;
+  --secondary-foreground: #f5f5f7;
+  --muted: #1a1a23;
+  --muted-foreground: #9a9aa8;
+  --accent: #221d3d;
+  --accent-foreground: #ffffff;
+  --destructive: #ef4444;
+  --destructive-foreground: #ffffff;
+  --border: rgba(255, 255, 255, 0.09);
+  --input: rgba(255, 255, 255, 0.11);
+  --ring: #8b72ff;
+  --sidebar: #0f0f15;
+  --sidebar-foreground: #ededf2;
+  --sidebar-primary: #7357ff;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: rgba(255, 255, 255, 0.06);
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: rgba(255, 255, 255, 0.07);
+  --sidebar-ring: #8b72ff;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+}
+html[data-fs-lumo],
+html[data-fs-lumo] body {
+  background-color: #08080b !important;
+  color: #f5f5f7;
+}
+html[data-fs-lumo] #root {
+  min-height: 100svh;
+  background: transparent !important;
+}
+
+/* Le verre s'effface quand Lumo est actif. */
+html[data-fs-lumo] .lg-plate,
+html[data-fs-lumo] #lg-photo,
+html[data-fs-lumo] #lg-live {
+  display: none !important;
+}
+
+/* --- Fond et halo de la zone principale --- */
+html[data-fs-lumo][data-fs-lumo] main.bg-background.bg-background {
+  position: relative;
+  height: 100svh !important;
+  min-height: 100svh !important;
+  margin: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  color: var(--foreground);
+  background:
+    radial-gradient(44% 42% at 52% 47%, rgba(108, 82, 255, 0.3), transparent 70%),
+    radial-gradient(30% 36% at 37% 43%, rgba(48, 104, 255, 0.16), transparent 74%),
+    radial-gradient(26% 30% at 68% 56%, rgba(255, 120, 180, 0.1), transparent 72%),
+    #08080b !important;
+  box-shadow: none !important;
+}
+html[data-fs-lumo] .flex-1:has(~ .app-composer-bar) {
+  margin-bottom: 0 !important;
+}
+html[data-fs-lumo] .app-shell {
+  background: transparent;
+}
+
+/* --- Barre latérale arrondie --- */
+html[data-fs-lumo][data-fs-lumo] .group\/sidebar-wrapper {
+  --sidebar-width: 17.5rem !important;
+}
+html[data-fs-lumo][data-fs-lumo] [data-side] {
+  border-color: transparent !important;
+  background: transparent !important;
+}
+html[data-fs-lumo][data-fs-lumo] [data-side] [data-sidebar=sidebar] {
+  height: calc(100% - 20px) !important;
+  width: calc(100% - 10px) !important;
+  margin: 10px 0 10px 10px !important;
+  overflow: hidden !important;
+  border: 1px solid rgba(255, 255, 255, 0.06) !important;
+  border-radius: 18px !important;
+  background: #0f0f15 !important;
+  color: #ededf2 !important;
+  box-shadow: 0 22px 50px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.04) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+html[data-fs-lumo][data-fs-lumo] [data-collapsible=icon] [data-sidebar=sidebar],
+html[data-fs-lumo][data-fs-lumo] [data-sidebar=sidebar][data-collapsible=icon] {
+  width: calc(100% - 6px) !important;
+  margin: 10px 0 10px 6px !important;
+}
+html[data-fs-lumo] [data-sidebar=header] {
+  gap: 8px !important;
+  padding: 14px 12px 6px !important;
+}
+html[data-fs-lumo] [data-sidebar=header] a[href="/"] {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  color: #fff !important;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  text-decoration: none !important;
+}
+html[data-fs-lumo] [data-sidebar=header] a[href="/"] img,
+html[data-fs-lumo] [data-sidebar=header] img {
+  display: none !important;
+}
+html[data-fs-lumo] [data-sidebar=header] [data-fsp-lumo-brand] {
+  display: flex !important;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  color: #fff;
+}
+html[data-fs-lumo] [data-sidebar=header] [data-fsp-lumo-brand] > svg {
+  flex: none;
+  width: 28px;
+  height: 28px;
+}
+html[data-fs-lumo] .fsp-lumo-word {
+  overflow: hidden;
+  color: #fff;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+html[data-fs-lumo] .fsp-lumo-word small {
+  margin-left: 3px;
+  color: #b9b9c7;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+html[data-fs-lumo] [data-sidebar=menu-button] {
+  height: 36px !important;
+  min-height: 36px !important;
+  gap: 10px !important;
+  padding: 6px 10px !important;
+  border-radius: 9px !important;
+  background: transparent !important;
+  color: #d7d7e2 !important;
+  font-size: 13.5px !important;
+  font-weight: 500 !important;
+  box-shadow: none !important;
+}
+html[data-fs-lumo] [data-sidebar=menu-button] svg {
+  flex: none;
+  width: 17px !important;
+  height: 17px !important;
+  opacity: 0.85;
+}
+html[data-fs-lumo] [data-sidebar=menu-button]:hover,
+html[data-fs-lumo] [data-sidebar=menu-button][data-active=true] {
+  background: rgba(255, 255, 255, 0.06) !important;
+  color: #fff !important;
+}
+html[data-fs-lumo] [data-fsp-lumo-oldnew] {
+  display: none !important;
+}
+html[data-fs-lumo] [data-sidebar=group] {
+  padding: 6px 8px !important;
+}
+html[data-fs-lumo] [data-sidebar=group-label] {
+  height: 26px !important;
+  padding: 0 10px !important;
+  color: #a4a4b4 !important;
+  font-size: 11.5px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.01em !important;
+  text-transform: none !important;
+}
+html[data-fs-lumo] [data-sidebar=content] {
+  padding-bottom: 6px !important;
+}
+html[data-fs-lumo] [data-sidebar=content] a:not([data-sidebar=menu-button]) {
+  border-radius: 8px !important;
+  color: #c4c4d2 !important;
+  font-size: 13px !important;
+}
+html[data-fs-lumo] [data-sidebar=content] a:not([data-sidebar=menu-button]):hover {
+  background: rgba(255, 255, 255, 0.05) !important;
+  color: #fff !important;
+}
+html[data-fs-lumo] [data-sidebar=footer] {
+  gap: 4px !important;
+  padding: 6px 10px 10px !important;
+}
+html[data-fs-lumo] [data-testid=user-nav-button] {
+  padding: 8px !important;
+  border: 0 !important;
+  border-radius: 10px !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+html[data-fs-lumo] [data-testid=user-nav-button]:hover {
+  background: rgba(255, 255, 255, 0.05) !important;
+}
+
+/* Bouton violet « Nouvelle discussion » en bas de la barre latérale. */
+.fsp-lumo-cta {
+  display: none;
+}
+html[data-fs-lumo] .fsp-lumo-cta {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: calc(100% - 24px);
+  height: 42px;
+  margin: 2px 12px 6px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 11px;
+  background: linear-gradient(180deg, #7f63ff 0%, #6045f2 100%);
+  color: #fff;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 12px 26px rgba(94, 68, 240, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  transition: filter 0.15s, transform 0.15s;
+}
+html[data-fs-lumo] .fsp-lumo-cta:hover {
+  filter: brightness(1.09);
+}
+html[data-fs-lumo] .fsp-lumo-cta:active {
+  transform: translateY(1px);
+}
+html[data-fs-lumo] .fsp-lumo-cta svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+html[data-fs-lumo] [data-collapsible=icon] .fsp-lumo-cta,
+html[data-fs-lumo] [data-sidebar=sidebar][data-collapsible=icon] .fsp-lumo-cta {
+  width: 40px;
+  height: 40px;
+  margin: 2px auto 6px;
+  padding: 0;
+}
+html[data-fs-lumo] [data-collapsible=icon] .fsp-lumo-cta span,
+html[data-fs-lumo] [data-sidebar=sidebar][data-collapsible=icon] .fsp-lumo-cta span {
+  display: none;
+}
+html[data-fs-lumo] [data-collapsible=icon] .fsp-lumo-word,
+html[data-fs-lumo] [data-sidebar=sidebar][data-collapsible=icon] .fsp-lumo-word {
+  display: none;
+}
+
+/* --- Accueil : mascotte, titre, saisie au centre --- */
+[data-fsp-lumo-hero] {
+  display: none;
+}
+html[data-fs-lumo] [data-fsp-lumo-home] > div:has(> img[alt="France Student logo"]),
+html[data-fs-lumo] [data-fsp-lumo-home] > div.font-semibold,
+html[data-fs-lumo] [data-fsp-lumo-home] > div.text-zinc-500,
+html[data-fs-lumo] [data-fsp-lumo-home] > nav {
+  display: none !important;
+}
+html[data-fs-lumo] [data-fsp-lumo-hero] {
+  display: flex !important;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  margin: 0 0 6px;
+  text-align: center;
+}
+html[data-fs-lumo] .fsp-lumo-cat {
+  display: block;
+  width: 158px;
+  height: 136px;
+  filter: drop-shadow(0 20px 34px rgba(92, 60, 245, 0.35));
+}
+html[data-fs-lumo] .fsp-lumo-headline {
+  margin-top: 4px;
+  color: #f7f7fa;
+  font-size: 34px;
+  font-weight: 600;
+  line-height: 1.12;
+  letter-spacing: -0.025em;
+  text-align: center;
+}
+@media (max-width: 640px) {
+  html[data-fs-lumo] .fsp-lumo-cat {
+    width: 122px;
+    height: 105px;
+  }
+  html[data-fs-lumo] .fsp-lumo-headline {
+    font-size: 25px;
+  }
+}
+
+/* --- Zone de saisie --- */
+html[data-fs-lumo] .app-composer-bar {
+  max-width: 780px !important;
+  padding-bottom: 14px !important;
+  background: transparent !important;
+  border-color: transparent !important;
+}
+html[data-fs-lumo] .app-composer-bar > * {
+  pointer-events: auto;
+}
+html[data-fs-lumo][data-fs-lumo] .app-composer.app-composer.app-composer.app-composer {
+  padding: 14px 16px 11px !important;
+  border: 1px solid rgba(255, 255, 255, 0.09) !important;
+  border-radius: 22px !important;
+  background: #121218 !important;
+  box-shadow: 0 26px 60px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.05) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+html[data-fs-lumo] .app-composer:focus-within {
+  border-color: rgba(139, 114, 255, 0.55) !important;
+  box-shadow: 0 26px 60px rgba(0, 0, 0, 0.55), 0 0 0 4px rgba(115, 87, 255, 0.13), inset 0 1px 0 rgba(255, 255, 255, 0.05) !important;
+}
+html[data-fs-lumo] .app-composer textarea {
+  padding-right: 4px !important;
+  padding-left: 4px !important;
+  background: transparent !important;
+  color: #f5f5f7 !important;
+  font-size: 14px !important;
+  line-height: 1.5 !important;
+}
+html[data-fs-lumo] .app-composer textarea::placeholder {
+  color: #8f8f9d !important;
+}
+html[data-fs-lumo] .app-composer button {
+  border-color: transparent !important;
+  background: transparent !important;
+  color: #b9b9c8 !important;
+  box-shadow: none !important;
+}
+html[data-fs-lumo] .app-composer button:hover {
+  background: rgba(255, 255, 255, 0.07) !important;
+  color: #fff !important;
+}
+html[data-fs-lumo] .app-composer [data-testid=send-button] {
+  background: #7357ff !important;
+  color: #fff !important;
+}
+html[data-fs-lumo] .app-composer [data-testid=send-button]:hover {
+  background: #8168ff !important;
+}
+html[data-fs-lumo] .app-composer [data-testid=send-button]:disabled {
+  background: #272732 !important;
+  color: #6f6f80 !important;
+  opacity: 1 !important;
+}
+
+/* Ligne « Protégé par FranceStudent » sous la saisie, sur l'accueil seulement. */
+[data-fsp-lumo-protect] {
+  display: none;
+}
+html[data-fs-lumo][data-fsp-home] [data-fsp-lumo-protect] {
+  position: absolute;
+  top: calc(100% + 12px);
+  right: 0;
+  left: 0;
+  z-index: 2;
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  color: #b9b9c8;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: -0.005em;
+  white-space: nowrap;
+  pointer-events: none;
+}
+[data-fsp-lumo-protect] svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* --- Messages, médias et réglages --- */
+html[data-fs-lumo][data-fs-lumo] main .justify-end [class*="group-[.is-user]"].w-fit.rounded-2xl {
+  border-radius: 18px !important;
+  background: linear-gradient(180deg, #7c61ff 0%, #6246f2 100%) !important;
+  color: #fff !important;
+  box-shadow: 0 10px 24px rgba(84, 56, 230, 0.22) !important;
+}
+html[data-fs-lumo] main .bg-card {
+  border-color: rgba(255, 255, 255, 0.08) !important;
+}
+html[data-fs-lumo] main pre {
+  border-radius: 14px !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+  background: #0e0e14 !important;
+}
+html[data-fs-lumo] [data-slot=dialog-content],
+html[data-fs-lumo] [role=dialog].bg-background {
+  border-color: rgba(255, 255, 255, 0.09) !important;
+  background-color: #101016 !important;
+  color: var(--foreground);
+}
+html[data-fs-lumo] [data-sonner-toast] {
+  border-color: rgba(255, 255, 255, 0.09) !important;
+  background: #14141b !important;
+  color: #f5f5f7 !important;
+}
+
+/* --- Pied de page et illustration d'accueil --- */
+.fsp-lumo-footer {
+  display: none;
+}
+html[data-fs-lumo][data-fsp-home] .fsp-lumo-footer {
+  position: absolute;
+  right: 0;
+  bottom: 12px;
+  left: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 40px;
+  color: #9d9dac;
+  font-size: 13px;
+  white-space: nowrap;
+  pointer-events: auto;
+}
+html[data-fs-lumo] .fsp-lumo-footer a {
+  color: inherit !important;
+  text-decoration: none !important;
+}
+html[data-fs-lumo] .fsp-lumo-footer a:hover {
+  color: #fff !important;
+}
+@media (max-width: 520px) {
+  html[data-fs-lumo][data-fsp-home] .fsp-lumo-footer {
+    gap: 20px;
+    font-size: 12px;
+  }
+}
+.fsp-lumo-deco {
+  display: none;
+}
+html[data-fs-lumo][data-fsp-home] .fsp-lumo-deco {
+  position: absolute;
+  top: 24%;
+  right: 24px;
+  z-index: 1;
+  display: block;
+  width: 126px;
+  opacity: 0.95;
+  pointer-events: none;
+  filter: drop-shadow(0 18px 28px rgba(0, 0, 0, 0.45));
+}
+.fsp-lumo-deco svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+@media (max-width: 1180px) {
+  html[data-fs-lumo][data-fsp-home] .fsp-lumo-deco {
+    display: none;
+  }
+}
+html[data-fsp-dock] .fsp-lumo-deco {
+  display: none !important;
+}

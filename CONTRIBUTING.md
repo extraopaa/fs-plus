@@ -175,7 +175,7 @@ refusé, les jetons sont effacés et la page repasse en **À reconnecter**. Le p
   `github.json` effacé, session GitHub fermée.
 - `status` renvoie `work_core::mcp::github_status`.
 
-**Apps OAuth (186 apps : Canva, Notion, Figma, ElevenLabs, Sentry, Stripe, Atlassian, Trello, GitLab, Cloudflare, MongoDB Atlas, Railway...).**
+**Apps OAuth (187 apps : Canva, Notion, Figma, ElevenLabs, Sentry, Stripe, Atlassian, Trello, GitLab, Cloudflare, MongoDB Atlas, Railway, Context7...).**
 La section Apps du panneau MCP propose aussi ces apps dans une grille compacte de cartes sur deux
 colonnes, avec un bouton **Connecter** propre à FS Plus (bloc `oa` dans `loader/src/work/app.js`,
 styles `.fsw-gh-*` réutilisés et styles `.fsw-mcp-*` pour la grille) : la ligne **Notion** de
@@ -250,7 +250,9 @@ scope `mcp`), Zapier (`https://mcp.zapier.com/api/mcp/mcp`), Intercom
 (`https://mcp.intercom.com/mcp`, scope `mcp`), PostHog (`https://mcp.posthog.com/mcp`), Resend
 (`https://mcp.resend.com/mcp`), PayPal (`https://mcp.paypal.com/mcp`), Webflow
 (`https://mcp.webflow.com/mcp`), Exa (`https://mcp.exa.ai/mcp`, scope `mcp:tools`), Tavily
-(`https://mcp.tavily.com/mcp`, scopes `openid offline_access`), ElevenLabs
+(`https://mcp.tavily.com/mcp`, scopes `openid offline_access`), Context7
+(`https://mcp.context7.com/mcp`, serveur d'autorisation `https://clerk.context7.com`, enregistrement
+dynamique, scopes `offline_access profile email`), ElevenLabs
 (`https://api.elevenlabs.io/v1/mcp`, serveur d'autorisation `https://api.us.elevenlabs.io`, scopes
 `convai_read convai_write text_to_speech speech_history_read flows image_video_generation
 voice_generation user_read workspace_members_read`, sans enregistrement dynamique : document
@@ -265,7 +267,7 @@ New Relic, Better Stack, Upstash, MongoDB Atlas, Algolia, Mem0, Cal.com, Toggl, 
 TickTick, Evernote, Retool, Hootsuite, Semrush, Close, Apollo.io, Brevo, Mailchimp, Klaviyo,
 Loops, Fireflies, Otter.ai, tl;dv, Mixpanel, Amplitude, Sanity, Contentful, Wix, Framer, Spline,
 LottieFiles, Cloudinary, Prismic, Runway, VEED, HeyGen, Substack, Buffer, Square, Mercury, Qonto,
-Pennylane, Wise et Paddle. Cent autres apps ont été ajoutées depuis (186 au total), vérifiées en direct de la même façon : Qovery, Sevalla, Hostinger, Honeycomb, incident.io, Rootly, LaunchDarkly, LogRocket, Apify, Browserless, Bright Data, Scrapfly, Reclaim, Jotform, Pylon, Customer.io, Beehiiv, MailerLite, Typefully, Recurly, Ramp, ClickHouse, Appwrite, AssemblyAI, Vapi, Icons8, InVideo, Tavus, Opus Clip, Productive, Rocketlane, Productboard, Featurebase, Vultr, Thinkific, Ahrefs, Attention, Baserow, Capacities, Kit, Crisp, Everhour, HappyScribe, Drip, Outline, Harvest, Heptabase, Mailshake, Meltwater, Outreach, SavvyCal, Slite, Statsig, Streak, Supademo, Timely, Yext, Nimble, Circleback, Coda, Hugging Face, Mural, Adalo, Affinity, Airwallex, Arcade, BambooHR, Basecamp, Braze, Builder.io, Circle, Cision, Clerk, Cognism, Convex, Craft, Culture Amp, fal.ai, Feedly, Fibery, Folk, Frame.io, GoCardless, Gorgias, GrowthBook, Hunter, iLovePDF, Instantly, JumpCloud, Kajabi, Lusha, Mux, noCRM.io, Papermark, Podio, Publer, Readwise, Salesflare, ScrapingBee, Smartlead, Trello. MongoDB Atlas, Toggl, Loops, Wise, Crisp, Outline, Timely, Affinity et BambooHR passent par le document client public (CIMD) et Socket demande les scopes `packages:list alerts:list threat-feed:list`. Asana
+Pennylane, Wise et Paddle. Cent autres apps ont été ajoutées depuis (186 au total), vérifiées en direct de la même façon : Qovery, Sevalla, Hostinger, Honeycomb, incident.io, Rootly, LaunchDarkly, LogRocket, Apify, Browserless, Bright Data, Scrapfly, Reclaim, Jotform, Pylon, Customer.io, Beehiiv, MailerLite, Typefully, Recurly, Ramp, ClickHouse, Appwrite, AssemblyAI, Vapi, Icons8, InVideo, Tavus, Opus Clip, Productive, Rocketlane, Productboard, Featurebase, Vultr, Thinkific, Ahrefs, Attention, Baserow, Capacities, Kit, Crisp, Everhour, HappyScribe, Drip, Outline, Harvest, Heptabase, Mailshake, Meltwater, Outreach, SavvyCal, Slite, Statsig, Streak, Supademo, Timely, Yext, Nimble, Circleback, Coda, Hugging Face, Mural, Adalo, Affinity, Airwallex, Arcade, BambooHR, Basecamp, Braze, Builder.io, Circle, Cision, Clerk, Cognism, Convex, Craft, Culture Amp, fal.ai, Feedly, Fibery, Folk, Frame.io, GoCardless, Gorgias, GrowthBook, Hunter, iLovePDF, Instantly, JumpCloud, Kajabi, Lusha, Mux, noCRM.io, Papermark, Podio, Publer, Readwise, Salesflare, ScrapingBee, Smartlead, Trello. Context7 a été ajoutée depuis (187 apps au total) : son serveur MCP répond sans jeton (outils `resolve-library-id` et `query-docs`), et OAuth (Clerk) permet de connecter un compte. MongoDB Atlas, Toggl, Loops, Wise, Crisp, Outline, Timely, Affinity et BambooHR passent par le document client public (CIMD) et Socket demande les scopes `packages:list alerts:list threat-feed:list`. Asana
 (client préenregistré obligatoire), Calendly (redirection `https` exigée, refusée pour
 `http://127.0.0.1`) et les services sans enregistrement dynamique ni document client public
 (Slack, HubSpot, Box, Zendesk, PagerDuty, Render, Shopify...) ne sont pas dans le catalogue.
@@ -413,7 +415,8 @@ Aucun jeton n'est envoyé à GitHub : uniquement des GET publics.
 
 Réglages : boutons **Tester** (`#fsw-comp-test`, bulle d'exemple + réaction « terminé » sur le canal
 natif) et **Réinitialiser** (`#fsw-comp-defaults`, personnage Ours, 120 px, bulles et affichage à
-« on »).
+« off »). Le Compagnon est désactivé par défaut : `readComp` n'affiche le compagnon que si
+`fsp-work:comp` contient `on: true` (valeur choisie avec l'interrupteur).
 
 ### Compagnon de bureau (Windows)
 
@@ -438,8 +441,14 @@ glisser-déposer, clic « boop », regard vers la souris.
 
 Côté page de l'application, `loader/src/work/comp.js` (ajouté par `loader/build.rs` et
 `mac/build.rs` avant `app.js`, API `window.fsWorkCompanion`) gère les réglages
-(`localStorage` `fsp-work:comp`), le bouton patte `#fsw-comp-toggle` de la barre du haut, le
-dialogue de réglages (personnages de `GET /user/pets`, taille 64–280 px, bulles) et l'activité :
+(`localStorage` `fsp-work:comp`), le bouton patte `#fsw-comp-toggle` de la barre du haut, la
+section de réglages `#fsw-comp-settings` (personnages de `GET /user/pets`, taille 64–280 px,
+bulles) et l'activité. La section est ajoutée sous la grille de la page officielle **Paramètres >
+Personnalisation > Compagnon** (`[role="dialog"] [data-settings-scroll]` avec `input[name="pet-v2"]`,
+surveillé par `MutationObserver` et un intervalle de 800 ms) et retirée quand cette page n'est plus
+affichée ; le bouton patte, la palette et l'événement natif `openSettings` ouvrent Paramètres
+(clic `[data-testid="user-nav-button"]` puis `[data-testid="user-nav-item-settings"]`), cliquent
+**Personnalisation** puis **Compagnon** et font défiler jusqu'à la section. Côté activité :
 il écoute l'événement `pets-v2:activity` émis par l'application (`sent` → réflexion, `thinking` →
 travail, `done` → terminé, `error` → erreur, `attachment` et `action` → réactions ponctuelles).
 Quand le compagnon a besoin des dessins d'un personnage, la page récupère
@@ -1192,6 +1201,31 @@ Nouveaux fichiers, autonomes et chargés en dernier : `loader/src/work/quota-cor
   (bouton ignoré pendant une lecture ou moins de 5 s après la précédente). Le panneau ouvert se
   redessine toutes les 30 s pour le compte à rebours. Sans donnée : la pastille affiche `—` et
   l'info-bulle « Quota indisponible ».
+
+### Interface alternative « Lumo » (Paramètres > Apparence)
+
+Nouveaux fichiers, autonomes et chargés en dernier : `loader/src/work/lumo.js` (interface,
+`window.fsLumo`) et `loader/src/work/lumo.css` (habillage et section de réglages). Ils sont ajoutés
+aux listes de `loader/build.rs` et `mac/build.rs` (`lumo.js` après `quota.js` ; `lumo.css` concaténé
+après `import.css`).
+
+- **Installation** : section `#fsw-lumo-settings` insérée dans Paramètres > Apparence, après le choix
+  du thème, `#lg-settings` et `#fs-plus` (même emplacement que le verre et FS Plus), retirée quand la
+  page Apparence se ferme. Le bouton `#fsw-lumo-toggle` installe ou retire l'interface ; l'état est
+  gardé dans `fsp-extras:lumo` (`on` ou `off`, donc inclus dans la sauvegarde FS Plus). La palette
+  (`Ctrl+K`) a aussi l'action « Interface Lumo : installer ou retirer ».
+- **Fonctionnement** : l'attribut `html[data-fs-lumo]` active le thème sombre violet (variables CSS
+  de l'application, fond quasi noir, halo dégradé derrière l'accueil), la barre latérale arrondie
+  `#0f0f15` avec la marque `FranceStudent IA` et une mascotte chat SVG, et la classe `dark` sur
+  `<html>` (retirée au retrait si Lumo l'a ajoutée). Sur l'accueil, le bloc d'origine (logo, message,
+  réseaux sociaux) est masqué et remplacé par la mascotte et « Comment puis-je vous aider ? » ; la
+  saisie de l'application reste inchangée (déplacée au milieu par `applyHome`). Le module ajoute la
+  mention « Protégé par FranceStudent » sous la saisie, le pied de page (À propos, FranceStudent IA,
+  Aide) et l'illustration livres et cadeaux à droite. Le bouton violet « Nouvelle discussion » de la
+  barre latérale remplace la ligne d'origine et déclenche le même bouton. Décorations retirées et
+  attributs nettoyés au retrait ; le DOM de React est surveillé (MutationObserver + intervalle
+  600 ms) pour remettre les décorations si l'application les efface. Liquid Glass est masqué tant que
+  Lumo est actif.
 
 ## Compiler
 

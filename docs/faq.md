@@ -101,7 +101,7 @@ réautoriser. La ligne n'indique **À reconnecter** que si l'autorisation a ét�
 (clique alors sur **Reconnecter**). **Déconnecter** retire le serveur, le compte et les jetons.
 Seul ce serveur parle à GitHub (`github.com` et `api.github.com`).
 
-**Apps (186 apps, dont Canva, Notion, Figma, ElevenLabs, Sentry, Stripe, Atlassian, Trello, GitLab, Cloudflare, MongoDB Atlas, Railway, Brevo, Qonto, Wise...) :**
+**Apps (187 apps, dont Canva, Notion, Figma, ElevenLabs, Sentry, Stripe, Atlassian, Trello, GitLab, Cloudflare, MongoDB Atlas, Railway, Brevo, Qonto, Wise, Context7...) :**
 dans **Paramètres > MCP**, la section Apps présente ces apps dans une grille compacte de cartes,
 avec un bouton **Connecter** propre à FS Plus (la ligne Notion de l'application est reprise, les
 apps connectées passent en premier). Une barre **Rechercher une app…**, des filtres par catégorie
@@ -112,7 +112,7 @@ ligne Atlassian en double) sont masquées. Liste complète : Adalo, Affinity, Ah
 Arcade, AssemblyAI, Atlassian (Jira, Confluence), Attention, Attio, BambooHR, Basecamp, Baserow,
 Beehiiv, Better Stack, Braze, Brevo, Bright Data, Browserless, Buffer, Builder.io, Cal.com, Canva,
 Capacities, Circle, Circleback, CircleCI, Cision, Clerk, ClickHouse, ClickUp, Close, Cloudflare,
-Cloudinary, Coda, Cognism, Contentful, Convex, Craft, Crisp, Culture Amp, Customer.io, Datadog,
+Cloudinary, Coda, Cognism, Contentful, Context7, Convex, Craft, Crisp, Culture Amp, Customer.io, Datadog,
 DigitalOcean, Drip, Dropbox, ElevenLabs, Everhour, Evernote, Exa, fal.ai, Featurebase, Feedly,
 Fibery, Figma, Fireflies, Fly.io, Folk, Frame.io, Framer, Gamma, GitLab, GoCardless, Gorgias,
 Grafana, Granola, GrowthBook, HappyScribe, Harvest, Heptabase, Heroku, HeyGen, Honeycomb, Hootsuite,
@@ -186,13 +186,15 @@ seulement).
 Sous Windows, FS Plus pose un petit personnage sur le bureau : une fenêtre transparente, toujours
 au-dessus des autres fenêtres, qui laisse passer les clics partout ailleurs. Le personnage est l'un
 des 60 pets de FranceStudent IA : Ours, Lapin, Chat, Dinosaure, Renard, Pingouin, Chevalier, Robot
-facteur... Tous les personnages de l'application peuvent devenir le compagnon. Clique sur le bouton
-**patte** dans la barre du haut pour choisir le personnage (grille avec aperçus, recherche,
-catégories Tous, Animaux, Personnages, Robots et objets), régler sa **taille** (64 à 280 px),
-afficher ou couper les **bulles d'activité**, le renvoyer à sa place ou l'afficher / le masquer.
-**Tester** montre une bulle et une réaction d'exemple, **Réinitialiser** remet les réglages par
-défaut (Ours, 120 px, bulles).
-Le compagnon est affiché par défaut.
+facteur... Tous les personnages de l'application peuvent devenir le compagnon. Ses réglages sont
+dans **Paramètres > Personnalisation > Compagnon**, sous la grille des pets de l'application ; le
+bouton **patte** de la barre du haut ouvre directement cette page. Tu peux y choisir le personnage
+(grille avec aperçus, recherche, catégories Tous, Animaux, Personnages, Robots et objets), régler
+sa **taille** (64 à 280 px), afficher ou couper les **bulles d'activité**, le renvoyer à sa place
+ou l'afficher / le masquer. **Tester** montre une bulle et une réaction d'exemple,
+**Réinitialiser** remet les réglages par défaut (Ours, 120 px, bulles, compagnon masqué).
+Le compagnon est masqué par défaut : ouvre **Paramètres > Personnalisation > Compagnon** (ou le
+bouton **patte**), puis active **Afficher le compagnon sur le bureau**.
 
 Il suit l'activité réelle de l'IA dans l'application : au repos il cligne des yeux et regarde vers
 la souris ; quand l'IA réfléchit puis travaille, il s'anime avec une bulle « Réfléchit… » puis
@@ -261,6 +263,12 @@ Pour dessiner l'effet de verre. Il capture jusqu'à 4 fenêtres et, si un fond d
 (Wallpaper Engine, Lively...), ce fond en plus, pour le refléter en direct. Les images restent sur ta
 carte graphique, elles ne sont ni enregistrées ni envoyées. Si tu coupes Liquid Glass, la capture
 s'arrête.
+</details>
+
+<details>
+<summary><b>Comment changer l'apparence de l'interface ?</b></summary><br>
+
+Ouvre **Paramètres > Apparence** : choisis un thème, active **Liquid Glass** ou **FS Plus**, ou installe l'**interface Lumo** (thème sombre et violet avec une mascotte chat, une barre latérale arrondie et la saisie au centre). Le bouton **Installer** l'active et **Désinstaller** remet l'interface d'origine ; la commande existe aussi dans la palette (`Ctrl+K`).
 </details>
 
 <details>

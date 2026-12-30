@@ -231,6 +231,12 @@ pub const APPS: &[App] = &[
         scope: "openid offline_access",
     },
     App {
+        id: "context7",
+        name: "Context7",
+        url: "https://mcp.context7.com/mcp",
+        scope: "offline_access profile email",
+    },
+    App {
         id: "elevenlabs",
         name: "ElevenLabs",
         url: "https://api.elevenlabs.io/v1/mcp",
