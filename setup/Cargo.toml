@@ -1,6 +1,6 @@
 [package]
 name = "fs-plus-setup"
-version = "1.0.11"
+version = "1.0.12"
 description = "Installe ou retire FS Plus"
 edition = "2021"
 license = "MIT"

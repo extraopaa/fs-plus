@@ -224,7 +224,7 @@ comme serveur d'autorisation quand aucune métadonnée de ressource n'est publi�
 OpenID) → enregistrement dynamique du client (RFC 7591, `token_endpoint_auth_method` `none` si
 annoncé, sinon `client_secret_post`), ou, quand le serveur n'a pas de point d'enregistrement mais
 annonce `client_id_metadata_document_supported` (ElevenLabs), document client public (CIMD) :
-`client_id` = `https://extraopaa.github.io/fs-plus/oauth-client.json` (fichier
+`client_id` = `https://hugoberl.github.io/fs-plus/oauth-client.json` (fichier
 `docs/oauth-client.json`, hébergé par GitHub Pages), `token_endpoint_auth_method` `none`, et
 écoute sur l'un des ports fixes 47321 à 47324 déclarés dans le document (redirection identique
 exigée) → PKCE S256 et état aléatoires → ouverture du navigateur par le pont natif

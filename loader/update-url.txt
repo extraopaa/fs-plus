@@ -1,1 +1,1 @@
-https://raw.githubusercontent.com/extraopaa/fs-plus/main/updates
+https://raw.githubusercontent.com/hugoberl/fs-plus/main/updates

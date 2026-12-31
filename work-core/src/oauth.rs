@@ -1162,11 +1162,11 @@ pub fn app(id: &str) -> Option<&'static App> {
 }
 
 const CLIENT_NAME: &str = "FS Plus";
-const CLIENT_URI: &str = "https://github.com/extraopaa/fs-plus";
+const CLIENT_URI: &str = "https://github.com/hugoberl/fs-plus";
 /// Document client OAuth public (CIMD) : identifie FS Plus sans enregistrement dynamique.
 /// Il est hébergé par GitHub Pages depuis `docs/oauth-client.json` ; son `client_id` doit être
 /// exactement cette adresse.
-const CLIENT_METADATA_URL: &str = "https://extraopaa.github.io/fs-plus/oauth-client.json";
+const CLIENT_METADATA_URL: &str = "https://hugoberl.github.io/fs-plus/oauth-client.json";
 /// Ports locaux déclarés dans ce document : le serveur exige une redirection identique.
 const CLIENT_METADATA_PORTS: [u16; 4] = [47321, 47322, 47323, 47324];
 
@@ -2678,7 +2678,7 @@ mod tests {
         let open = |url: &str| -> Result<(), String> {
             assert!(url.starts_with("https://elevenlabs.io/app/oauth/authorize?"), "{url}");
             assert!(
-                url.contains("client_id=https%3A%2F%2Fextraopaa.github.io%2Ffs-plus%2Foauth-client.json"),
+                url.contains("client_id=https%3A%2F%2Fhugoberl.github.io%2Ffs-plus%2Foauth-client.json"),
                 "{url}"
             );
             assert!(url.contains("code_challenge_method=S256"), "{url}");

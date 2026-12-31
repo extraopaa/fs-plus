@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
   - name: Lire la FAQ
-    url: https://github.com/extraopaa/fs-plus/blob/main/docs/faq.md
+    url: https://github.com/hugoberl/fs-plus/blob/main/docs/faq.md
     about: Installation, autorisations, confidentialité et dépannage.
   - name: Consulter le guide d’utilisation
-    url: https://github.com/extraopaa/fs-plus/blob/main/docs/guide.md
+    url: https://github.com/hugoberl/fs-plus/blob/main/docs/guide.md
     about: Découvre le contrôle du PC, Work, Colocs et Planifier.

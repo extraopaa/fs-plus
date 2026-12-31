@@ -1,7 +1,7 @@
 {
-  "client_id": "https://extraopaa.github.io/fs-plus/oauth-client.json",
+  "client_id": "https://hugoberl.github.io/fs-plus/oauth-client.json",
   "client_name": "FS Plus",
-  "client_uri": "https://github.com/extraopaa/fs-plus",
+  "client_uri": "https://github.com/hugoberl/fs-plus",
   "redirect_uris": [
     "http://127.0.0.1:47321/callback",
     "http://127.0.0.1:47322/callback",
