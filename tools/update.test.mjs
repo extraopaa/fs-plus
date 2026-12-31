@@ -9,11 +9,6 @@ const key = createPublicKey({
   key: Buffer.from('302a300506032b6570032100' + read('loader/release.pub'), 'hex'),
   format: 'der', type: 'spki',
 });
-// Clé historique conservée uniquement pour valider l'annonce macOS v1.0.13 tant que macOS n'a pas été republié.
-const legacyMacKey = createPublicKey({
-  key: Buffer.from('302a300506032b657003210007e400231b23cd350d13f0e1eef9270ee5ae83602fad0ec8f481448bf0efd8a5', 'hex'),
-  format: 'der', type: 'spki',
-});
 
 test('versions des composants et adresse de mise à jour', () => {
   for (const dir of ['setup', 'mac', 'linux']) assert.equal(version(dir), version('loader'), dir);
@@ -30,7 +25,6 @@ for (const domain of ['fs-plus', 'fs-plus-mac']) {
     assert.match(hash, /^[a-f0-9]{64}$/);
     assert.match(sig, /^[a-f0-9]{128}$/);
     const payload = Buffer.from([domain, v, hash, page].join('\n'));
-    const expectedKey = domain === 'fs-plus-mac' && v === '1.0.13' ? legacyMacKey : key;
-    assert.ok(verify(null, payload, expectedKey, Buffer.from(sig, 'hex')), `Signature invalide : ${domain} ${v}`);
+    assert.ok(verify(null, payload, key, Buffer.from(sig, 'hex')), `Signature invalide : ${domain} ${v}`);
   });
 }
