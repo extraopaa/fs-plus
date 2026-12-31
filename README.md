@@ -8,11 +8,11 @@
 </p>
 
 <p align="center">
-  <a href="../../releases/download/v1.1.0/FS-Plus-Setup.exe"><strong>⬇ Télécharger pour Windows</strong></a>
+  <a href="../../releases/download/v1.1.0/FS-Plus-Setup.exe"><strong>⬇ Télécharger pour Windows (v1.1.0)</strong></a>
   &nbsp;&nbsp;·&nbsp;&nbsp;
-  <a href="../../releases/download/v1.1.0/FS-Plus-macOS.dmg"><strong>⬇ Télécharger pour macOS</strong></a>
+  <a href="../../releases/download/v1.0.13/FS-Plus-macOS.dmg"><strong>⬇ Télécharger pour macOS (v1.0.13)</strong></a>
   &nbsp;&nbsp;·&nbsp;&nbsp;
-  <a href="../../releases/download/v1.1.0/FS-Plus-Linux-x86_64.tar.gz"><strong>⬇ Télécharger pour Linux</strong></a>
+  <a href="#état-actuel-des-versions"><strong>Linux (non publié)</strong></a>
 </p>
 <p align="center">
   <a href="../../releases">Versions</a> ·
@@ -28,7 +28,7 @@
 fonctions à l’application déjà installée, sans modifier son fichier ni inclure son code.
 
 > [!NOTE]
-> FS Plus **1.1.0** a été testé avec FranceStudent IA 0.3.2 sur Windows 11, macOS et Linux. Le projet est indépendant de France Student.
+> FS Plus **1.1.0** fonctionne actuellement **uniquement sur Windows** (testé avec FranceStudent IA 0.3.2 sur Windows 11). Dernière version publiée pour macOS : **1.0.13**. Linux : aucun binaire précompilé publié pour l'instant (voir l'[état actuel des versions](#état-actuel-des-versions) en bas de page). Le projet est indépendant de France Student.
 
 ## Un espace qui te ressemble
 
@@ -61,7 +61,7 @@ Les réglages sont dans **Paramètres > Apparence**.
 ### Sur macOS
 
 1. Télécharge et installe d'abord [**FranceStudent IA pour macOS**](https://ia.francestudent.org/api/desktop/latest/macos), puis ferme-la.
-2. Télécharge [**FS-Plus-macOS.dmg**](../../releases/download/v1.1.0/FS-Plus-macOS.dmg), ouvre-le et glisse **FS Plus** dans Applications.
+2. Télécharge [**FS-Plus-macOS.dmg (v1.0.13)**](../../releases/download/v1.0.13/FS-Plus-macOS.dmg), ouvre-le et glisse **FS Plus** dans Applications.
 3. Au premier lancement, si macOS bloque avec **« Élément « FS Plus.app » non ouvert »** (l'application n'étant pas notariée par Apple) :
    - Clique sur **Terminé**, puis ouvre **Réglages Système > Confidentialité et sécurité** (en bas, section Sécurité) et clique sur **Ouvrir quand même**.
    - Ou en une commande dans le Terminal : `xattr -dr com.apple.quarantine "/Applications/FS Plus.app"`.
@@ -81,7 +81,7 @@ supprime **FS Plus** et le dossier `~/Library/Application Support/FS Plus`.
 ### Sur Linux
 
 1. Installe d'abord **FranceStudent IA pour Linux** (`.deb` ou `.AppImage`).
-2. Télécharge [**FS-Plus-Linux-x86_64.tar.gz**](../../releases/download/v1.1.0/FS-Plus-Linux-x86_64.tar.gz), extrais l'archive puis lance `./install.sh`.
+2. Aucune archive précompilée n'est encore publiée dans les Releases GitHub. En attendant, tu peux compiler localement avec `linux/build.sh` puis lancer `./install.sh` depuis `dist/linux/` (après extraction).
 3. Ouvre **FS Plus** depuis ton menu d'applications ou via `~/.local/bin/fs-plus`. Pour désinstaller : `./uninstall.sh`.
 
 ## Prendre en main FS Plus
@@ -127,3 +127,14 @@ adapté (voir `vendor/openmausbot/PORT.md`).
 Les formules de réfraction viennent de
 [LiquidGlass](https://github.com/ybouane/liquidglass) de ybouane (MIT).
 FranceStudent IA appartient à France Student et n'est pas inclus dans ce dépôt.
+
+## État actuel des versions
+
+> [!IMPORTANT]
+> **La version 1.1.0 fonctionne actuellement uniquement pour Windows.**
+
+| Système | Version disponible | Téléchargement | Mise à jour depuis une ancienne version |
+|---|---|---|---|
+| **Windows** | **`v1.1.0`** | [FS-Plus-Setup.exe](../../releases/download/v1.1.0/FS-Plus-Setup.exe) | Mise à jour in-app (`1.0.x` → `1.1.0` et versions futures) via l'annonce signée `updates/fs-plus.txt`, ou en relançant directement `FS-Plus-Setup.exe` |
+| **macOS** | **`v1.0.13`** | [FS-Plus-macOS.dmg](../../releases/download/v1.0.13/FS-Plus-macOS.dmg) | La `v1.1.0` macOS n'est pas encore publiée dans les Releases |
+| **Linux** | **Aucune release publiée** | Compilation locale via `linux/build.sh` | Pas d'auto-update intégrée ; mise à jour manuelle via `./install.sh` |
