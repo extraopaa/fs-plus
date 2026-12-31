@@ -1,6 +1,6 @@
 //! Client HTTP(S) minimal pour les connexions OAuth et les serveurs MCP à distance.
 //!
-//! Windows : WinHTTP (proxy et certificats du PC). macOS : `/usr/bin/curl`. Aucune autre
+//! Windows : WinHTTP (proxy et certificats du PC). macOS et Linux : `/usr/bin/curl`. Aucune autre
 //! dépendance. Seules les adresses `https://` sont appelées, sauf les adresses de test sur ce
 //! PC (`http://127.0.0.1`, `http://localhost`, `http://[::1]`). Les redirections ne sont pas
 //! suivies par `request` (seul `get` les suit, jusqu'à 5).
@@ -121,11 +121,11 @@ pub fn request(
             body: Box::new(reply),
         })
     }
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     {
-        mac::request(method, url, headers, body, timeout)
+        curl::request(method, url, headers, body, timeout)
     }
-    #[cfg(not(any(windows, target_os = "macos")))]
+    #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
     {
         let _ = (method, url, headers, body, timeout);
         Err("unsupported platform".into())
@@ -352,8 +352,8 @@ mod win {
     }
 }
 
-#[cfg(target_os = "macos")]
-mod mac {
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+mod curl {
     use super::*;
     use std::io::Write;
     use std::path::PathBuf;
@@ -369,6 +369,18 @@ mod mac {
             "fsplus-net-{tag}-{}-{nanos}.tmp",
             std::process::id()
         ))
+    }
+
+    fn write_temp(path: &PathBuf, data: &[u8]) -> std::io::Result<()> {
+        use std::os::unix::fs::OpenOptionsExt;
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(path)?;
+        file.write_all(data).inspect_err(|_| {
+            let _ = std::fs::remove_file(path);
+        })
     }
 
     struct CurlBody {
@@ -438,11 +450,18 @@ mod mac {
             config.push_str(&format!("header = \"{clean}\"\n"));
         }
         let cfg = temp_file("cfg");
-        if let Err(e) = std::fs::write(&cfg, config) {
+        if let Err(e) = write_temp(&cfg, config.as_bytes()) {
             return Err(format!("network error: curl config: {e}"));
         }
         files.push(cfg.clone());
         let mut command = Command::new("/usr/bin/curl");
+        #[cfg(target_os = "linux")]
+        {
+            command.arg("-q"); // Ignorer la configuration curl personnelle.
+            if is_loopback(url) {
+                command.args(["--noproxy", "*"]);
+            }
+        }
         let secs = timeout.as_secs().max(1).to_string();
         command
             .args(["-sS", "-N", "--http1.1", "-i", "-A", "FS-Plus", "--max-time", &secs])
@@ -452,7 +471,7 @@ mod mac {
             .arg(method);
         if let Some(bytes) = body {
             let data = temp_file("body");
-            if let Err(e) = std::fs::write(&data, bytes) {
+            if let Err(e) = write_temp(&data, bytes) {
                 cleanup(&files);
                 return Err(format!("network error: curl body: {e}"));
             }

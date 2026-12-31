@@ -249,7 +249,7 @@ jobs:
           PAGE="https://github.com/${GITHUB_REPOSITORY}/releases/tag/v${VERSION}"
           KEY_PATH="$RUNNER_TEMP/release.key"
           trap 'rm -f "$KEY_PATH"' EXIT
-          printf '%s' "$FS_PLUS_RELEASE_KEY" | base64 --decode > "$KEY_PATH"
+          printf '%s' "$FS_PLUS_RELEASE_KEY" | tr -d '\r\n ' | base64 --decode > "$KEY_PATH"
           export FS_PLUS_KEY="$KEY_PATH"
           cargo build --release --manifest-path tools/sign/Cargo.toml
           SIGN=tools/sign/target/release/sign
