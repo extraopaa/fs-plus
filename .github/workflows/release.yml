@@ -204,3 +204,37 @@ jobs:
           if [[ "$TAG" == *-* ]]; then flags+=(--prerelease); fi
           gh release create "$TAG" release-assets/* --verify-tag \
             --title "FS Plus $TAG" --generate-notes "${flags[@]}"
+
+      - name: Signer et pousser les annonces de mise à jour (si FS_PLUS_RELEASE_KEY est défini)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FS_PLUS_RELEASE_KEY: ${{ secrets.FS_PLUS_RELEASE_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${FS_PLUS_RELEASE_KEY:-}" ]; then
+            echo "Secret FS_PLUS_RELEASE_KEY non configuré : signature automatique ignorée."
+            exit 0
+          fi
+          VERSION=$(awk -F'"' '/^version = / {print $2; exit}' loader/Cargo.toml)
+          PAGE="https://github.com/${GITHUB_REPOSITORY}/releases/tag/v${VERSION}"
+          KEY_PATH="$RUNNER_TEMP/release.key"
+          trap 'rm -f "$KEY_PATH"' EXIT
+          printf '%s' "$FS_PLUS_RELEASE_KEY" | base64 --decode > "$KEY_PATH"
+          export FS_PLUS_KEY="$KEY_PATH"
+          cargo build --release --manifest-path tools/sign/Cargo.toml
+          SIGN=tools/sign/target/release/sign
+          [ "$("$SIGN" key)" = "$(tr -d '\r\n' < loader/release.pub)" ]
+          "$SIGN" file "$VERSION" release-assets/msimg32.dll "$RUNNER_TEMP/fs-plus.txt" "$PAGE"
+          "$SIGN" mac "$VERSION" release-assets/fsplus.dylib "$RUNNER_TEMP/fs-plus-mac.txt" "$PAGE"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin main
+          git checkout -B main FETCH_HEAD
+          cp "$RUNNER_TEMP/fs-plus.txt" updates/fs-plus.txt
+          cp "$RUNNER_TEMP/fs-plus-mac.txt" updates/fs-plus-mac.txt
+          node --test tools/update.test.mjs
+          git add updates/fs-plus.txt updates/fs-plus-mac.txt
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: annonces signées v${VERSION}"
+            git push origin main
+          fi
