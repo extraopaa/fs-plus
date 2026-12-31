@@ -47,11 +47,14 @@ jobs:
           node-version: 22
 
       - name: Import Apple signing certificate (optional)
-        if: ${{ secrets.APPLE_CERT_P12 != '' && secrets.APPLE_CERT_PASSWORD != '' }}
         env:
           APPLE_CERT_P12: ${{ secrets.APPLE_CERT_P12 }}
           APPLE_CERT_PASSWORD: ${{ secrets.APPLE_CERT_PASSWORD }}
         run: |
+          if [ -z "${APPLE_CERT_P12:-}" ] || [ -z "${APPLE_CERT_PASSWORD:-}" ]; then
+            echo "No Apple signing certificate configured; skipping import."
+            exit 0
+          fi
           KEYCHAIN="$RUNNER_TEMP/fsplus-signing.keychain-db"
           echo "$APPLE_CERT_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
           security create-keychain -p "fsplus-ci" "$KEYCHAIN"
