@@ -606,7 +606,7 @@
     }
     sw.append(chatBtn, workBtn);
 
-    const winterBtn = U.iconButton('snowflake', t('Effet hiver', 'Winter effect'), () => toggleWinter(), 'fsw-winter-toggle');
+    const winterBtn = U.iconButton('sparkles', t('Effet Nouvel An', 'New Year effect'), () => toggleWinter(), 'fsw-winter-toggle');
     winterBtn.id = 'fsw-winter-toggle';
 
     let compBtn = null;
@@ -2224,7 +2224,7 @@
     { id: 'changes', icon: 'changes', hintFr: 'Voir les fichiers modifiés', hintEn: 'See modified files', run: () => setDock(true, 'changes') },
     { id: 'files', icon: 'files', hintFr: 'Voir les fichiers du projet', hintEn: 'See project files', run: () => setDock(true, 'files') },
     { id: 'actions', icon: 'actions', hintFr: "Voir les actions de l'IA", hintEn: 'See AI actions', run: () => setDock(true, 'actions') },
-    { id: 'agents', icon: 'users', hintFr: 'Suivre les sous-agents en direct (Équipe)', hintEn: 'Watch live sub-agents (Team)', run: () => { if (state.mode !== 'equipe') setMode('equipe'); setDock(true, 'agents'); } },
+    { id: 'agents', icon: 'users', hintFr: 'Suivre les sous-agents en direct (Orchestre)', hintEn: 'Watch live sub-agents (Orchestra)', run: () => { if (state.mode !== 'equipe') setMode('equipe'); setDock(true, 'agents'); } },
     { id: 'terminal', icon: 'terminal', hintFr: 'Ouvrir le terminal du projet', hintEn: 'Open project terminal', run: () => setDock(true, 'terminal') },
     { id: 'browse', icon: 'browse', hintFr: 'Ouvrir le navigateur intégré', hintEn: 'Open built-in browser', mac: false, run: () => setDock(true, 'browse') },
     { id: 'annuler', icon: 'undo', hintFr: 'Annuler la dernière modification', hintEn: 'Undo the last edit', run: () => undoLast() },
@@ -2641,12 +2641,15 @@
     else root.removeAttribute('data-fsp-colocs');
     if (plan) root.setAttribute('data-fsp-plan', '');
     else root.removeAttribute('data-fsp-plan');
-    applyDockWidth();
-    applyDockState();
     const showAgents = state.mode === 'equipe' || team.list.length > 0;
     const agentsTab = ui.dock.tabs.querySelector('.fsw-dtab[data-tab=agents]');
     if (agentsTab) agentsTab.hidden = !showAgents;
-    if (!showAgents && state.dockTab === 'agents') state.dockTab = 'activity';
+    if (!showAgents && state.dockTab === 'agents') {
+      state.dockTab = 'activity';
+      saveUi();
+    }
+    applyDockWidth();
+    applyDockState();
 
     const work = isWork() && !colocs && !plan && !nonChat;
     ui.top.chatBtn.setAttribute('aria-pressed', String(!work && !colocs && !plan));
@@ -2680,8 +2683,8 @@
     ui.top.winter.dataset.on = String(state.winter);
     ui.top.winter.setAttribute('aria-pressed', String(state.winter));
     const winterTitle = state.winter
-      ? t('Effet hiver activé (cliquer pour couper)', 'Winter effect on (click to turn off)')
-      : t('Effet hiver désactivé (cliquer pour activer)', 'Winter effect off (click to turn on)');
+      ? t('Effet Nouvel An activé (cliquer pour couper)', 'New Year effect on (click to turn off)')
+      : t('Effet Nouvel An désactivé (cliquer pour activer)', 'New Year effect off (click to turn on)');
     ui.top.winter.title = winterTitle;
     ui.top.winter.setAttribute('aria-label', winterTitle);
 
@@ -3693,7 +3696,7 @@
     const finished = team.list.filter((a) => a.status === 'done').length;
     const autoOn = isAutoRoute();
     const head = U.el('div', 'fsw-view-head');
-    head.append(U.el('b', '', total ? t(`Équipe (${finished}/${total})`, `Team (${finished}/${total})`) : t('Équipe multi-agents', 'Multi-agent team')));
+    head.append(U.el('b', '', total ? t(`Orchestre (${finished}/${total})`, `Orchestra (${finished}/${total})`) : t('Orchestre multi-agents', 'Multi-agent orchestra')));
     if (running) head.append(U.el('em', 'fsw-chip-mini', t(`${running} en cours`, `${running} running`)));
     const toolbar = U.el('div', 'fsw-team-toolbar');
     const routeBtn = U.button('', 'fsw-team-route', () => setAutoRoute(!autoOn));
@@ -3708,9 +3711,9 @@
     planFirstBtn.append(U.el('span', '', planOn ? t("Plan d'abord", 'Plan first') : t('Direct (sans plan)', 'Direct (no plan)')));
     toolbar.append(planFirstBtn);
     if (state.mode !== 'equipe') {
-      const eqBtn = U.button(t('Mode Équipe', 'Team mode'), 'fsw-btn fsw-btn-primary', () => {
+      const eqBtn = U.button(t('Mode Orchestre', 'Orchestra mode'), 'fsw-btn fsw-btn-primary', () => {
         setMode('equipe');
-        toast(t('Mode Équipe activé : Claude peut orchestrer plusieurs agents en parallèle.', 'Team mode on: Claude can orchestrate parallel sub-agents.'), 'ok');
+        toast(t('Mode Orchestre activé : Claude peut orchestrer plusieurs agents en parallèle.', 'Orchestra mode on: Claude can orchestrate parallel sub-agents.'), 'ok');
       });
       toolbar.append(eqBtn);
     }
@@ -3959,8 +3962,8 @@
       frag.append(
         U.note(
           t(
-            'Lance un ou plusieurs agents ci-dessus, ou passe en mode Équipe dans le chat pour que Claude découpe et orchestre le projet automatiquement.',
-            'Launch one or more agents above, or switch to Équipe mode in chat so Claude splits and orchestrates the project automatically.',
+            'Lance un ou plusieurs agents ci-dessus, ou passe en mode Orchestre dans le chat pour que Claude découpe et orchestre le projet automatiquement.',
+            'Launch one or more agents above, or switch to Orchestra mode in chat so Claude splits and orchestrates the project automatically.',
           ),
         ),
       );
@@ -4967,205 +4970,39 @@
     return refuse(step, 'Unknown fswork agent command. See: fswork agent help');
   }
 
-  // --- Effet hiver : petit bac à neige jouable sur une nouvelle conversation ---------------------
-  // Neige douce dans le fond du chat (derrière l'interface), congère arrondie posée sur le bord du champ de saisie et bonshommes de neige.
-  // On attrape la boule libre à la souris : on peut la lever, la lâcher (elle s'écrase en un petit
-  // monticule) ou la faire rouler sur la congère. En roulant, elle grossit, creuse un sillon, mange
-  // les monticules et renverse les bonshommes sur son passage. Un clic sur un bonhomme le fait
-  // s'effondrer en morceaux et laisse un tas ; un clic sur la congère y fait naître une petite
-  // boule. Quand tout est tombé, les bonshommes se reconstruisent tout seuls au bout d'un moment.
-  // L'accueil classique (logo, message, saisie) reste intact et le calque laisse passer la souris.
+  // --- Effet Nouvel An : feux d'artifice, confettis et badge 2027 ------------------------------
+  // Sur une nouvelle conversation : fusées qui explosent en gerbes multicolores, confettis dorés
+  // et argentés légers, clic dans le fond pour lancer un feu d'artifice, et pastille « Bonne année
+  // 2027 » cliquable au-dessus du champ de saisie pour déclencher une salve.
+  // Les noms internes (winter, buildWinter, applyWinter, toggleWinter) sont conservés pour rester
+  // compatibles avec la barre, le mode économie et les raccourcis existants.
 
   let winter = null;
   let winterMotionBound = false;
+  let winterClickBound = false;
   let winterWatchWrap = null;
   let winterResizeObserver = null;
 
-  const WINTER_W = 864;
-  const WINTER_H = 240;
-  const WINTER_DRIFT_Y = 174; // haut du bloc congère dans la scène (66 px de haut, collé au champ)
-  const WINTER_DRIFT_K = 66 / 80;
-  const WINTER_BALL_HOME = { x: 198, r: 22 };
-  const WINTER_BALL_NEW_R = 18;
-  const WINTER_BALL_GROW_R = 44;
-  const WINTER_BALL_MAX_R = 52;
-
-  const WINTER_DEFS =
-    '<svg width="0" height="0" aria-hidden="true" style="position:absolute"><defs>' +
-    '<radialGradient id="fsw-snow-grad" cx="36%" cy="28%" r="82%">' +
-    '<stop offset="0" stop-color="#ffffff"/><stop offset=".68" stop-color="#f4f6fa"/><stop offset="1" stop-color="#cbd4e3"/>' +
-    '</radialGradient>' +
-    '<linearGradient id="fsw-drift-grad" gradientUnits="userSpaceOnUse" x1="0" y1="20" x2="0" y2="112">' +
-    '<stop offset="0" stop-color="#ffffff"/><stop offset=".55" stop-color="#f1f4f9"/><stop offset="1" stop-color="#d5dce9"/>' +
-    '</linearGradient></defs></svg>';
-
-  const WINTER_BALL =
-    '<svg viewBox="0 0 54 54" aria-hidden="true">' +
-    '<circle cx="27" cy="27" r="26" fill="url(#fsw-snow-grad)"/>' +
-    '<path d="M12 38C20 44 34 44 42 38" fill="none" stroke="#c6d0e2" stroke-width="2" opacity=".6"/>' +
-    '<path d="M18 16C22 12 30 11 36 14" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" opacity=".8"/>' +
-    '</svg>';
-
-  const WINTER_SNOWMEN = [
-    {
-      name: 'left',
-      cls: 'fsw-sm-left',
-      fr: 'Faire tomber le bonhomme',
-      en: 'Knock the snowman down',
-      cx: 107,
-      w: 78,
-      h: 97,
-      dir: -1,
-      r: 24,
-      pileAmp: 9,
-      pileSigma: 24,
-      svg:
-        '<svg viewBox="0 0 90 112" aria-hidden="true">' +
-        '<circle cx="45" cy="83" r="26" fill="url(#fsw-snow-grad)"/>' +
-        '<circle cx="45" cy="40" r="19" fill="url(#fsw-snow-grad)"/>' +
-        '<circle cx="38.5" cy="36" r="2.4" fill="#23252b"/><circle cx="51.5" cy="36" r="2.4" fill="#23252b"/>' +
-        '<path d="M45 40L62 43.5L45 47Z" fill="#ef8a4b"/>' +
-        '<circle cx="34" cy="46" r="3.4" fill="#f1b3a8" opacity=".55"/><circle cx="56" cy="46" r="3.4" fill="#f1b3a8" opacity=".55"/>' +
-        '<circle cx="45" cy="72" r="2.7" fill="#2a2c33"/><circle cx="45" cy="84" r="2.7" fill="#2a2c33"/>' +
-        '<g class="fsw-arm fsw-arm-right" fill="none" stroke="#7a5136" stroke-width="3" stroke-linecap="round">' +
-        '<path d="M67 76C76 72 81 66 84 58M76 69l7-2M80 64l2-6"/></g>' +
-        '<g class="fsw-arm" fill="none" stroke="#7a5136" stroke-width="3" stroke-linecap="round">' +
-        '<path d="M23 76C14 72 9 66 6 58M14 69l-7-2M10 64l-2-6"/></g>' +
-        '</svg>',
-    },
-    {
-      name: 'big',
-      cls: 'fsw-sm-big',
-      fr: 'Faire tomber le bonhomme',
-      en: 'Knock the snowman down',
-      cx: 680,
-      w: 92,
-      h: 115,
-      dir: -1,
-      r: 32,
-      pileAmp: 12,
-      pileSigma: 30,
-      svg:
-        '<svg viewBox="0 0 120 150" aria-hidden="true">' +
-        '<circle cx="60" cy="118" r="31" fill="url(#fsw-snow-grad)"/>' +
-        '<circle cx="60" cy="86" r="27" fill="url(#fsw-snow-grad)"/>' +
-        '<circle cx="60" cy="42" r="24" fill="url(#fsw-snow-grad)"/>' +
-        '<circle cx="51" cy="38" r="3.2" fill="#23252b"/><circle cx="69" cy="38" r="3.2" fill="#23252b"/>' +
-        '<circle cx="52" cy="37" r="1" fill="#fff"/><circle cx="70" cy="37" r="1" fill="#fff"/>' +
-        '<path d="M60 43L84 47.5L60 52Z" fill="#ef8a4b"/>' +
-        '<circle cx="43" cy="49" r="4.2" fill="#f1b3a8" opacity=".55"/><circle cx="77" cy="49" r="4.2" fill="#f1b3a8" opacity=".55"/>' +
-        '<circle cx="60" cy="74" r="3.1" fill="#2a2c33"/><circle cx="60" cy="88" r="3.1" fill="#2a2c33"/><circle cx="60" cy="102" r="3.1" fill="#2a2c33"/>' +
-        '<g class="fsw-arm fsw-arm-right" fill="none" stroke="#7a5136" stroke-width="3.4" stroke-linecap="round">' +
-        '<path d="M85 78C97 73 103 65 107 54M96 70l8-2M101 64l3-7"/></g>' +
-        '<g class="fsw-arm" fill="none" stroke="#7a5136" stroke-width="3.4" stroke-linecap="round">' +
-        '<path d="M35 78C23 73 17 65 13 54M24 70l-8-2M19 64l-3-7"/></g>' +
-        '</svg>',
-    },
-    {
-      name: 'scarf',
-      cls: 'fsw-sm-scarf',
-      fr: 'Faire tomber le bonhomme',
-      en: 'Knock the snowman down',
-      cx: 772,
-      w: 52,
-      h: 71,
-      dir: 1,
-      r: 17,
-      pileAmp: 8,
-      pileSigma: 19,
-      svg:
-        '<svg viewBox="0 0 70 96" aria-hidden="true">' +
-        '<circle cx="35" cy="68" r="22" fill="url(#fsw-snow-grad)"/>' +
-        '<circle cx="35" cy="30" r="15" fill="url(#fsw-snow-grad)"/>' +
-        '<circle cx="29.5" cy="27" r="2.1" fill="#23252b"/><circle cx="40.5" cy="27" r="2.1" fill="#23252b"/>' +
-        '<path d="M35 30L48 32.8L35 35.6Z" fill="#ef8a4b"/>' +
-        '<path d="M21 43C27 48 43 48 49 43L49 49C43 53 27 53 21 49Z" fill="#c8463a"/>' +
-        '<path d="M43 49L48 50L46 68L40 67Z" fill="#c8463a"/>' +
-        '<path d="M41 67v4M43 67v4M45 67v4" fill="none" stroke="#c8463a" stroke-width="1.6" stroke-linecap="round"/>' +
-        '<circle cx="35" cy="60" r="2.2" fill="#2a2c33"/><circle cx="35" cy="71" r="2.2" fill="#2a2c33"/>' +
-        '<g class="fsw-arm fsw-arm-right" fill="none" stroke="#7a5136" stroke-width="2.6" stroke-linecap="round">' +
-        '<path d="M55 62C62 58 66 53 68 45M62 55l5-1M65 51l1-5"/></g>' +
-        '</svg>',
-    },
-    {
-      name: 'tiny',
-      cls: 'fsw-sm-tiny',
-      fr: 'Faire tomber le bonhomme',
-      en: 'Knock the snowman down',
-      cx: 825,
-      w: 38,
-      h: 54,
-      dir: 1,
-      r: 12,
-      pileAmp: 6,
-      pileSigma: 15,
-      svg:
-        '<svg viewBox="0 0 48 68" aria-hidden="true">' +
-        '<circle cx="24" cy="49" r="16" fill="url(#fsw-snow-grad)"/>' +
-        '<circle cx="24" cy="22" r="10.5" fill="url(#fsw-snow-grad)"/>' +
-        '<circle cx="20.5" cy="20" r="1.6" fill="#23252b"/><circle cx="27.5" cy="20" r="1.6" fill="#23252b"/>' +
-        '<path d="M24 22L34 24L24 26Z" fill="#ef8a4b"/>' +
-        '<circle cx="24" cy="41" r="1.8" fill="#2a2c33"/><circle cx="24" cy="49" r="1.8" fill="#2a2c33"/>' +
-        '<path d="M9 45C4 42 2 38 1 33M39 45C44 42 46 38 47 33" fill="none" stroke="#7a5136" stroke-width="2.2" stroke-linecap="round"/>' +
-        '</svg>',
-    },
+  const NY_PALETTES = [
+    ['#ffd166', '#fff1c1', '#ff9f1c'],
+    ['#4cc9f0', '#a9def9', '#ffffff'],
+    ['#ff6b6b', '#ffd166', '#ffe5ec'],
+    ['#b388ff', '#e0c3fc', '#4cc9f0'],
+    ['#52ffa8', '#d8f3dc', '#ffd166'],
+    ['#f72585', '#ff99c8', '#fff1c1'],
   ];
+  const NY_CONFETTI_COLORS = ['#ffd166', '#fff1c1', '#ff6b6b', '#4cc9f0', '#b388ff', '#52ffa8', '#f72585'];
+  const NY_YEAR = (() => {
+    const now = new Date();
+    return now.getMonth() >= 10 ? now.getFullYear() + 1 : now.getFullYear();
+  })();
 
-  function winterBase(x) {
-    const raw = 46 + 9 * Math.sin(x / 86 + 0.4) + 4.5 * Math.sin(x / 34 + 1.2);
-    // Les extrémités s'affinent en douceur (comme les coins arrondis du champ de saisie).
-    const edge = Math.min(1, Math.min(x, WINTER_W - x) / 30);
-    const w = edge * edge * (3 - 2 * edge);
-    return 60 - (60 - raw) * w;
+  function nyPick(arr) {
+    return arr[Math.floor(Math.random() * arr.length)];
   }
 
-  // Somme des tas (positifs) et des creux (négatifs) à l'abscisse x.
-  function winterPile(x) {
-    let sum = 0;
-    for (const p of winter.piles) {
-      const dx = x - p.x;
-      sum += p.amp * Math.exp(-(dx * dx) / (2 * p.sigma * p.sigma));
-    }
-    return sum;
-  }
-
-  function winterSurfaceSvg(x) {
-    return Math.max(20, Math.min(72, winterBase(x) - winterPile(x)));
-  }
-
-  // Dessus de la neige (coordonnée de la scène) à l'abscisse x.
-  function winterSurfaceY(x) {
-    return WINTER_DRIFT_Y + winterSurfaceSvg(x) * WINTER_DRIFT_K;
-  }
-
-  // Congère : bord ondulé, coins bas arrondis comme ceux du champ de saisie, tas et sillons.
-  function winterDrawDrift() {
-    if (!winter || !winter.driftFill) return;
-    let top = `M0 ${winterSurfaceSvg(0).toFixed(1)}`;
-    for (let x = 6; x <= WINTER_W; x += 6) top += `L${x} ${winterSurfaceSvg(x).toFixed(1)}`;
-    winter.driftLine.setAttribute('d', top);
-    winter.driftFill.setAttribute('d', `${top}L${WINTER_W} 62Q${WINTER_W} 80 846 80L18 80Q0 80 0 62Z`);
-  }
-
-  // hold > 0 : le tas (ou le creux) tient quelques secondes puis se comble tout seul.
-  function winterAddPile(x, amp, sigma, hold) {
-    winter.piles.push({ x, amp: 0, target: amp, sigma, hold: hold || 0 });
-    winter.dirty = true;
-  }
-
-  // Sillon creusé par la boule qui roule : creux négatif, et les monticules traversés sont mangés.
-  function winterTrench(x, r) {
-    if (!winter) return;
-    for (const p of winter.piles) {
-      if (p.target > 0 && Math.abs(p.x - x) < r * 1.15) p.target = 0;
-    }
-    if (winter.piles.length > 84) {
-      const idx = winter.piles.findIndex((p) => p.target < 0 || p.amp < 0);
-      if (idx >= 0) winter.piles.splice(idx, 1);
-    }
-    const depth = 2.2 + r * 0.09;
-    winter.piles.push({ x, amp: 0, target: -depth, sigma: Math.max(9, r * 0.8), hold: 2.8 });
-    winter.dirty = true;
+  function nyRange(min, max) {
+    return min + Math.random() * (max - min);
   }
 
   function buildWinter() {
@@ -5173,449 +5010,194 @@
     layer.id = 'fsw-winter';
     layer.hidden = true;
     layer.setAttribute('aria-hidden', 'true');
-    layer.innerHTML = WINTER_DEFS;
 
     const stage = U.el('div', 'fsw-winter-stage');
-    const inner = U.el('div', 'fsw-winter-inner');
-
-    const drift = U.el('div', 'fsw-winter-drift');
-    drift.innerHTML =
-      '<svg viewBox="0 0 864 80" preserveAspectRatio="none" aria-hidden="true">' +
-      '<path class="fsw-drift-fill" fill="url(#fsw-drift-grad)"/>' +
-      // Bords de la congère qui retombent sur les coins du champ de saisie, comme un drap de neige.
-      '<path d="M0 58C12 54 28 58 34 72C38 84 34 98 25 108C19 115 9 113 5 102C1 92 0 76 0 58Z" fill="url(#fsw-drift-grad)"/>' +
-      '<path d="M864 58C852 54 836 58 830 72C826 84 830 98 839 108C845 115 855 113 859 102C863 92 864 76 864 58Z" fill="url(#fsw-drift-grad)"/>' +
-      '<path class="fsw-drift-line" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" opacity=".92"/>' +
-      '</svg>';
-
-    // Zone cliquable sur la bande de la congère : un clic y fait naître une petite boule.
-    const shelf = U.el('div', 'fsw-winter-shelf');
-    shelf.style.position = 'absolute';
-    shelf.style.left = '0';
-    shelf.style.top = `${WINTER_DRIFT_Y}px`;
-    shelf.style.width = `${WINTER_W}px`;
-    shelf.style.height = `${WINTER_H - WINTER_DRIFT_Y}px`;
-    shelf.style.zIndex = '1';
-    shelf.style.background = 'transparent';
-    shelf.style.pointerEvents = 'auto';
-    shelf.style.touchAction = 'none';
-    shelf.style.cursor = 'pointer';
-
-    const snowmen = [];
-    for (const sm of WINTER_SNOWMEN) {
-      const node = U.el('div', `fsw-snowman ${sm.cls}`);
-      node.title = t(sm.fr, sm.en);
-      node.innerHTML = sm.svg;
-      node.style.zIndex = '3';
-      const item = { ...sm, el: node, alive: true, hideTimer: 0, rebornTimer: 0, hopTimer: 0, knockTimer: 0, anim: null };
-      node.addEventListener('dragstart', (e) => e.preventDefault());
-      node.addEventListener('click', (e) => {
-        if (!e.isTrusted || !winter || !winter.visible || !item.alive) return;
-        // Effondrement immédiat en morceaux ; le bonhomme à écharpe laisse des bribes rouges.
-        winterKnock(item, 0);
-      });
-      snowmen.push(item);
-    }
-
-    const ball = U.el('div', 'fsw-winter-ball');
-    ball.title = t('Attraper la boule de neige', 'Grab the snowball');
-    ball.innerHTML = WINTER_BALL;
-    ball.style.zIndex = '4';
-    ball.style.touchAction = 'none';
-    if (ball.firstElementChild) ball.firstElementChild.style.transformOrigin = '50% 50%';
-    ball.addEventListener('dragstart', (e) => e.preventDefault());
-
-    inner.append(drift, shelf, ...snowmen.map((s) => s.el), ball);
-    stage.append(inner);
+    const badge = U.el('button', 'fsw-ny-badge');
+    badge.type = 'button';
+    badge.title = t('Lancer une salve du Nouvel An', 'Launch a New Year salvo');
+    badge.setAttribute('aria-label', t(`Bonne année ${NY_YEAR} : lancer une salve de feux d'artifice`, `Happy New Year ${NY_YEAR}: launch a fireworks salvo`));
+    const dot = U.el('span', 'fsw-ny-badge-dot');
+    const label = U.el('span', '', t(`Bonne année ${NY_YEAR} ✨`, `Happy New Year ${NY_YEAR} ✨`));
+    badge.append(dot, label);
+    badge.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (!winter || !winter.visible || winter.reduce) return;
+      nyLaunchSalvo(5);
+    });
+    stage.append(badge);
 
     const canvas = document.createElement('canvas');
-    canvas.className = 'fsw-winter-snow';
+    canvas.className = 'fsw-ny-canvas';
     layer.append(stage, canvas);
 
     winter = {
       layer,
       stage,
-      inner,
+      badge,
       canvas,
       ctx: null,
-      flakes: [],
-      sprite: null,
-      holes: [],
-      holesAt: 0,
-      bursts: [],
-      piles: [],
-      snowmen,
-      driftFill: drift.querySelector('.fsw-drift-fill'),
-      driftLine: drift.querySelector('.fsw-drift-line'),
-      shelf,
-      ball,
-      ballSvg: ball.firstElementChild,
-      free: {
-        x: WINTER_BALL_HOME.x,
-        y: 0,
-        r: WINTER_BALL_HOME.r,
-        spin: 0,
-        tx: WINTER_BALL_HOME.x,
-        ty: 0,
-        air: false,
-        dragging: false,
-        falling: false,
-        grounded: true,
-        vy: 0,
-        dir: 0,
-        trenchAcc: 0,
-        pointerId: -1,
-      },
-      raf: 0,
-      last: 0,
-      drawnAt: 0,
-      applied: '',
       w: 0,
       h: 0,
       dpr: 1,
-      left: 0,
-      top: 0,
-      anchorX: 0,
-      anchorY: 0,
-      scale: 1,
+      raf: 0,
+      drawnAt: 0,
       visible: false,
       reduce: false,
-      resetTimer: 0,
-      dirty: true,
+      applied: '',
+      holes: [],
+      rockets: [],
+      sparks: [],
+      confetti: [],
+      launchTimer: 0.35,
     };
+    document.body.append(layer);
+    nyBindClick();
+  }
 
-    // --- Attraper, lever, lâcher la boule libre ---------------------------------------------
-    ball.addEventListener('pointerdown', (e) => {
-      if (!e.isTrusted || e.button !== 0 || !winter || !winter.visible) return;
-      e.preventDefault();
-      const f = winter.free;
-      f.dragging = true;
-      f.falling = false;
-      f.vy = 0;
-      f.grounded = false;
-      f.pointerId = e.pointerId;
-      f.dir = 0;
-      f.trenchAcc = 0;
-      ball.hidden = false;
-      ball.classList.remove('is-returned');
-      ball.classList.add('is-dragging');
-      try {
-        ball.setPointerCapture(e.pointerId);
-      } catch (err) {}
-      const p = winterPointer(e);
-      winterAim(p.x, p.y);
+  function nySpawnRocket(targetX, targetY) {
+    if (!winter || !winter.visible || winter.reduce) return;
+    if (winter.rockets.length > 14) return;
+    const w = Math.max(1, winter.w);
+    const h = Math.max(1, winter.h);
+    const tx = typeof targetX === 'number' ? targetX : nyRange(w * 0.14, w * 0.86);
+    const ty = typeof targetY === 'number' ? targetY : nyRange(h * 0.12, h * 0.44);
+    const startX = clamp(tx + nyRange(-90, 90), 40, Math.max(40, w - 40));
+    const startY = h + 12;
+    const flight = nyRange(0.55, 0.88);
+    const gravity = 420;
+    const vx = (tx - startX) / flight;
+    const vy = (ty - startY - 0.5 * gravity * flight * flight) / flight;
+    const palette = nyPick(NY_PALETTES);
+    winter.rockets.push({
+      x: startX,
+      y: startY,
+      vx,
+      vy,
+      gravity,
+      age: 0,
+      life: flight,
+      color: palette[0],
+      palette,
+      trail: [],
     });
-    ball.addEventListener('pointermove', (e) => {
-      if (!winter || !winter.visible || !winter.free.dragging || e.pointerId !== winter.free.pointerId) return;
-      const p = winterPointer(e);
-      winterAim(p.x, p.y);
-    });
-    const endDrag = (e) => {
-      if (!winter || !winter.free.dragging) return;
-      const f = winter.free;
-      if (e && e.pointerId !== undefined && e.pointerId !== f.pointerId) return;
-      f.dragging = false;
-      f.pointerId = -1;
-      ball.classList.remove('is-dragging');
-      if (e && ball.hasPointerCapture?.(e.pointerId)) {
-        try {
-          ball.releasePointerCapture(e.pointerId);
-        } catch (err) {}
-      }
-      const surf = winterSurfaceY(f.x);
-      if (f.air || f.y < surf - f.r - 2) {
-        // Lâchée en l'air : elle tombe et s'écrase sur la congère.
-        f.air = true;
-        f.falling = true;
-        f.grounded = false;
-        f.vy = 0;
-        f.tx = f.x;
-        f.ty = f.y;
-      } else {
-        // Lâchée au sol : elle reste posée là où elle est.
-        f.air = false;
-        f.falling = false;
-        f.grounded = true;
-        f.tx = f.x;
-        f.ty = surf - f.r + 4;
-      }
-    };
-    ball.addEventListener('pointerup', endDrag);
-    ball.addEventListener('pointercancel', endDrag);
-
-    // Un clic sur la congère y fait apparaître (ou replacer) une petite boule.
-    shelf.addEventListener('pointerdown', (e) => {
-      if (!e.isTrusted || e.button !== 0 || !winter || !winter.visible) return;
-      e.preventDefault();
-      const p = winterPointer(e);
-      winterDropBall(p.x);
-    });
-
-    winterFreeReset();
-    winterDrawDrift();
-    return winter;
   }
 
-  // Coordonnées client → scène (864 x 240, avant mise à l'échelle).
-  function winterPointer(e) {
-    const r = winter.inner.getBoundingClientRect();
-    return {
-      x: ((e.clientX - r.left) / Math.max(1, r.width)) * WINTER_W,
-      y: ((e.clientY - r.top) / Math.max(1, r.height)) * WINTER_H,
-    };
-  }
-
-  // Positionne la boule libre (styles inline : left/top/width/height dans la scène).
-  function winterPlaceFree() {
-    if (!winter || !winter.ball) return;
-    const f = winter.free;
-    const b = winter.ball;
-    b.style.left = `${(f.x - f.r).toFixed(1)}px`;
-    b.style.top = `${(f.y - f.r).toFixed(1)}px`;
-    b.style.width = `${(f.r * 2).toFixed(1)}px`;
-    b.style.height = `${(f.r * 2).toFixed(1)}px`;
-    if (winter.ballSvg) winter.ballSvg.style.transform = `rotate(${f.spin.toFixed(1)}deg)`;
-  }
-
-  // Cible de la boule quand on la promène : en l'air si le pointeur est au-dessus de la congère,
-  // sinon elle roule sur la surface.
-  function winterAim(px, py) {
+  function nyExplode(x, y, palette) {
     if (!winter) return;
-    const f = winter.free;
-    f.tx = clamp(px, f.r, WINTER_W - f.r);
-    const surf = winterSurfaceY(f.tx);
-    if (py < surf - 8) {
-      f.air = true;
-      f.ty = clamp(py, f.r, surf - f.r - 8);
-    } else {
-      f.air = false;
-      f.ty = surf - f.r + 4;
-    }
-  }
-
-  // Un clic sur la congère : petite boule qui sort de la neige sous le pointeur.
-  function winterDropBall(px) {
-    if (!winter) return;
-    const f = winter.free;
-    const b = winter.ball;
-    if (f.dragging) {
-      if (b.hasPointerCapture?.(f.pointerId)) {
-        try {
-          b.releasePointerCapture(f.pointerId);
-        } catch (err) {}
-      }
-    }
-    f.dragging = false;
-    f.pointerId = -1;
-    b.classList.remove('is-dragging', 'is-returned');
-    f.r = WINTER_BALL_NEW_R;
-    f.x = clamp(px, f.r, WINTER_W - f.r);
-    f.y = winterSurfaceY(f.x) - f.r + 4;
-    f.tx = f.x;
-    f.ty = f.y;
-    f.spin = 0;
-    f.air = false;
-    f.falling = false;
-    f.vy = 0;
-    f.grounded = true;
-    f.dir = 0;
-    f.trenchAcc = 0;
-    b.hidden = false;
-    winterPlaceFree();
-    winterPuffAt(f.x, winterSurfaceY(f.x) - 4, 10, 0.8);
-    winterPulse(b);
-  }
-
-  // Remet la boule libre à sa position de départ.
-  function winterFreeReset() {
-    if (!winter) return;
-    const f = winter.free;
-    const b = winter.ball;
-    if (f.dragging && b.hasPointerCapture?.(f.pointerId)) {
-      try {
-        b.releasePointerCapture(f.pointerId);
-      } catch (err) {}
-    }
-    f.x = WINTER_BALL_HOME.x;
-    f.r = WINTER_BALL_HOME.r;
-    f.y = winterSurfaceY(f.x) - f.r + 4;
-    f.tx = f.x;
-    f.ty = f.y;
-    f.spin = 0;
-    f.air = false;
-    f.dragging = false;
-    f.falling = false;
-    f.grounded = true;
-    f.vy = 0;
-    f.dir = 0;
-    f.trenchAcc = 0;
-    f.pointerId = -1;
-    b.hidden = false;
-    b.classList.remove('is-dragging', 'is-returned');
-    winterPlaceFree();
-  }
-
-  // Gerbe de neige à des coordonnées de la scène (864 x 240, avant mise à l'échelle).
-  // biasX décale la gerbe sur le côté (par exemple dans le sens de la boule qui percute).
-  function winterPuffAt(ix, iy, count, power, biasX, color) {
-    if (!winter || !winter.ctx || !winter.visible || winter.reduce) return;
-    const cx = winter.anchorX + (ix - WINTER_W / 2) * winter.scale - winter.left;
-    const cy = winter.anchorY - (WINTER_H - iy) * winter.scale - winter.top;
-    const bias = biasX || 0;
+    const colors = palette || nyPick(NY_PALETTES);
+    const style = Math.random();
+    const isRing = style < 0.25;
+    const isWillow = style >= 0.25 && style < 0.48;
+    const count = isRing ? 38 : isWillow ? 52 : 62;
+    if (winter.sparks.length > 900) winter.sparks.splice(0, winter.sparks.length - 700);
     for (let i = 0; i < count; i++) {
-      const a = Math.random() * Math.PI * 2;
-      const speed = (30 + Math.random() * 95) * power;
-      winter.bursts.push({
-        x: cx,
-        y: cy,
-        vx: Math.cos(a) * speed + bias * (0.55 + Math.random() * 0.6),
-        vy: Math.sin(a) * speed - 45 * power,
-        r: 1.5 + Math.random() * 2.6,
-        life: 0.5 + Math.random() * 0.45,
+      const angle = (Math.PI * 2 * i) / count + nyRange(-0.08, 0.08);
+      const speed = isRing
+        ? nyRange(125, 145)
+        : isWillow
+          ? nyRange(55, 175)
+          : nyRange(45, 220);
+      const color = isWillow ? '#ffd166' : nyPick(colors);
+      winter.sparks.push({
+        x,
+        y,
+        px: x,
+        py: y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        drag: isWillow ? 0.962 : 0.945,
+        gravity: isWillow ? 155 : 195,
         age: 0,
-        color: color || '#ffffff',
+        life: isWillow ? nyRange(1.25, 1.85) : nyRange(0.72, 1.3),
+        r: nyRange(1.5, 2.8),
+        color,
+        twinkle: Math.random() < 0.35,
+      });
+    }
+    for (let i = 0; i < 10; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = nyRange(15, 65);
+      winter.sparks.push({
+        x,
+        y,
+        px: x,
+        py: y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        drag: 0.92,
+        gravity: 80,
+        age: 0,
+        life: nyRange(0.32, 0.55),
+        r: nyRange(2.0, 3.2),
+        color: '#fff8e1',
+        twinkle: true,
       });
     }
   }
 
-  // Bascule d'un bonhomme percuté par la boule : il part dans le sens de la boule, tourne,
-  // rebondit une fois puis s'affaisse. Passe par l'API Web Animations pour ne pas dépendre
-  // des styles ; si elle manque, la classe .is-down fait la chute simple.
-  function winterTumble(sm, push) {
-    const svg = sm.el.firstElementChild;
-    if (!svg || !svg.animate || winter.reduce) return 0;
-    if (sm.anim) sm.anim.cancel();
-    svg.style.animation = 'none';
-    const dx = push * sm.w;
-    const tilt = push * (sm.w > 60 ? 74 : 86);
-    const hop = Math.max(8, Math.round(sm.h * 0.12));
-    const drop = Math.max(6, Math.round(sm.h * 0.16));
-    sm.anim = svg.animate([
-      { transform: 'translate(0, 0) rotate(0deg) scale(1, 1)', opacity: 1, offset: 0 },
-      { transform: `translate(${(dx * 0.28).toFixed(1)}px, ${-hop}px) rotate(${(tilt * 0.32).toFixed(1)}deg) scale(1.05, 0.95)`, opacity: 1, offset: 0.24 },
-      { transform: `translate(${(dx * 0.62).toFixed(1)}px, 0px) rotate(${(tilt * 0.7).toFixed(1)}deg) scale(1.04, 0.88)`, opacity: 1, offset: 0.52 },
-      { transform: `translate(${(dx * 0.8).toFixed(1)}px, ${-hop * 0.3}px) rotate(${(tilt * 0.88).toFixed(1)}deg) scale(1.02, 0.92)`, opacity: 1, offset: 0.68 },
-      { transform: `translate(${dx.toFixed(1)}px, ${drop}px) rotate(${tilt.toFixed(1)}deg) scale(1, 0.72)`, opacity: 0.92, offset: 0.86 },
-      { transform: `translate(${(dx * 1.06).toFixed(1)}px, ${drop + 3}px) rotate(${(tilt * 1.08).toFixed(1)}deg) scale(0.86, 0.3)`, opacity: 0, offset: 1 },
-    ], { duration: 520, easing: 'cubic-bezier(.24, .62, .32, 1)', fill: 'forwards' });
-    return 520;
+  function isEcoOn() {
+    return document.documentElement.hasAttribute('data-fsp-eco');
   }
 
-  // Petit écrasement de la boule au moment de l'impact.
-  function winterPulse(node) {
-    const svg = node && node.firstElementChild;
-    if (!svg || !svg.animate || winter.reduce) return;
-    svg.animate([
-      { transform: 'scale(1.16, 0.86)' },
-      { transform: 'scale(0.97, 1.03)', offset: 0.55 },
-      { transform: 'scale(1, 1)' },
-    ], { duration: 280, easing: 'ease-out' });
-  }
-
-  // Remet un bonhomme à neuf : annule timers et animation de chute en cours.
-  function winterHeal(sm) {
-    clearTimeout(sm.hideTimer);
-    clearTimeout(sm.rebornTimer);
-    clearTimeout(sm.hopTimer);
-    clearTimeout(sm.knockTimer);
-    if (sm.anim) {
-      sm.anim.cancel();
-      sm.anim = null;
+  function nyLaunchSalvo(count = 5) {
+    if (!winter || !winter.visible || winter.reduce || isEcoOn()) return;
+    if (!winter.salvoTimers) winter.salvoTimers = [];
+    const w = Math.max(1, winter.w);
+    const h = Math.max(1, winter.h);
+    for (let i = 0; i < count; i++) {
+      const tid = setTimeout(() => {
+        if (!winter || !winter.visible || winter.reduce || isEcoOn()) return;
+        const frac = count > 1 ? 0.14 + (0.72 * i) / (count - 1) : 0.5;
+        nySpawnRocket(w * clamp(frac + nyRange(-0.05, 0.05), 0.1, 0.9), nyRange(h * 0.12, h * 0.36));
+      }, i * 190);
+      winter.salvoTimers.push(tid);
     }
-    const svg = sm.el.firstElementChild;
-    if (svg) {
-      svg.style.animation = '';
-      svg.style.transform = '';
-      svg.style.opacity = '';
-    }
-    sm.alive = true;
-    sm.el.hidden = false;
-    sm.el.classList.remove('is-down', 'is-hop', 'is-reborn');
   }
 
-  // push : sens de la poussée (0 pour un clic, +1/-1 pour la boule qui percute).
-  function winterKnock(sm, push) {
-    if (!winter || !sm.alive) return;
-    sm.alive = false;
-    clearTimeout(sm.hideTimer);
-    clearTimeout(sm.hopTimer);
-    sm.el.classList.remove('is-hop', 'is-reborn');
-    sm.el.classList.add('is-down');
-    const tumble = push ? winterTumble(sm, push) : 0;
-    sm.hideTimer = setTimeout(() => {
-      if (!sm.alive) sm.el.hidden = true;
-    }, tumble || 360);
-    winterAddPile(sm.cx, sm.pileAmp, sm.pileSigma);
-    const y = winterSurfaceY(sm.cx) - sm.h * 0.5;
-    winterPuffAt(sm.cx, y, push ? 20 : 16, push ? 1.3 : 1.05, push ? push * 110 : 0);
-    if (sm.name === 'scarf') winterPuffAt(sm.cx, y + 4, 7, 0.85, push ? push * 60 : 0, '#c8463a');
-    winterCheckClear();
-  }
-
-  // La boule qui roule (ou qui atterrit) percute les bonshommes qu'elle chevauche.
-  function winterBallHit(dir) {
-    if (!winter) return;
-    const f = winter.free;
-    const surf = winterSurfaceY(f.x);
-    if (f.y + f.r < surf - 16) return; // trop haut dans les airs
-    for (const sm of winter.snowmen) {
-      if (!sm.alive) continue;
-      if (Math.abs(f.x - sm.cx) < f.r + sm.w * 0.32) {
-        const push = Math.sign(sm.cx - f.x) || dir || 1;
-        winterKnock(sm, push);
-        winterPuffAt(sm.cx - push * sm.w * 0.12, winterSurfaceY(sm.cx) - sm.h * 0.55, 20, 1.45, push * 160);
-        f.r = Math.min(WINTER_BALL_MAX_R, f.r + 3);
-        if (!f.air && !f.falling) f.y = winterSurfaceY(f.x) - f.r + 4;
-        winterPulse(winter.ball);
-        winterPlaceFree();
+  function nyBindClick() {
+    if (winterClickBound) return;
+    winterClickBound = true;
+    window.addEventListener('fsw-extras:eco', () => applyWinter());
+    document.addEventListener('pointerdown', (e) => {
+      if (!e.isTrusted || e.button !== 0) return;
+      if (!winter || !winter.visible || winter.reduce || isEcoOn() || !state.winter || !isHome()) return;
+      const target = e.target;
+      if (target && target.closest && target.closest('button, a, input, textarea, select, [contenteditable="true"], [role="button"], [role="dialog"], .app-composer-bar, [data-sidebar="sidebar"], #fsw-topbar, #fsw-dock, .fsw-ex-overlay, .fsw-menu, #fsw-colocs, #fsw-plan, #fsw-comp-settings, .fsw-ny-badge')) {
+        return;
       }
-    }
+      nySpawnRocket(e.clientX, Math.min(e.clientY, Math.max(80, winter.h * 0.65)));
+    }, true);
   }
 
-  function winterCheckClear() {
-    if (!winter || !winter.visible || winter.resetTimer) return;
-    if (!winter.snowmen.every((s) => !s.alive)) return;
-    // Tout est tombé : les bonshommes se reconstruisent après un petit temps.
-    winter.resetTimer = setTimeout(() => {
-      if (!winter) return;
-      winter.resetTimer = 0;
-      winterResetSnowmen();
-    }, 2200);
+  function nyInitConfetti(w, h) {
+    const count = clamp(Math.round((w * h) / 42000), 22, 42);
+    winter.confetti = Array.from({ length: count }, () => ({
+      x: Math.random() * w,
+      y: Math.random() * h,
+      vx: nyRange(-10, 10),
+      vy: nyRange(22, 52),
+      w: nyRange(4.5, 7.5),
+      h: nyRange(2.4, 4.2),
+      angle: Math.random() * Math.PI * 2,
+      spin: nyRange(-3.2, 3.2),
+      sway: nyRange(12, 26),
+      phase: Math.random() * Math.PI * 2,
+      color: nyPick(NY_CONFETTI_COLORS),
+      alpha: nyRange(0.38, 0.72),
+    }));
   }
 
-  function winterResetSnowmen() {
-    if (!winter || !winter.visible) return;
-    for (const n of winter.inner.querySelectorAll('.fsw-roller')) n.remove();
-    for (const p of winter.piles) p.target = 0;
-    winterFreeReset();
-    winter.ball.classList.add('is-returned');
-    winter.snowmen.forEach((sm, i) => {
-      clearTimeout(sm.rebornTimer);
-      sm.rebornTimer = setTimeout(() => {
-        if (!winter || !winter.visible) return;
-        winterHeal(sm);
-        sm.el.classList.add('is-reborn');
-        sm.hideTimer = setTimeout(() => sm.el.classList.remove('is-reborn'), 640);
-        winterPuffAt(sm.cx, winterSurfaceY(sm.cx) - sm.h * 0.4, 8, 0.6);
-      }, 160 + i * 160);
-    });
-  }
-
-  // Remet la scène à zéro (quand on quitte l'accueil ou qu'on coupe l'effet).
   function winterClear() {
     if (!winter) return;
-    clearTimeout(winter.resetTimer);
-    winter.resetTimer = 0;
-    for (const n of winter.inner.querySelectorAll('.fsw-roller')) n.remove();
-    winter.piles = [];
-    winter.bursts = [];
-    winter.dirty = true;
-    for (const sm of winter.snowmen) winterHeal(sm);
-    winterFreeReset();
-    winterDrawDrift();
+    if (Array.isArray(winter.salvoTimers)) {
+      for (const tid of winter.salvoTimers) clearTimeout(tid);
+      winter.salvoTimers = [];
+    }
+    winter.rockets = [];
+    winter.sparks = [];
+    winter.launchTimer = 0.35;
   }
 
-  // Le réglage système peut changer en cours de route : on écoute le média une seule fois.
   function winterBindMotion() {
     if (winterMotionBound || !window.matchMedia) return;
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -5634,7 +5216,6 @@
     });
   }
 
-  // Le panneau de saisie bouge (transition, verre, panneau Work) : on replace la scène hiver.
   function winterWatch(wrap) {
     if (!wrap || winterWatchWrap === wrap) return;
     winterWatchWrap = wrap;
@@ -5652,29 +5233,6 @@
     }
   }
 
-  // Sprite de flocon doux (dégradé radial blanc → transparent), créé une seule fois.
-  function winterSprite() {
-    if (winter.sprite) return winter.sprite;
-    const sprite = document.createElement('canvas');
-    sprite.width = 64;
-    sprite.height = 64;
-    const g = sprite.getContext('2d');
-    if (!g) return null;
-    const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-    grad.addColorStop(0, 'rgba(255,255,255,1)');
-    grad.addColorStop(0.4, 'rgba(255,255,255,0.9)');
-    grad.addColorStop(0.72, 'rgba(255,255,255,0.32)');
-    grad.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = grad;
-    g.fillRect(0, 0, 64, 64);
-    winter.sprite = sprite;
-    return sprite;
-  }
-
-  // Zones d'interface devant lesquelles la neige ne tombe pas : bande du haut (barre FS Plus,
-  // boutons de fenêtre, en-tête), barre latérale (dépliée ou repliée), bloc d'accueil (logo,
-  // bonjour, sous-titre, réseaux) et champ de saisie. Les flocons ne restent visibles que dans
-  // le fond du chat : le texte et les champs restent propres.
   function winterHoles() {
     const holes = [];
     const add = (rect, pad) => {
@@ -5696,11 +5254,6 @@
       }
       add(box.getBoundingClientRect(), 4);
     }
-    const greet = [...document.querySelectorAll('div,p,h1,h2,h3')].find(
-      (e) => e.children.length === 0 && /^(Bonjour|Bonsoir|Hello)\b/.test((e.textContent || '').trim())
-    );
-    const welcome = greet?.closest('[class*="max-w-3xl"]');
-    if (welcome) add(welcome.getBoundingClientRect(), 12);
     const bar = document.querySelector('.app-composer-bar');
     if (bar) add(bar.getBoundingClientRect(), 8);
     return holes;
@@ -5710,157 +5263,126 @@
     if (!winter || !winter.ctx) return;
     const { ctx, w, h } = winter;
     ctx.clearRect(0, 0, w, h);
-    if (!winter.reduce) {
-      // Flocons ronds et flous (sprite en dégradé radial) : ils tombent doucement dans le fond
-      // du chat. Les trous de winter.holes découpent le canvas pour que la neige passe derrière
-      // l'interface (barre du haut, barre latérale, bloc d'accueil, champ de saisie).
-      const sprite = winterSprite();
+    if (winter.reduce) return;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, w, h);
+    for (const r of winter.holes) ctx.rect(r.x, r.y, r.w, r.h);
+    ctx.clip('evenodd');
+
+    for (const c of winter.confetti) {
+      c.y += c.vy * dt;
+      c.x += c.vx * dt;
+      c.phase += dt * 1.4;
+      c.angle += c.spin * dt;
+      if (c.y > h + 16) {
+        c.y = -12;
+        c.x = Math.random() * w;
+      }
+      if (c.x < -24) c.x = w + 18;
+      else if (c.x > w + 24) c.x = -18;
+      const dx = c.x + Math.sin(c.phase) * c.sway;
+      const flip = Math.cos(c.angle * 1.5);
       ctx.save();
-      ctx.beginPath();
-      ctx.rect(0, 0, w, h);
-      for (const r of winter.holes) ctx.rect(r.x, r.y, r.w, r.h);
-      ctx.clip('evenodd');
-      ctx.fillStyle = '#ffffff';
-      for (const f of winter.flakes) {
-        f.y += f.vy * dt;
-        f.x += f.vx * dt;
-        f.phase += f.spin * dt;
-        if (f.y > h + f.r + 6) {
-          f.y = -10 - f.r;
-          f.x = Math.random() * w;
-        }
-        if (f.x < -44) f.x = w + 40;
-        else if (f.x > w + 44) f.x = -40;
-        const x = f.x + Math.sin(f.phase) * f.sway;
-        ctx.globalAlpha = f.alpha;
-        if (sprite) {
-          ctx.drawImage(sprite, x - f.r, f.y - f.r, f.r * 2, f.r * 2);
-        } else {
+      ctx.translate(dx, c.y);
+      ctx.rotate(c.angle);
+      ctx.globalAlpha = c.alpha * (0.45 + 0.55 * Math.abs(flip));
+      ctx.fillStyle = c.color;
+      ctx.fillRect(-c.w / 2, (-c.h * flip) / 2, c.w, Math.max(1.2, Math.abs(c.h * flip)));
+      ctx.restore();
+    }
+
+    for (let i = winter.rockets.length - 1; i >= 0; i--) {
+      const r = winter.rockets[i];
+      r.trail.push({ x: r.x, y: r.y });
+      if (r.trail.length > 7) r.trail.shift();
+      r.age += dt;
+      r.vy += r.gravity * dt;
+      r.x += r.vx * dt;
+      r.y += r.vy * dt;
+      if (r.trail.length > 1) {
+        ctx.strokeStyle = r.color;
+        ctx.lineWidth = 2;
+        ctx.lineCap = 'round';
+        for (let j = 1; j < r.trail.length; j++) {
+          ctx.globalAlpha = (j / r.trail.length) * 0.65;
           ctx.beginPath();
-          ctx.arc(x, f.y, f.r * 0.55, 0, Math.PI * 2);
-          ctx.fill();
+          ctx.moveTo(r.trail[j - 1].x, r.trail[j - 1].y);
+          ctx.lineTo(r.trail[j].x, r.trail[j].y);
+          ctx.stroke();
         }
       }
-      ctx.restore();
-      ctx.globalAlpha = 1;
+      ctx.globalAlpha = 0.95;
+      ctx.fillStyle = '#fff8e1';
+      ctx.beginPath();
+      ctx.arc(r.x, r.y, 2.6, 0, Math.PI * 2);
+      ctx.fill();
+      if (r.age >= r.life) {
+        nyExplode(r.x, r.y, r.palette);
+        winter.rockets.splice(i, 1);
+      }
     }
-    for (let i = winter.bursts.length - 1; i >= 0; i--) {
-      const p = winter.bursts[i];
+
+    ctx.lineCap = 'round';
+    for (let i = winter.sparks.length - 1; i >= 0; i--) {
+      const p = winter.sparks[i];
       p.age += dt;
       if (p.age >= p.life) {
-        winter.bursts.splice(i, 1);
+        winter.sparks.splice(i, 1);
         continue;
       }
-      p.vy += 90 * dt;
+      p.px = p.x;
+      p.py = p.y;
+      const damp = Math.pow(p.drag, dt * 60);
+      p.vx *= damp;
+      p.vy = p.vy * damp + p.gravity * dt;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
-      ctx.globalAlpha = Math.max(0, 1 - p.age / p.life) * 0.9;
-      ctx.fillStyle = p.color || '#ffffff';
+      const tLeft = Math.max(0, 1 - p.age / p.life);
+      const twinkle = p.twinkle ? (0.45 + 0.55 * Math.sin(p.age * 38)) : 1;
+      ctx.globalAlpha = Math.pow(tLeft, 1.35) * 0.95 * twinkle;
+      ctx.strokeStyle = p.color;
+      ctx.lineWidth = Math.max(1, p.r * tLeft);
       ctx.beginPath();
-      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.moveTo(p.px, p.py);
+      ctx.lineTo(p.x, p.y);
+      ctx.stroke();
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, Math.max(0.8, p.r * 0.72 * tLeft), 0, Math.PI * 2);
       ctx.fill();
     }
+
+    ctx.restore();
     ctx.globalAlpha = 1;
   }
 
-  // La neige est lente : ~24 images par seconde suffisent pour rester douce et coûtent moins cher
-  // que 60. Les trous de l'interface sont recalculés par applyWinter (quand la mise en page
-  // change), plus par la boucle d'animation.
-  const WINTER_FRAME = 1000 / 24;
+  const WINTER_FRAME = 1000 / 36;
 
   function winterTick(now) {
-    if (!winter) return;
+    if (!winter || !winter.visible || winter.reduce || isEcoOn()) {
+      if (winter) winter.raf = 0;
+      return;
+    }
     winter.raf = requestAnimationFrame(winterTick);
-    if (!winter.visible || winter.reduce) return;
     const gap = now - winter.drawnAt;
     if (gap < WINTER_FRAME - 2) return;
     winter.drawnAt = now;
     const dt = Math.min(0.05, Math.max(0.001, gap / 1000));
-    winter.last = now;
-    const f = winter.free;
 
-    // Les tas et les creux poussent, se comblent ou fondent en douceur ; la congère suit.
-    for (let i = winter.piles.length - 1; i >= 0; i--) {
-      const p = winter.piles[i];
-      if (p.hold > 0) {
-        p.hold -= dt;
-        if (p.hold <= 0) {
-          p.hold = 0;
-          p.target = 0;
-        }
-      }
-      if (p.amp !== p.target) {
-        const k = p.target < 0 || p.amp < 0 ? Math.min(1, dt * 10) : Math.min(1, dt * 7);
-        p.amp += (p.target - p.amp) * k;
-        if (Math.abs(p.target - p.amp) < 0.06) p.amp = p.target;
-        winter.dirty = true;
-      }
-      if (p.amp === 0 && p.target === 0) winter.piles.splice(i, 1);
+    winter.launchTimer -= dt;
+    if (winter.launchTimer <= 0) {
+      nySpawnRocket();
+      if (Math.random() < 0.35) nySpawnRocket();
+      winter.launchTimer = nyRange(1.15, 2.35);
     }
 
-    // Boule libre : glisser, tomber, ou simplement posée sur la congère.
-    if (f.dragging) {
-      const k = winter.reduce ? 1 : Math.min(1, dt * 16);
-      const prevX = f.x;
-      f.x += (f.tx - f.x) * k;
-      f.y += (f.ty - f.y) * k;
-      f.x = clamp(f.x, f.r, WINTER_W - f.r);
-      if (f.air) {
-        f.y = Math.max(f.r, f.y);
-      } else {
-        // Elle roule sur la congère : rotation, croissance, sillon et percussions.
-        const d = f.x - prevX;
-        if (Math.abs(d) > 0.02) {
-          f.spin += (d / f.r) * 57.3;
-          f.dir = Math.sign(d);
-          if (f.r < WINTER_BALL_GROW_R) f.r = Math.min(WINTER_BALL_GROW_R, f.r + Math.abs(d) / 16);
-          f.trenchAcc += Math.abs(d);
-          if (f.trenchAcc > 9) {
-            f.trenchAcc = 0;
-            winterTrench((prevX + f.x) / 2, f.r);
-          }
-        }
-        f.y = winterSurfaceY(f.x) - f.r + 4;
-        winterBallHit(f.dir);
-      }
-      winterPlaceFree();
-    } else if (f.falling) {
-      f.vy += 1500 * dt;
-      f.y += f.vy * dt;
-      const surf = winterSurfaceY(f.x);
-      if (f.y >= surf - f.r + 4) {
-        // Atterrissage : petit monticule et gerbe, puis la boule reste libre.
-        f.y = surf - f.r + 4;
-        f.falling = false;
-        f.air = false;
-        f.grounded = true;
-        winterAddPile(f.x, Math.min(9, 2 + f.r * 0.16), Math.max(14, f.r * 1.25), 3.2);
-        winterPuffAt(f.x, surf - 4, Math.round(6 + f.r * 0.35), 0.85, f.dir * 40);
-        winterPulse(winter.ball);
-        winterBallHit(f.dir);
-        winterPlaceFree();
-      } else {
-        winterPlaceFree();
-      }
-    } else {
-      // Posée : elle suit la surface de la congère quand les tas poussent ou fondent.
-      const target = winterSurfaceY(f.x) - f.r + 4;
-      if (Math.abs(target - f.y) > 0.05) {
-        f.y += (target - f.y) * Math.min(1, dt * 9);
-        winterPlaceFree();
-      }
-    }
-
-    if (winter.dirty) {
-      winterDrawDrift();
-      winter.dirty = false;
-    }
     winterDraw(dt);
   }
 
   function winterStart() {
-    if (!winter || winter.raf) return;
-    winter.last = performance.now();
+    if (!winter || winter.raf || isEcoOn()) return;
     winter.drawnAt = 0;
     winter.raf = requestAnimationFrame(winterTick);
   }
@@ -5883,7 +5405,7 @@
       winter.visible = false;
       winter.applied = '';
     };
-    if (!state.winter || !isHome()) {
+    if (!state.winter || !isHome() || isEcoOn()) {
       off();
       return;
     }
@@ -5894,8 +5416,6 @@
     }
     winterBindMotion();
     const reduce = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
-    // Rien n'a bougé (fenêtre, panneau de saisie, barre latérale, réduction des animations) :
-    // pas de nouvelle mesure ni de nouveau découpage du canvas.
     const wr = wrap.getBoundingClientRect();
     const main = document.querySelector('main');
     const side = document.querySelector('[data-sidebar="sidebar"]');
@@ -5913,10 +5433,9 @@
     if (winter.visible && winter.applied === sig) return;
     winter.applied = sig;
     winter.reduce = reduce;
-    // Le vrai panneau de saisie (enfant le plus large de la barre sticky), pas ses marges.
+
     let pr = null;
     let area = 0;
-    let owner = null;
     const input = wrap.querySelector('textarea, input, [contenteditable="true"]');
     for (const child of wrap.children) {
       const r = child.getBoundingClientRect();
@@ -5926,56 +5445,27 @@
         area = a;
         pr = r;
       }
-      if (input && child.contains(input)) owner = r;
-    }
-    // Si le plus grand enfant ne contient pas le champ (plaque de verre), prends son panneau.
-    if (input && owner && pr) {
-      const fr = input.getBoundingClientRect();
-      if (fr.left < pr.left - 4 || fr.right > pr.right + 4 || fr.top < pr.top - 4 || fr.bottom > pr.bottom + 4) {
-        pr = owner;
+      if (input && child.contains(input)) {
+        pr = r;
+        break;
       }
-    } else if (input && owner && !pr) {
-      pr = owner;
     }
-    if (!pr) {
-      pr = {
-        left: wr.left + 16,
-        top: wr.top,
-        right: wr.right - 16,
-        bottom: wr.bottom,
-        width: Math.max(1, wr.width - 32),
-        height: wr.height,
-      };
-    }
+    if (!pr) pr = wr;
     if (pr.width < 40 || pr.top < 20) {
       off();
       return;
     }
-    const scale = Math.min(1, pr.width / WINTER_W);
-    winter.anchorX = pr.left + pr.width / 2;
-    // Congère posée sur le bord supérieur du panneau : elle déborde un peu du champ de saisie
-    // et ses bords retombent sur ses coins, comme un drap de neige.
-    winter.anchorY = pr.top + 4;
-    winter.scale = scale;
     winterWatch(wrap);
-    winter.stage.style.left = `${Math.round(winter.anchorX)}px`;
-    winter.stage.style.top = `${Math.round(winter.anchorY)}px`;
-    winter.inner.style.transform = `scale(${scale.toFixed(3)})`;
+    winter.stage.style.left = `${Math.round(pr.left + pr.width / 2)}px`;
+    winter.stage.style.top = `${Math.max(88, Math.round(pr.top))}px`;
     winter.layer.hidden = false;
     winter.visible = true;
-
-    // La neige tombe dans le fond du chat, derrière l'interface (voir winterHoles).
     winter.holes = winterHoles();
-    winter.holesAt = performance.now();
+
     const width = Math.max(1, window.innerWidth);
     const height = Math.max(1, window.innerHeight);
-    // Flocons doux et flous : le canvas est calculé en 0,75× puis étiré par le CSS (et non en 2×
-    // sur écran haute densité comme avant), soit environ 7 fois moins de pixels à effacer et
-    // redessiner à chaque image.
-    const dpr = 0.75;
+    const dpr = Math.min(1.25, window.devicePixelRatio || 1);
     const resized = winter.w !== width || winter.h !== height || winter.dpr !== dpr || !winter.ctx;
-    winter.left = 0;
-    winter.top = 0;
     if (resized) {
       winter.w = width;
       winter.h = height;
@@ -5990,24 +5480,7 @@
       const ctx = canvas.getContext('2d');
       winter.ctx = ctx;
       if (ctx) ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      // Trois familles de flocons doux (7 lointains, 2 moyens, 1 proche flou sur 10).
-      const count = winter.reduce ? 0 : clamp(Math.round((width * height) / 36000), 36, 52);
-      const between = (min, max) => min + Math.random() * (max - min);
-      winter.flakes = Array.from({ length: count }, (_, i) => {
-        const near = i % 10 === 9;
-        const mid = i % 10 === 7 || i % 10 === 8;
-        return {
-          x: Math.random() * width,
-          y: Math.random() * height,
-          r: near ? between(5.5, 8.5) : mid ? between(3.2, 4.6) : between(2.0, 3.4),
-          vy: near ? between(18, 30) : mid ? between(14, 24) : between(9, 18),
-          vx: near ? between(-6, 9) : mid ? between(-5, 8) : between(-4, 6),
-          sway: near ? between(14, 26) : mid ? between(10, 18) : between(5, 12),
-          phase: Math.random() * Math.PI * 2,
-          spin: near ? between(0.2, 0.5) : mid ? between(0.25, 0.6) : between(0.3, 0.8),
-          alpha: near ? between(0.1, 0.2) : mid ? between(0.25, 0.45) : between(0.5, 0.85),
-        };
-      });
+      nyInitConfetti(width, height);
     }
     if (winter.reduce) {
       winterStop();
@@ -6021,9 +5494,13 @@
     state.winter = !state.winter;
     store.set('winter', state.winter);
     refresh();
-    if (!state.winter) toast(t('Flocons coupés.', 'Snow off.'));
-    else if (isHome()) toast(t('Que la neige tombe !', 'Let it snow!'));
-    else toast(t('Flocons activés : ils apparaissent sur une nouvelle conversation.', 'Snow on: it shows on a new conversation.'));
+    if (!state.winter) toast(t("Feux d'artifice coupés.", 'Fireworks off.'));
+    else if (isHome()) {
+      toast(t(`Bonne année ${NY_YEAR} ! Clique dans le fond pour tirer des feux.`, `Happy New Year ${NY_YEAR}! Click the background to launch fireworks.`));
+      nyLaunchSalvo(3);
+    } else {
+      toast(t('Effet Nouvel An activé : visible sur une nouvelle conversation.', 'New Year effect on: shown on a new conversation.'));
+    }
   }
 
   // --- Export de la conversation en Markdown ---------------------------------------------------

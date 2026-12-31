@@ -143,7 +143,7 @@
     }
     notify(
       value
-        ? t('Mode économie activé : animations, neige et flous FS Plus coupés.', 'Economy mode on: FS Plus animations, snow and blurs turned off.')
+        ? t('Mode économie activé : animations, feux d’artifice et flous FS Plus coupés.', 'Economy mode on: FS Plus animations, fireworks and blurs turned off.')
         : t('Mode économie coupé.', 'Economy mode off.'),
       'ok',
     );
@@ -427,9 +427,9 @@
       id: 'winter',
       group: 'Apparence',
       groupEn: 'Appearance',
-      label: 'Activer ou couper l’effet hiver',
-      labelEn: 'Toggle winter effect',
-      keywords: ['neige', 'flocons', 'snow'],
+      label: 'Activer ou couper l’effet Nouvel An',
+      labelEn: 'Toggle New Year effect',
+      keywords: ['nouvel an', 'feux', 'artifice', 'confetti', '2027', 'fireworks', 'new year'],
     },
     {
       id: 'eco',
@@ -437,7 +437,7 @@
       groupEn: 'Appearance',
       label: 'Mode économie : activer ou couper',
       labelEn: 'Economy mode: on or off',
-      keywords: ['performance', 'animation', 'ralentissement', 'neige', 'flou'],
+      keywords: ['performance', 'animation', 'ralentissement', 'feux', 'artifice', 'flou'],
     },
     {
       id: 'lumo',
@@ -1043,14 +1043,14 @@
       fr: {
         title: 'Mode Work',
         body: [
-          'Work ouvre un espace de travail : agents (Plan, Build, Équipe, Codeur, Reviewer, Testeur), Activity, Changes, Files, Actions, Terminal, Sessions et Browse.',
+          'Work ouvre un espace de travail : agents (Plan, Build, Orchestre, Codeur, Reviewer, Testeur), Activity, Changes, Files, Actions, Terminal, Sessions et Browse.',
           'Le panneau Changes sait créer un commit, pousser la branche et ouvrir la page de comparaison GitHub. Les actions de l’IA peuvent être annulées une par une.',
         ],
       },
       en: {
         title: 'Work mode',
         body: [
-          'Work opens a workspace: agents (Plan, Build, Team, Coder, Reviewer, Tester), Activity, Changes, Files, Actions, Terminal, Sessions and Browse.',
+          'Work opens a workspace: agents (Plan, Build, Orchestra, Coder, Reviewer, Tester), Activity, Changes, Files, Actions, Terminal, Sessions and Browse.',
           'The Changes panel can create a commit, push the branch and open the GitHub comparison page. AI actions can be undone one by one.',
         ],
       },

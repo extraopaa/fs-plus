@@ -519,7 +519,7 @@
   }
 }
 
-/* --- Mode économie : animations, flocons et flous coupés -------------------------------------- */
+/* --- Mode économie : animations, feux d'artifice et flous coupés ------------------------------ */
 
 html[data-fsp-eco] .fsw-winter {
   display: none !important;

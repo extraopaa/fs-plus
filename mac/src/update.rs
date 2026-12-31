@@ -387,13 +387,29 @@ fn replace(bytes: &[u8]) -> Outcome<()> {
         file.with_extension("dylib.old"),
     );
     let text = |e: std::io::Error| format!("écriture impossible ({e})");
-    fs::write(&new, bytes).map_err(text)?;
-    let _ = fs::remove_file(&old);
-    fs::rename(&file, &old).map_err(text)?;
-    fs::rename(&new, &file).map_err(|e| {
-        let _ = fs::rename(&old, &file);
-        text(e)
-    })
+    use std::io::Write;
+    let permissions = fs::metadata(&file).map_err(text)?.permissions();
+    let new = new.with_extension(format!("new.{}", std::process::id()));
+    let mut staged = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&new)
+        .map_err(text)?;
+    let result = (|| {
+        staged.write_all(bytes)?;
+        staged.set_permissions(permissions)?;
+        staged.sync_all()?;
+        drop(staged);
+        if old.exists() {
+            fs::remove_file(&old)?;
+        }
+        fs::hard_link(&file, &old)?;
+        fs::rename(&new, &file)
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&new);
+    }
+    result.map_err(text)
 }
 
 fn get(url: &str, limit: usize) -> Outcome<Vec<u8>> {

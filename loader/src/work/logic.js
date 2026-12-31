@@ -20,7 +20,7 @@
       can: ['edit', 'run', 'other'],
     },
     equipe: {
-      label: 'Équipe',
+      label: 'Orchestre',
       hintFr: 'Un orchestrateur lance des sous-agents en parallèle',
       hintEn: 'One orchestrator runs sub-agents in parallel',
       can: [],
@@ -163,7 +163,7 @@
     get opus() { return bestModelFor('opus', 'claude', false); },
   };
 
-  // Sous-agents que l'orchestrateur d'Équipe peut lancer en parallèle (fswork agent).
+  // Sous-agents que l'orchestrateur d'Orchestre peut lancer en parallèle (fswork agent).
   const SUB_ROLES = {
     codeur: {
       label: 'Codeur',
@@ -269,7 +269,7 @@
     if (mode === 'plan') { tier = 'sonnet'; reason = 'Mode Plan'; }
     else if (mode === 'testeur') { tier = 'sonnet'; reason = 'Mode Testeur'; }
     else if (mode === 'reviewer') { tier = 'opus'; reason = 'Revue critique'; }
-    else if (mode === 'equipe' && role === 'orchestrateur' && complexity < 78) { tier = 'sonnet'; reason = 'Orchestration Équipe'; }
+    else if (mode === 'equipe' && role === 'orchestrateur' && complexity < 78) { tier = 'sonnet'; reason = 'Orchestration'; }
     else if (intent === 'doc' && complexity < 45) { tier = 'haiku'; reason = 'Doc / léger (éco)'; }
     else if (complexity >= 66 || (intent === 'code' && complexity >= 52) || isHard) { tier = 'opus'; reason = isMulti ? 'Complexe multi-étapes' : (intent === 'debug' ? 'Debug avancé' : 'Code / architecture'); }
     else if (complexity <= 30 && !isCode && !isDebug) { tier = 'haiku'; reason = 'Rapide (économie quota)'; }
@@ -389,7 +389,7 @@
       'Demande-moi avant toute action destructive. Pour voir ou tester une page web dans le navigateur ' +
       'intégré, lance `fswork browse help` avec run_command.)',
     equipe:
-      "\n\n(Mode Work, Équipe : tu es l'orchestrateur autonome d'une équipe multi-agents Claude sur FranceStudent. " +
+      "\n\n(Mode Work, Orchestre : tu es l'orchestrateur autonome d'une équipe multi-agents Claude sur FranceStudent. " +
       'Pour économiser le quota automatiquement, chaque rôle utilise le modèle Claude adapté : ' +
       '`codeur` et `reviewer` → Opus 5.6, `recherche`, `plan` et `testeur` → Sonnet 5.6, `doc` → Haiku 5.5 ' +
       '(tu peux aussi forcer un modèle avec `--model haiku|sonnet|opus`). ' +
@@ -431,7 +431,7 @@
   const WORK_HELP = [
     'Work mode commands (run them with run_command):',
     'fswork help                    show this help',
-    'fswork role <role>             switch role in Équipe mode: orchestrateur, codeur, testeur, reviewer',
+    'fswork role <role>             switch role in Orchestre mode: orchestrateur, codeur, testeur, reviewer',
     'fswork agent <role> [--model haiku|sonnet|opus] <task>  start a background sub-agent: codeur, recherche, doc, plan, testeur, reviewer',
     'fswork agent wait <id|all>     wait for the report of one sub-agent or of all sub-agents',
     'fswork agent list              list the sub-agents and their state',
@@ -440,7 +440,7 @@
   ].join('\n');
 
   const AGENT_HELP = [
-    'Sub-agents of Équipe mode (run them with run_command):',
+    'Sub-agents of Orchestre mode (run them with run_command):',
     'fswork agent <role> [--model haiku|sonnet|opus] <task>  roles: codeur (Opus), recherche (Sonnet), doc (Haiku), plan (Sonnet), testeur (Sonnet), reviewer (Opus)',
     'fswork agent wait <id|all>     wait for the report of one agent or of all agents',
     'fswork agent list              list the sub-agents and their state',
@@ -454,7 +454,7 @@
     return value.length > size ? `${value.slice(0, size)}\n…` : value;
   };
 
-  /// L'agent effectif selon le mode et, en Équipe, le rôle en cours.
+  /// L'agent effectif selon le mode et, en Orchestre, le rôle en cours.
   const effectiveAgent = (mode, role) =>
     mode === 'equipe' && role && role !== 'orchestrateur' && Object.hasOwn(AGENTS, role)
       ? role

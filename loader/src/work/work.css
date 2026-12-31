@@ -21,6 +21,11 @@ html[data-fsp-top] {
   display: none !important;
 }
 
+/* Masque le compagnon flottant integre a FranceStudent quand le compagnon de bureau FS Plus est actif. */
+html[data-fsp-desktop-comp="1"] [data-fsp-inapp-pet="1"] {
+  display: none !important;
+}
+
 #fsw-topbar,
 #fsw-dock,
 .fsw-menu,
@@ -2118,21 +2123,18 @@ html[data-lg-on] .fsw-toast {
   to { opacity: 1; }
 }
 
-/* --- Effet hiver : neige, congère et petits bonshommes jouables ----------------------------- */
+/* --- Effet Nouvel An : feux d'artifice, confettis et badge 2027 ----------------------------- */
 
 #fsw-winter-toggle[data-on=true] {
-  color: #e9a887;
+  color: #ffd166;
 }
 
 .fsw-winter {
   position: fixed;
   inset: 0;
-  /* Au-dessus de toute l'interface (barre 30, panneau 25) : la neige tombe devant tout,
-     sous les menus et les notifications. */
   z-index: 40;
   overflow: hidden;
   pointer-events: none;
-  font-family: Georgia, "Times New Roman", Times, serif;
 }
 
 .fsw-winter[hidden] {
@@ -2143,274 +2145,68 @@ html[data-lg-on] .fsw-toast {
   position: fixed;
   width: 0;
   height: 0;
-  z-index: 1;
-}
-
-.fsw-winter-inner {
-  position: absolute;
-  left: -432px;
-  bottom: 0;
-  width: 864px;
-  height: 240px;
-  transform-origin: 50% 100%;
-}
-
-.fsw-snowman {
-  position: absolute;
   z-index: 2;
+  pointer-events: none;
+}
+
+.fsw-ny-badge {
+  position: absolute;
+  left: 0;
+  bottom: 12px;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 209, 102, 0.38);
+  background: rgba(14, 16, 24, 0.62);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: #ffe8a3;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
   pointer-events: auto;
   cursor: pointer;
-  touch-action: none;
   user-select: none;
   -webkit-user-select: none;
-  /* Une seule ombre : les chaînes de drop-shadow sont recalculées à chaque changement. */
-  filter: drop-shadow(0 5px 9px rgba(0, 0, 0, .26));
-  transition: transform .16s ease, filter .16s ease;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.28), 0 0 18px rgba(255, 209, 102, 0.14);
+  transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
 }
 
-.fsw-snowman:hover {
-  transform: translateY(-2px);
-  filter: drop-shadow(0 9px 13px rgba(0, 0, 0, .3));
+.fsw-ny-badge:hover {
+  transform: translateX(-50%) translateY(-2px) scale(1.03);
+  border-color: rgba(255, 209, 102, 0.72);
+  background: rgba(20, 22, 34, 0.78);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.36), 0 0 26px rgba(255, 209, 102, 0.26);
 }
 
-.fsw-snowman.is-hop,
-.fsw-snowman.is-reborn {
-  transition: none;
+.fsw-ny-badge:active {
+  transform: translateX(-50%) translateY(0) scale(0.97);
 }
 
-.fsw-snowman.is-down {
-  pointer-events: none;
-  transition: none;
-}
-
-.fsw-snowman > svg {
-  display: block;
-  width: 100%;
-  height: auto;
-  overflow: visible;
-  transform-origin: 50% 100%;
-}
-
-.fsw-sm-left {
-  left: 68px;
-  top: 127px;
-  width: 78px;
-}
-
-.fsw-sm-big {
-  left: 634px;
-  top: 113px;
-  width: 92px;
-}
-
-.fsw-sm-scarf {
-  left: 746px;
-  top: 151px;
-  width: 52px;
-}
-
-.fsw-sm-tiny {
-  left: 806px;
-  top: 166px;
-  width: 38px;
-}
-
-.fsw-snowman.is-hop {
-  animation: fsw-winter-hop .62s cubic-bezier(.3, 1.3, .5, 1);
-}
-
-.fsw-snowman.is-down > svg {
-  animation: fsw-winter-crumple .34s ease-in forwards;
-}
-
-.fsw-snowman.is-reborn {
-  animation: fsw-winter-reborn .58s cubic-bezier(.2, 1.3, .4, 1);
-}
-
-.fsw-snowman.is-reborn > svg {
-  animation: none;
-}
-
-.fsw-arm {
-  transform-box: view-box;
-}
-
-.fsw-sm-left .fsw-arm-right {
-  transform-origin: 67px 76px;
-}
-
-.fsw-sm-big .fsw-arm-right {
-  transform-origin: 85px 78px;
-}
-
-.fsw-sm-scarf .fsw-arm-right {
-  transform-origin: 55px 62px;
-}
-
-.fsw-snowman:hover .fsw-arm-right {
-  animation: fsw-winter-wave .45s ease-in-out infinite alternate;
-}
-
-.fsw-winter-drift {
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  width: 864px;
-  height: 66px;
-  z-index: 0;
-  pointer-events: none;
-}
-
-.fsw-winter-drift svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-  filter: drop-shadow(0 5px 8px rgba(0, 0, 0, .22));
-}
-
-/* Zone cliquable de la congère : un clic y fait naître une boule de neige. */
-.fsw-winter-shelf {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 174px;
-  height: 66px;
-  z-index: 1;
-  pointer-events: auto;
-  cursor: pointer;
-  touch-action: none;
-  background: transparent;
-  border-radius: 0 0 12px 12px;
-}
-
-.fsw-winter-ball {
-  position: absolute;
-  left: 124px;
-  top: 176px;
-  width: 44px;
-  height: 44px;
-  z-index: 3;
-  pointer-events: auto;
-  cursor: grab;
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
-  transform-origin: 50% 50%;
-  will-change: transform;
-  filter: drop-shadow(0 4px 7px rgba(0, 0, 0, .26));
-  transition: translate .16s ease, scale .16s ease, filter .16s ease;
-}
-
-.fsw-winter-ball[hidden] {
-  display: none !important;
-}
-
-/* Survol : propriétés individuelles (translate/scale) pour ne pas écraser la rotation
-   de roulage appliquée en ligne par le script. */
-.fsw-winter-ball:hover {
-  translate: 0 -3px;
-  scale: 1.12;
-  filter: drop-shadow(0 8px 11px rgba(0, 0, 0, .3)) brightness(1.04);
-}
-
-.fsw-winter-ball:active {
-  translate: 0 0;
-  scale: .96;
-}
-
-.fsw-winter-ball.is-dragging {
-  cursor: grabbing;
-  translate: 0 -4px;
-  scale: 1.14;
-  transition: none;
-  filter: drop-shadow(0 11px 15px rgba(0, 0, 0, .32)) brightness(1.05);
-}
-
-.fsw-winter-ball.is-returned {
-  animation: fsw-winter-ball-return .5s cubic-bezier(.2, 1.4, .4, 1);
-}
-
-.fsw-winter-ball svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
-/* Boules de neige en mouvement (gérées par le script, dans la scène). */
-.fsw-roller {
-  position: absolute;
-  left: 0;
-  top: 0;
-  z-index: 4;
-  pointer-events: none;
-  will-change: transform;
-  transform-origin: 50% 50%;
-  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, .24));
-}
-
-.fsw-roller svg {
-  display: block;
-  width: 100%;
-  height: 100%;
+.fsw-ny-badge-dot {
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
+  background: #ffd166;
+  box-shadow: 0 0 8px #ffd166;
+  animation: fsw-ny-twinkle 1.6s ease-in-out infinite alternate;
 }
 
-.fsw-winter-snow {
+.fsw-ny-canvas {
   position: fixed !important;
   inset: 0;
-  /* Sous la scène (stage z-index 1) : les flocons tombent devant l'interface, mais ne
-     traversent ni la congère ni les bonshommes. */
   z-index: 0;
   display: block;
   pointer-events: none;
 }
 
-@keyframes fsw-winter-bob {
-  0%, 100% { transform: translateY(0) rotate(0deg); }
-  50% { transform: translateY(-3px) rotate(-1.2deg); }
-}
-
-@keyframes fsw-winter-peek {
-  0%, 74%, 100% { transform: translateY(0) rotate(0deg); }
-  82%, 90% { transform: translateY(9px) rotate(1.5deg) scaleY(.96); }
-}
-
-@keyframes fsw-winter-wave {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(-22deg); }
-}
-
-@keyframes fsw-winter-hop {
-  0% { transform: translateY(0) scale(1); }
-  28% { transform: translateY(-20px) scale(1.04) rotate(-3deg); }
-  55% { transform: translateY(0) scale(.97, 1.03) rotate(2deg); }
-  78% { transform: translateY(-6px) scale(1.01); }
-  100% { transform: translateY(0) scale(1); }
-}
-
-@keyframes fsw-winter-crumple {
-  0% { transform: translateY(0) scale(1) rotate(0deg); opacity: 1; }
-  32% { transform: translateY(-4px) scale(1.04, .84) rotate(-3deg); opacity: 1; }
-  58% { transform: translateY(10px) scale(1.08, .56) rotate(5deg); opacity: .96; }
-  82% { transform: translateY(22px) scale(.82, .24) rotate(11deg); opacity: .7; }
-  100% { transform: translateY(30px) scale(.58, .12) rotate(15deg); opacity: 0; }
-}
-
-@keyframes fsw-winter-reborn {
-  0% { transform: translateY(28px) scale(.32, .12); opacity: 0; }
-  38% { transform: translateY(-8px) scale(.72, 1.12); opacity: 1; }
-  62% { transform: translateY(2px) scale(1.1, .9); opacity: 1; }
-  82% { transform: translateY(-3px) scale(.98, 1.04); opacity: 1; }
-  100% { transform: translateY(0) scale(1); opacity: 1; }
-}
-
-/* Retour de la boule : propriétés individuelles pour ne pas gêner sa rotation en ligne. */
-@keyframes fsw-winter-ball-return {
-  0% { translate: 0 16px; scale: .35; opacity: 0; }
-  48% { translate: 0 -6px; scale: 1.1; opacity: 1; }
-  72% { translate: 0 1px; scale: .96; opacity: 1; }
-  100% { translate: 0 0; scale: 1; opacity: 1; }
+@keyframes fsw-ny-twinkle {
+  from { opacity: 0.45; transform: scale(0.85); }
+  to { opacity: 1; transform: scale(1.2); }
 }
 
 /* --- Animations ----------------------------------------------------------------------------- */
@@ -4731,30 +4527,13 @@ html[data-lg-on] .fsw-toast {
     animation: none !important;
   }
 
-  .fsw-snowman,
-  .fsw-snowman > svg,
-  .fsw-snowman .fsw-arm,
-  .fsw-winter-ball,
-  .fsw-winter-ball.is-returned {
+  .fsw-ny-badge,
+  .fsw-ny-badge-dot {
     animation: none !important;
     transition: none !important;
   }
 
-  .fsw-snowman:hover,
-  .fsw-winter-ball:hover,
-  .fsw-winter-ball:active,
-  .fsw-winter-ball.is-dragging {
-    transform: none !important;
-  }
-
-  .fsw-winter-ball:hover,
-  .fsw-winter-ball:active,
-  .fsw-winter-ball.is-dragging {
-    translate: none !important;
-    scale: none !important;
-  }
-
-  .fsw-winter-snow {
+  .fsw-ny-canvas {
     display: none !important;
   }
 

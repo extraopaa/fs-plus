@@ -3,8 +3,8 @@ name: macOS
 on:
   workflow_dispatch:
   push:
-    tags:
-      - "v*"
+    branches:
+      - main
     paths:
       - "mac/**"
       - "glass/**"

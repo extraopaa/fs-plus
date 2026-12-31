@@ -10,7 +10,9 @@ const sandbox = { window: {} };
 vm.runInNewContext(source, sandbox);
 const L = sandbox.window.fsWorkLogic;
 const plain = (value) => JSON.parse(JSON.stringify(value));
-const eq = (actual, expected, msg) => assert.deepEqual(plain(actual), plain(expected), msg);
+const eq = (actual, expected, msg) => msg === undefined
+  ? assert.deepEqual(plain(actual), plain(expected))
+  : assert.deepEqual(plain(actual), plain(expected), msg);
 
 const IPC = 'http://ipc.localhost/desktop_tools_run';
 const CHAT = 'https://api.francestudent.org/chats/';
@@ -38,7 +40,7 @@ test('chaque agent a ses droits', () => {
   }
 });
 
-test('Équipe : les droits suivent le rôle, orchestrateur en lecture seule', () => {
+test('Orchestre : les droits suivent le rôle, orchestrateur en lecture seule', () => {
   assert.equal(L.allowed('equipe', 'orchestrateur', 'edit_file'), false);
   assert.equal(L.allowed('equipe', 'orchestrateur', 'run_command'), false);
   assert.equal(L.allowed('equipe', 'codeur', 'edit_file'), true);
@@ -188,7 +190,8 @@ test('formatage : couleurs ANSI, durées, tailles, états', () => {
 });
 
 test('sous-agents : rôles, outils, libellés et consigne', () => {
-  eq(Object.keys(L.SUB_ROLES), ['plan', 'codeur', 'testeur', 'reviewer']);
+  eq(Object.keys(L.SUB_ROLES), ['codeur', 'recherche', 'doc', 'plan', 'testeur', 'reviewer']);
+  eq(L.subTools('recherche'), ['list_directory', 'read_file', 'search_files']);
   eq(L.subTools('plan'), ['list_directory', 'read_file', 'search_files']);
   eq(L.subTools('codeur'), ['list_directory', 'read_file', 'search_files', 'edit_file', 'write_file']);
   eq(L.subTools('testeur'), ['list_directory', 'read_file', 'search_files', 'run_command']);
@@ -205,25 +208,28 @@ test('sous-agents : rôles, outils, libellés et consigne', () => {
 });
 
 test('commandes fswork agent : lancer, attendre, lister, arrêter, refus', () => {
-  eq(L.parseFswork('fswork agent codeur Ajoute un bouton'), { kind: 'agent', op: 'start', role: 'codeur', task: 'Ajoute un bouton' });
-  eq(L.parseFswork('fswork agent start Testeur lance les tests'), { kind: 'agent', op: 'start', role: 'testeur', task: 'lance les tests' });
-  eq(L.parseFswork('fswork agent plan Analyse\nligne 2'), { kind: 'agent', op: 'start', role: 'plan', task: 'Analyse\nligne 2' });
+  eq(L.parseFswork('fswork agent codeur Ajoute un bouton'), { kind: 'agent', op: 'start', role: 'codeur', task: 'Ajoute un bouton', modelTier: '' });
+  eq(L.parseFswork('fswork agent start Testeur lance les tests'), { kind: 'agent', op: 'start', role: 'testeur', task: 'lance les tests', modelTier: '' });
+  eq(L.parseFswork('fswork agent plan Analyse\nligne 2'), { kind: 'agent', op: 'start', role: 'plan', task: 'Analyse\nligne 2', modelTier: '' });
+  eq(L.parseFswork('fswork agent doc --model Haiku Documente'), { kind: 'agent', op: 'start', role: 'doc', task: 'Documente', modelTier: 'haiku' });
   eq(L.parseFswork('fswork agent list'), { kind: 'agent', op: 'list' });
   eq(L.parseFswork('fswork agent wait 2'), { kind: 'agent', op: 'wait', target: 2 });
   eq(L.parseFswork('fswork agent wait all'), { kind: 'agent', op: 'wait', target: 'all' });
   eq(L.parseFswork('fswork agent wait'), { kind: 'agent', op: 'wait', target: 'all' });
   eq(L.parseFswork('fswork agent stop 3'), { kind: 'agent', op: 'stop', target: 3 });
   eq(L.parseFswork('fswork agent stop all'), { kind: 'agent', op: 'stop', target: 'all' });
-  assert.match(L.parseFswork('fswork agent').text, /fswork agent <role> <task>/);
+  assert.equal(L.parseFswork('fswork agent').text, L.AGENT_HELP);
   assert.match(L.parseFswork('fswork agent help').text, /fswork agent wait <id\|all>/);
   assert.match(L.parseFswork('fswork agent stop').message, /Usage: fswork agent stop <id\|all>/);
-  assert.match(L.parseFswork('fswork agent inconnu fais ceci').message, /Unknown sub-agent role: inconnu\. Roles: plan, codeur, testeur, reviewer/);
-  assert.match(L.parseFswork('fswork agent codeur').message, /Usage: fswork agent <plan\|codeur\|testeur\|reviewer> <task>/);
+  assert.equal(L.parseFswork('fswork agent inconnu fais ceci').message, 'Unknown sub-agent role: inconnu. Roles: codeur, recherche, doc, plan, testeur, reviewer');
+  assert.equal(L.parseFswork('fswork agent codeur').message, 'Usage: fswork agent <codeur|recherche|doc|plan|testeur|reviewer> [--model haiku|sonnet|opus] <task>');
   eq(L.parseFswork('fswork agent codeur   ').op, 'refuse');
   eq(L.parseFswork('fswork role codeur && dir').kind, 'unknown');
   assert.match(L.WORK_HELP, /fswork agent wait/);
   assert.match(L.NOTES.equipe, /fswork agent wait/);
-  assert.match(L.AGENT_HELP, /in the background/);
+  assert.match(L.AGENT_HELP, /Sub-agents of Orchestre mode/);
+  assert.ok(L.AGENT_HELP.includes('fswork agent <role> [--model haiku|sonnet|opus] <task>'));
+  assert.match(L.AGENT_HELP, /Start several agents before waiting/);
 });
 
 test('activité : tons, familles et cibles', () => {

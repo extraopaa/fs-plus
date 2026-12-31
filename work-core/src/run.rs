@@ -278,6 +278,9 @@ pub fn capture(root: &Path, command: &str, timeout_secs: u64) -> Result<Captured
                 if Instant::now() >= deadline {
                     timed_out = true;
                     kill_tree(pid);
+                    // Si taskkill échoue, ne pas attendre la fin naturelle du shell.
+                    #[cfg(windows)]
+                    let _ = child.kill();
                     break child.wait().ok();
                 }
                 std::thread::sleep(std::time::Duration::from_millis(20));
@@ -449,7 +452,10 @@ mod tests {
         let base = temp_dir("capture");
         std::fs::create_dir_all(&base).unwrap();
         let ok = capture(&base, "echo bonjour", 10).expect("capture");
-        assert_eq!(ok.code, Some(0));
+        assert_eq!(
+            ok.code, Some(0),
+            "timeout={}, durée={} ms, stderr={:?}", ok.timed_out, ok.duration_ms, ok.stderr
+        );
         assert!(ok.stdout.contains("bonjour"), "stdout : {:?}", ok.stdout);
         assert!(ok.stderr.is_empty(), "stderr : {:?}", ok.stderr);
         assert!(!ok.timed_out);

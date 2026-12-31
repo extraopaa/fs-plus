@@ -1,4 +1,4 @@
-FS Plus v1.1.0 pour FranceStudent IA (Linux)
+FS Plus pour FranceStudent IA (Linux)
 ============================================
 
 Installer

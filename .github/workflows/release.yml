@@ -1,0 +1,206 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag à publier (ex: v1.1.0). Laisser vide pour utiliser la référence courante."
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: wasm-bindgen 0.2.100
+        shell: pwsh
+        run: cargo install --locked wasm-bindgen-cli --version 0.2.100
+
+      - name: Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Build Windows
+        shell: pwsh
+        run: |
+          .\build.ps1
+          Copy-Item loader\target\release\msimg32.dll dist\msimg32.dll -Force
+
+      - name: Tests JS
+        shell: pwsh
+        run: node --test tools/work.test.mjs tools/update.test.mjs
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: |
+            dist/FS-Plus-Setup.exe
+            dist/msimg32.dll
+          if-no-files-found: error
+
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown, aarch64-apple-darwin, x86_64-apple-darwin
+
+      - name: wasm-bindgen 0.2.100
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/wasm-bindgen.tar.gz" \
+            https://github.com/rustwasm/wasm-bindgen/releases/download/0.2.100/wasm-bindgen-0.2.100-aarch64-apple-darwin.tar.gz
+          tar -xzf "$RUNNER_TEMP/wasm-bindgen.tar.gz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/wasm-bindgen-0.2.100-aarch64-apple-darwin" >> "$GITHUB_PATH"
+
+      - name: Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Import Apple signing certificate (optional)
+        env:
+          APPLE_CERT_P12: ${{ secrets.APPLE_CERT_P12 }}
+          APPLE_CERT_PASSWORD: ${{ secrets.APPLE_CERT_PASSWORD }}
+        run: |
+          if [ -z "${APPLE_CERT_P12:-}" ] || [ -z "${APPLE_CERT_PASSWORD:-}" ]; then
+            echo "No Apple signing certificate configured; skipping import."
+            exit 0
+          fi
+          KEYCHAIN="$RUNNER_TEMP/fsplus-signing.keychain-db"
+          echo "$APPLE_CERT_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "fsplus-ci" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "fsplus-ci" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/cert.p12" -P "$APPLE_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN"
+          security list-keychain -d user -s "$KEYCHAIN"
+          rm -f "$RUNNER_TEMP/cert.p12"
+
+      - name: Build macOS
+        env:
+          APPLE_SIGN_IDENTITY: ${{ secrets.APPLE_SIGN_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          chmod +x mac/build.sh
+          mac/build.sh
+
+      - name: Tests & vérification
+        run: |
+          cargo test --manifest-path work-core/Cargo.toml
+          node --test tools/work.test.mjs
+          cargo test --manifest-path mac/Cargo.toml
+          lipo -info dist/fsplus.dylib
+          codesign --verify --strict dist/fsplus.dylib
+          lipo -info "dist/mac/FS Plus.app/Contents/Resources/launcher"
+
+      - name: Upload macOS artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-macos
+          path: |
+            dist/mac/FS-Plus-macOS.dmg
+            dist/fsplus.dylib
+          if-no-files-found: error
+
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: wasm-bindgen 0.2.100
+        run: cargo install --locked wasm-bindgen-cli --version 0.2.100
+
+      - name: Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Build Linux
+        run: |
+          chmod +x linux/build.sh
+          linux/build.sh
+
+      - name: Tests
+        run: |
+          cargo test --manifest-path work-core/Cargo.toml
+          node --test tools/work.test.mjs
+          cargo test --manifest-path linux/Cargo.toml
+
+      - name: Upload Linux artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-linux
+          path: |
+            dist/linux/FS-Plus-Linux-x86_64.tar.gz
+            dist/libfsplus.so
+          if-no-files-found: error
+
+  publish:
+    needs: [windows, macos, linux]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Télécharger tous les artefacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Vérifier les six fichiers et générer SHA256SUMS.txt
+        run: |
+          set -euo pipefail
+          cd release-assets
+          mv mac/FS-Plus-macOS.dmg .
+          mv linux/FS-Plus-Linux-x86_64.tar.gz .
+          rmdir mac linux
+          files=(FS-Plus-Setup.exe msimg32.dll FS-Plus-macOS.dmg fsplus.dylib FS-Plus-Linux-x86_64.tar.gz libfsplus.so)
+          for file in "${files[@]}"; do test -s "$file"; done
+          for file in msimg32.dll fsplus.dylib; do test "$(stat -c %s "$file")" -le 31457280; done
+          version=$(awk -F'"' '/^version = / {print $2; exit}' ../loader/Cargo.toml)
+          echo "# FS Plus v$version" > SHA256SUMS.txt
+          sha256sum "${files[@]}" >> SHA256SUMS.txt
+          sha256sum --check SHA256SUMS.txt
+
+      - name: Publier ou mettre à jour la GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          VERSION=$(awk -F'"' '/^version = / {print $2; exit}' loader/Cargo.toml)
+          TAG="v${VERSION}"
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|rc)\.[0-9]+)?$ ]]
+          [[ -z "$INPUT_TAG" || "$INPUT_TAG" == "$TAG" ]]
+          [[ "$GITHUB_REF_TYPE" != tag || "$GITHUB_REF_NAME" == "$TAG" ]]
+          git fetch --no-tags origin "refs/tags/$TAG"
+          [[ "$(git rev-parse 'FETCH_HEAD^{commit}')" == "$(git rev-parse HEAD)" ]]
+          # Ne jamais remplacer les octets visés par une annonce déjà signée.
+          flags=()
+          if [[ "$TAG" == *-* ]]; then flags+=(--prerelease); fi
+          gh release create "$TAG" release-assets/* --verify-tag \
+            --title "FS Plus $TAG" --generate-notes "${flags[@]}"

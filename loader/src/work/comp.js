@@ -284,6 +284,58 @@
     }
   }
 
+  // --- Unification avec le compagnon intégré FranceStudent (pets-v2) ----------------------------
+
+  const PET_URL_RE = /\/pets-v2\/([a-z0-9-]+)-(?:directions|reactions|preview)\.webp/i;
+
+  function detectAppPet() {
+    // 1. Bouton radio officiel dans Paramètres > Personnalisation > Compagnon.
+    const checked = document.querySelector('input[name="pet-v2"]:checked');
+    if (checked && known(checked.value)) return checked.value;
+    // 2. Personnage déjà affiché dans la page (sprite /pets-v2/<id>-...).
+    for (const el of document.querySelectorAll('img[src*="/pets-v2/"], [style*="/pets-v2/"]')) {
+      if (el.closest('[role="dialog"]')) continue;
+      const src = el.tagName === 'IMG' ? (el.getAttribute('src') || '') : (el.style?.backgroundImage || '');
+      const m = PET_URL_RE.exec(src);
+      if (m && known(m[1])) return m[1];
+    }
+    return '';
+  }
+
+  function syncInAppPet() {
+    const desktopOn = Boolean(comp.on && !(env && env.isMac));
+    document.documentElement.dataset.fspDesktopComp = desktopOn ? '1' : '0';
+    if (!desktopOn) {
+      for (const tagged of document.querySelectorAll('[data-fsp-inapp-pet="1"]')) {
+        tagged.removeAttribute('data-fsp-inapp-pet');
+      }
+    } else {
+      // Repère le conteneur flottant du pet intégré (hors modales et hors conteneurs globaux) pour éviter tout doublon.
+      for (const el of document.querySelectorAll('img[src*="/pets-v2/"], [style*="/pets-v2/"]')) {
+        if (el.closest('[role="dialog"], #fsw-comp-settings')) continue;
+        let host = el;
+        let cur = el;
+        while (cur && cur !== document.body && cur !== document.documentElement) {
+          if (cur.tagName === 'MAIN' || cur.id === 'fsw-topbar' || cur.id === 'fsw-dock') break;
+          const rect = cur.getBoundingClientRect();
+          if (rect.width > 320 || rect.height > 320) break;
+          const pos = getComputedStyle(cur).position;
+          if (pos === 'fixed' || pos === 'absolute') host = cur;
+          cur = cur.parentElement;
+        }
+        if (host && host !== document.body) host.setAttribute('data-fsp-inapp-pet', '1');
+      }
+    }
+    const appPet = detectAppPet();
+    if (appPet && appPet !== comp.pet) {
+      comp.pet = appPet;
+      saveComp();
+      if (comp.on && sent && bridge()) {
+        post('config', configPayload(), true).catch((e) => env && env.report(e));
+      }
+    }
+  }
+
   // --- Bouton de la barre du haut ---------------------------------------------------------------
 
   function syncUi() {
@@ -292,6 +344,7 @@
       btn.dataset.on = String(Boolean(comp.on && !(env && env.isMac)));
       btn.setAttribute('aria-pressed', String(Boolean(comp.on && !(env && env.isMac))));
     }
+    syncInAppPet();
     renderState();
   }
 
@@ -540,8 +593,8 @@
       'p',
       'fsw-comp-credit',
       t(
-        "Compagnon : projet d'origine de leo51500 (intégré et adapté par FS Plus, non officiel).",
-        "Companion: original project by leo51500 (integrated and adapted by FS Plus, unofficial).",
+        "Unifié avec le compagnon FranceStudent : choisis ton personnage ci-dessus, active le mode bureau ici (l'ancien doublon dans la fenêtre est masqué automatiquement). Inspiré de leo51500.",
+        "Unified with FranceStudent's companion: pick your character above, enable desktop mode here (the in-app duplicate is automatically hidden). Inspired by leo51500.",
       ),
     );
     const creditLink = U.el('code', 'fsw-comp-url', PROJECT_URL);
@@ -551,7 +604,7 @@
     creditBtn.id = 'fsw-comp-credit-btn';
     foot.append(credit, creditLink, creditBtn);
 
-    box.append(head, lead, switchRow, petsSection, settingsSection, foot);
+    box.append(head, lead, switchRow, settingsSection, foot);
 
     dialog = {
       box,
@@ -613,10 +666,18 @@
     const check = () => {
       try {
         ensureMounted();
+        syncInAppPet();
       } catch (e) {
         if (env) env.report(e);
       }
     };
+    document.addEventListener('change', (e) => {
+      const target = e.target;
+      if (target && target.name === 'pet-v2' && known(target.value)) {
+        comp.pet = target.value;
+        applySettings();
+      }
+    }, true);
     const soon = () => {
       if (ensureTimer) return;
       ensureTimer = setTimeout(() => {

@@ -20,6 +20,14 @@ if (-not $env:CARGO_TARGET_DIR -and $PSScriptRoot -match '[^\x00-\x7F]') {
   $env:CARGO_TARGET_DIR = Join-Path $asciiBase 'fs-plus-target'
 }
 $targetDir = $env:CARGO_TARGET_DIR
+function PackageVersion($manifest) {
+  $match = [regex]::Match((Get-Content $manifest -Raw), '(?m)^version = "([^"]+)"')
+  if (-not $match.Success) { throw "Version introuvable : $manifest" }
+  $match.Groups[1].Value
+}
+if ((PackageVersion 'loader\Cargo.toml') -ne (PackageVersion 'setup\Cargo.toml')) {
+  throw 'Versions loader et setup incompatibles'
+}
 if (-not $SkipTests) {
   Run 'cargo test --manifest-path work-core\Cargo.toml'
 }
