@@ -4984,14 +4984,15 @@
   let winterResizeObserver = null;
 
   const NY_PALETTES = [
-    ['#ffd166', '#fff1c1', '#ff9f1c'],
-    ['#4cc9f0', '#a9def9', '#ffffff'],
-    ['#ff6b6b', '#ffd166', '#ffe5ec'],
-    ['#b388ff', '#e0c3fc', '#4cc9f0'],
-    ['#52ffa8', '#d8f3dc', '#ffd166'],
-    ['#f72585', '#ff99c8', '#fff1c1'],
+    ['#ffd166', '#fff3b0', '#ff9f1c', '#ffffff'],
+    ['#00f5d4', '#4cc9f0', '#9bf6ff', '#ffffff'],
+    ['#ff4d6d', '#ff8fa3', '#ffd166', '#fff0f3'],
+    ['#c77dff', '#e0aaff', '#4cc9f0', '#ffffff'],
+    ['#52ffa8', '#b7efc5', '#ffd166', '#ffffff'],
+    ['#ff2a85', '#ff85b3', '#ffe066', '#ffffff'],
+    ['#ff9f1c', '#ffbf69', '#ffffff', '#ff595e'],
   ];
-  const NY_CONFETTI_COLORS = ['#ffd166', '#fff1c1', '#ff6b6b', '#4cc9f0', '#b388ff', '#52ffa8', '#f72585'];
+  const NY_CONFETTI_COLORS = ['#ffd166', '#fff1c1', '#ff4d6d', '#4cc9f0', '#c77dff', '#52ffa8', '#ff2a85'];
   const NY_YEAR = (() => {
     const now = new Date();
     return now.getMonth() >= 10 ? now.getFullYear() + 1 : now.getFullYear();
@@ -5014,15 +5015,15 @@
     const stage = U.el('div', 'fsw-winter-stage');
     const badge = U.el('button', 'fsw-ny-badge');
     badge.type = 'button';
-    badge.title = t('Lancer une salve du Nouvel An', 'Launch a New Year salvo');
-    badge.setAttribute('aria-label', t(`Bonne année ${NY_YEAR} : lancer une salve de feux d'artifice`, `Happy New Year ${NY_YEAR}: launch a fireworks salvo`));
+    badge.title = t('Lancer un bouquet final du Nouvel An', 'Launch a New Year grand finale');
+    badge.setAttribute('aria-label', t(`Bonne année ${NY_YEAR} : lancer un bouquet final`, `Happy New Year ${NY_YEAR}: launch a grand finale`));
     const dot = U.el('span', 'fsw-ny-badge-dot');
     const label = U.el('span', '', t(`Bonne année ${NY_YEAR} ✨`, `Happy New Year ${NY_YEAR} ✨`));
     badge.append(dot, label);
     badge.addEventListener('click', (e) => {
       e.stopPropagation();
-      if (!winter || !winter.visible || winter.reduce) return;
-      nyLaunchSalvo(5);
+      if (!winter || !winter.visible || winter.reduce || isEcoOn()) return;
+      nyLaunchSalvo(9);
     });
     stage.append(badge);
 
@@ -5047,24 +5048,98 @@
       holes: [],
       rockets: [],
       sparks: [],
+      flashes: [],
+      smokes: [],
       confetti: [],
-      launchTimer: 0.35,
+      salvoTimers: [],
+      charPoints: {},
+      yearShowTimer: 8.0,
+      launchTimer: 0.22,
     };
     document.body.append(layer);
     nyBindClick();
   }
 
-  function nySpawnRocket(targetX, targetY) {
-    if (!winter || !winter.visible || winter.reduce) return;
-    if (winter.rockets.length > 14) return;
+  function nyUsableArea() {
+    const w = Math.max(1, winter ? winter.w : window.innerWidth);
+    const h = Math.max(1, winter ? winter.h : window.innerHeight);
+    let left = 0;
+    if (winter && Array.isArray(winter.holes)) {
+      for (const r of winter.holes) {
+        if (r.x <= 8 && r.w < w * 0.4 && r.h > 300) {
+          left = Math.max(left, r.x + r.w);
+        }
+      }
+    }
+    return { left, w: Math.max(240, w - left), h };
+  }
+
+  function nySampleCharPoints(ch) {
+    const key = String(ch || '');
+    if (winter && winter.charPoints && winter.charPoints[key]) return winter.charPoints[key];
+    const off = document.createElement('canvas');
+    const ow = 200;
+    const oh = 240;
+    off.width = ow;
+    off.height = oh;
+    const g = off.getContext('2d');
+    if (!g) return [];
+    g.clearRect(0, 0, ow, oh);
+    g.fillStyle = '#ffffff';
+    g.font = '900 190px "Segoe UI", system-ui, -apple-system, sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(key, ow / 2, oh / 2 + 8);
+    const data = g.getImageData(0, 0, ow, oh).data;
+    const pts = [];
+    const step = 8;
+    for (let y = 0; y < oh; y += step) {
+      for (let x = 0; x < ow; x += step) {
+        const a = data[(y * ow + x) * 4 + 3];
+        if (a > 128) {
+          pts.push({ dx: x - ow / 2, dy: y - oh / 2 });
+        }
+      }
+    }
+    if (winter) {
+      if (!winter.charPoints) winter.charPoints = {};
+      winter.charPoints[key] = pts;
+    }
+    return pts;
+  }
+
+  function nySpawnSmoke(x, y, color, big) {
+    if (!winter) return;
+    if (!Array.isArray(winter.smokes)) winter.smokes = [];
+    const puffs = 2;
+    for (let i = 0; i < puffs; i++) {
+      if (winter.smokes.length >= 36) winter.smokes.shift();
+      winter.smokes.push({
+        x: x + nyRange(-26, 26) * big,
+        y: y + nyRange(-18, 18) * big,
+        vx: nyRange(-9, 14),
+        vy: nyRange(-22, -9),
+        r0: nyRange(22, 38) * big,
+        maxR: nyRange(95, 165) * big,
+        age: 0,
+        life: nyRange(2.3, 3.6),
+        color: color || '#ffd166',
+        alpha: nyRange(0.08, 0.14),
+      });
+    }
+  }
+
+  function nySpawnRocket(targetX, targetY, forcedStyle) {
+    if (!winter || !winter.visible || winter.reduce || isEcoOn()) return;
+    if (winter.rockets.length > 22) return;
     const w = Math.max(1, winter.w);
     const h = Math.max(1, winter.h);
-    const tx = typeof targetX === 'number' ? targetX : nyRange(w * 0.14, w * 0.86);
-    const ty = typeof targetY === 'number' ? targetY : nyRange(h * 0.12, h * 0.44);
-    const startX = clamp(tx + nyRange(-90, 90), 40, Math.max(40, w - 40));
-    const startY = h + 12;
-    const flight = nyRange(0.55, 0.88);
-    const gravity = 420;
+    const tx = typeof targetX === 'number' ? targetX : nyRange(w * 0.12, w * 0.88);
+    const ty = typeof targetY === 'number' ? targetY : nyRange(h * 0.1, h * 0.42);
+    const startX = clamp(tx + nyRange(-130, 130), 36, Math.max(36, w - 36));
+    const startY = h + 14;
+    const flight = nyRange(0.52, 0.86);
+    const gravity = 460;
     const vx = (tx - startX) / flight;
     const vy = (ty - startY - 0.5 * gravity * flight * flight) / flight;
     const palette = nyPick(NY_PALETTES);
@@ -5078,59 +5153,463 @@
       life: flight,
       color: palette[0],
       palette,
+      style: forcedStyle || '',
       trail: [],
+      emberAcc: 0,
     });
   }
 
-  function nyExplode(x, y, palette) {
+  function nyPushSpark(spark) {
     if (!winter) return;
-    const colors = palette || nyPick(NY_PALETTES);
-    const style = Math.random();
-    const isRing = style < 0.25;
-    const isWillow = style >= 0.25 && style < 0.48;
-    const count = isRing ? 38 : isWillow ? 52 : 62;
-    if (winter.sparks.length > 900) winter.sparks.splice(0, winter.sparks.length - 700);
-    for (let i = 0; i < count; i++) {
-      const angle = (Math.PI * 2 * i) / count + nyRange(-0.08, 0.08);
-      const speed = isRing
-        ? nyRange(125, 145)
-        : isWillow
-          ? nyRange(55, 175)
-          : nyRange(45, 220);
-      const color = isWillow ? '#ffd166' : nyPick(colors);
-      winter.sparks.push({
+    if (winter.sparks.length >= 2600) winter.sparks.splice(0, 300);
+    winter.sparks.push(spark);
+  }
+
+  function nyCracklePop(x, y, color) {
+    for (let i = 0; i < 6; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = nyRange(24, 78);
+      nyPushSpark({
         x,
         y,
-        px: x,
-        py: y,
-        vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed,
-        drag: isWillow ? 0.962 : 0.945,
-        gravity: isWillow ? 155 : 195,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp,
+        drag: 0.9,
+        gravity: 130,
         age: 0,
-        life: isWillow ? nyRange(1.25, 1.85) : nyRange(0.72, 1.3),
-        r: nyRange(1.5, 2.8),
-        color,
-        twinkle: Math.random() < 0.35,
+        life: nyRange(0.22, 0.42),
+        r: nyRange(1.2, 2.0),
+        color: i % 2 === 0 ? '#fffbe6' : color,
+        twinkle: true,
+        crackle: false,
+        trail: [],
+        maxTrail: 3,
       });
     }
-    for (let i = 0; i < 10; i++) {
-      const angle = Math.random() * Math.PI * 2;
-      const speed = nyRange(15, 65);
-      winter.sparks.push({
+  }
+
+  function nyExplode(x, y, palette, forcedStyle) {
+    if (!winter) return;
+    const colors = palette || nyPick(NY_PALETTES);
+    const roll = Math.random();
+    const kind = forcedStyle || (
+      roll < 0.15 ? 'chrysanthemum' :
+      roll < 0.28 ? 'willow' :
+      roll < 0.40 ? 'doubleRing' :
+      roll < 0.51 ? 'star' :
+      roll < 0.61 ? 'palm' :
+      roll < 0.71 ? 'crossette' :
+      roll < 0.79 ? 'heart' :
+      roll < 0.87 ? 'spiral' :
+      roll < 0.93 ? 'waterfall' :
+      roll < 0.97 ? 'peony' :
+      'strobe'
+    );
+    const isChar = kind.startsWith('char:');
+    const big = clamp(Math.min(winter.w, winter.h) / 480, 1.35, 2.35);
+    const flashColor = isChar || kind === 'willow' || kind === 'waterfall' ? '#ffd166' : colors[0];
+
+    // Fumée pyrotechnique réaliste illuminée par l'explosion
+    nySpawnSmoke(x, y, flashColor, isChar ? big * 1.15 : big);
+
+    // Flash lumineux + onde de choc au point d'explosion
+    if (winter.flashes.length > 32) winter.flashes.shift();
+    winter.flashes.push({
+      x,
+      y,
+      age: 0,
+      life: isChar ? 0.68 : kind === 'willow' ? 0.58 : 0.44,
+      maxR: (isChar ? 210 : kind === 'willow' ? 165 : kind === 'palm' ? 150 : 135) * big,
+      color: flashColor,
+      ring: isChar || kind === 'doubleRing' || kind === 'star' || Math.random() < 0.5,
+    });
+
+    if (isChar) {
+      const ch = kind.slice(5);
+      const pts = nySampleCharPoints(ch);
+      const area = nyUsableArea();
+      const scale = clamp(Math.min((area.w * 0.195) / 110, (area.h * 0.42) / 145), 1.0, 3.0);
+      const vMult = 5.33 * scale;
+      for (let i = 0; i < pts.length; i++) {
+        const pt = pts[i];
+        nyPushSpark({
+          x,
+          y,
+          vx: pt.dx * vMult + nyRange(-10, 10),
+          vy: pt.dy * vMult + nyRange(-10, 10),
+          drag: 0.915,
+          gravity: 22,
+          age: 0,
+          life: nyRange(2.5, 3.4),
+          r: nyRange(2.6, 4.1),
+          color: i % 5 === 0 ? '#ffffff' : i % 2 === 0 ? '#fff3b0' : '#ffd166',
+          color2: '#ff9f1c',
+          twinkle: true,
+          strobe: i % 5 === 0,
+          crackle: i % 12 === 0,
+          trail: [],
+          maxTrail: 6,
+        });
+      }
+      // Halo d'étincelles dorées autour de la lettre géante
+      for (let i = 0; i < 24; i++) {
+        const a = (Math.PI * 2 * i) / 24 + nyRange(-0.1, 0.1);
+        const sp = nyRange(95, 165) * big;
+        nyPushSpark({
+          x,
+          y,
+          vx: Math.cos(a) * sp,
+          vy: Math.sin(a) * sp,
+          drag: 0.955,
+          gravity: 95,
+          age: 0,
+          life: nyRange(1.2, 1.85),
+          r: nyRange(1.6, 2.5),
+          color: '#ffd166',
+          color2: '#ff6b35',
+          twinkle: true,
+          crackle: false,
+          trail: [],
+          maxTrail: 7,
+        });
+      }
+      return;
+    }
+
+    if (kind === 'heart') {
+      const total = 88;
+      const c1 = '#ff4d6d';
+      const c2 = '#ff99c8';
+      for (let i = 0; i < total; i++) {
+        const a = (Math.PI * 2 * i) / total;
+        const hx = 16 * Math.pow(Math.sin(a), 3);
+        const hy = -(13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a));
+        nyPushSpark({
+          x,
+          y,
+          vx: (hx * 11.5 * big) + nyRange(-8, 8),
+          vy: (hy * 11.5 * big) + nyRange(-8, 8),
+          drag: 0.946,
+          gravity: 95,
+          age: 0,
+          life: nyRange(1.35, 1.9),
+          r: nyRange(2.1, 3.4),
+          color: i % 3 === 0 ? '#ffd166' : (i % 2 === 0 ? c1 : c2),
+          color2: '#ff9f1c',
+          twinkle: true,
+          crackle: i % 10 === 0,
+          trail: [],
+          maxTrail: 7,
+        });
+      }
+      return;
+    }
+
+    if (kind === 'spiral') {
+      const arms = 4;
+      const perArm = 24;
+      const rot = Math.random() * Math.PI * 2;
+      const spinDir = Math.random() < 0.5 ? 1 : -1;
+      for (let a = 0; a < arms; a++) {
+        for (let j = 0; j < perArm; j++) {
+          const frac = (j + 1) / perArm;
+          const angle = rot + (a * Math.PI * 2) / arms + frac * 1.45 * spinDir;
+          const sp = (45 + frac * 225) * big;
+          nyPushSpark({
+            x,
+            y,
+            vx: Math.cos(angle) * sp,
+            vy: Math.sin(angle) * sp,
+            drag: 0.954,
+            gravity: 115,
+            swirl: spinDir * 1.35,
+            age: 0,
+            life: nyRange(1.25, 1.9),
+            r: nyRange(1.9, 3.2),
+            color: colors[a % colors.length],
+            color2: '#ffd166',
+            twinkle: true,
+            crackle: j === perArm - 1,
+            trail: [],
+            maxTrail: 8,
+          });
+        }
+      }
+      return;
+    }
+
+    if (kind === 'waterfall') {
+      const count = 104;
+      for (let i = 0; i < count; i++) {
+        const frac = (i / (count - 1)) * 2 - 1;
+        const vx = (frac * 235 * big) + nyRange(-14, 14);
+        const vy = (-Math.abs(1 - frac * frac) * 100 * big) + nyRange(-20, 15);
+        nyPushSpark({
+          x,
+          y,
+          vx,
+          vy,
+          drag: 0.968,
+          gravity: 235,
+          age: 0,
+          life: nyRange(1.65, 2.5),
+          r: nyRange(1.8, 3.0),
+          color: i % 4 === 0 ? '#fffbe6' : '#ffd166',
+          color2: '#ff7b00',
+          twinkle: true,
+          crackle: false,
+          trail: [],
+          maxTrail: 11,
+        });
+      }
+      return;
+    }
+
+    if (kind === 'peony') {
+      const count = 104;
+      const cA = colors[0];
+      const cB = nyPick(NY_PALETTES)[0];
+      for (let i = 0; i < count; i++) {
+        const angle = (Math.PI * 2 * i) / count + nyRange(-0.07, 0.07);
+        const sp = nyRange(80, 245) * big;
+        nyPushSpark({
+          x,
+          y,
+          vx: Math.cos(angle) * sp,
+          vy: Math.sin(angle) * sp,
+          drag: 0.948,
+          gravity: 170,
+          age: 0,
+          life: nyRange(1.25, 1.9),
+          r: nyRange(2.2, 3.5),
+          color: cA,
+          color2: cB !== cA ? cB : '#52ffa8',
+          twinkle: true,
+          crackle: i % 8 === 0,
+          trail: [],
+          maxTrail: 7,
+        });
+      }
+      return;
+    }
+
+    if (kind === 'strobe') {
+      const count = 82;
+      for (let i = 0; i < count; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const sp = nyRange(45, 225) * big;
+        nyPushSpark({
+          x,
+          y,
+          vx: Math.cos(angle) * sp,
+          vy: Math.sin(angle) * sp,
+          drag: 0.925,
+          gravity: 55,
+          age: 0,
+          life: nyRange(1.5, 2.35),
+          r: nyRange(2.3, 3.8),
+          color: i % 2 === 0 ? '#ffffff' : nyPick(colors),
+          color2: '#ffd166',
+          twinkle: true,
+          strobe: true,
+          crackle: false,
+          trail: [],
+          maxTrail: 4,
+        });
+      }
+      return;
+    }
+
+    if (kind === 'willow') {
+      const count = 104;
+      for (let i = 0; i < count; i++) {
+        const angle = (Math.PI * 2 * i) / count + nyRange(-0.07, 0.07);
+        const speed = nyRange(65, 235) * big;
+        nyPushSpark({
+          x,
+          y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          drag: 0.966,
+          gravity: 165,
+          age: 0,
+          life: nyRange(1.65, 2.5),
+          r: nyRange(1.9, 3.3),
+          color: i % 4 === 0 ? '#fff3b0' : '#ffd166',
+          color2: '#ff8811',
+          twinkle: true,
+          crackle: i % 9 === 0,
+          trail: [],
+          maxTrail: 10,
+        });
+      }
+    } else if (kind === 'doubleRing') {
+      const outer = 64;
+      const inner = 36;
+      const c1 = colors[0];
+      const c2 = colors[1] || '#ffffff';
+      const tilt = nyRange(-0.45, 0.45);
+      for (let i = 0; i < outer; i++) {
+        const a = (Math.PI * 2 * i) / outer;
+        const sp = nyRange(185, 215) * big;
+        nyPushSpark({
+          x,
+          y,
+          vx: Math.cos(a) * sp,
+          vy: Math.sin(a) * sp,
+          drag: 0.948,
+          gravity: 155,
+          age: 0,
+          life: nyRange(1.15, 1.65),
+          r: nyRange(2.1, 3.2),
+          color: c1,
+          color2: '#ffd166',
+          twinkle: Math.random() < 0.4,
+          crackle: i % 7 === 0,
+          trail: [],
+          maxTrail: 7,
+        });
+      }
+      for (let i = 0; i < inner; i++) {
+        const a = (Math.PI * 2 * i) / inner;
+        const rx = Math.cos(a) * 118 * big;
+        const ry = Math.sin(a) * 62 * big;
+        const vx = rx * Math.cos(tilt) - ry * Math.sin(tilt);
+        const vy = rx * Math.sin(tilt) + ry * Math.cos(tilt);
+        nyPushSpark({
+          x,
+          y,
+          vx,
+          vy,
+          drag: 0.948,
+          gravity: 135,
+          age: 0,
+          life: nyRange(1.05, 1.5),
+          r: nyRange(1.9, 2.9),
+          color: c2,
+          twinkle: true,
+          crackle: false,
+          trail: [],
+          maxTrail: 6,
+        });
+      }
+    } else if (kind === 'star') {
+      const points = 5;
+      const total = 84;
+      const rot = nyRange(0, Math.PI * 2);
+      for (let i = 0; i < total; i++) {
+        const a = (Math.PI * 2 * i) / total;
+        const starWave = 0.55 + 0.45 * Math.cos(points * a);
+        const sp = (100 + starWave * 155) * big;
+        nyPushSpark({
+          x,
+          y,
+          vx: Math.cos(a + rot) * sp,
+          vy: Math.sin(a + rot) * sp,
+          drag: 0.946,
+          gravity: 150,
+          age: 0,
+          life: nyRange(1.1, 1.65),
+          r: nyRange(2.0, 3.3),
+          color: starWave > 0.75 ? '#ffffff' : nyPick(colors),
+          color2: '#ffd166',
+          twinkle: true,
+          crackle: false,
+          trail: [],
+          maxTrail: 7,
+        });
+      }
+    } else if (kind === 'palm') {
+      const arms = 20;
+      for (let i = 0; i < arms; i++) {
+        const a = (Math.PI * 2 * i) / arms + nyRange(-0.08, 0.08);
+        const sp = nyRange(185, 265) * big;
+        nyPushSpark({
+          x,
+          y,
+          vx: Math.cos(a) * sp,
+          vy: Math.sin(a) * sp,
+          drag: 0.958,
+          gravity: 210,
+          age: 0,
+          life: nyRange(1.2, 1.75),
+          r: nyRange(2.8, 4.0),
+          color: i % 2 === 0 ? colors[0] : '#ffd166',
+          color2: '#ff8811',
+          twinkle: false,
+          crackle: true,
+          trail: [],
+          maxTrail: 11,
+        });
+      }
+    } else if (kind === 'crossette') {
+      const count = 48;
+      for (let i = 0; i < count; i++) {
+        const a = (Math.PI * 2 * i) / count + nyRange(-0.06, 0.06);
+        const sp = nyRange(125, 245) * big;
+        nyPushSpark({
+          x,
+          y,
+          vx: Math.cos(a) * sp,
+          vy: Math.sin(a) * sp,
+          drag: 0.944,
+          gravity: 175,
+          age: 0,
+          life: nyRange(0.85, 1.3),
+          r: nyRange(2.2, 3.5),
+          color: nyPick(colors),
+          color2: '#ffd166',
+          twinkle: false,
+          crackle: i % 2 === 0,
+          trail: [],
+          maxTrail: 7,
+        });
+      }
+    } else {
+      // Chrysanthemum géant, dense et réaliste
+      const count = 116;
+      for (let i = 0; i < count; i++) {
+        const angle = (Math.PI * 2 * i) / count + nyRange(-0.06, 0.06);
+        const layer = (i % 3 === 0 ? nyRange(175, 270) : nyRange(75, 195)) * big;
+        nyPushSpark({
+          x,
+          y,
+          vx: Math.cos(angle) * layer,
+          vy: Math.sin(angle) * layer,
+          drag: 0.948,
+          gravity: 185,
+          age: 0,
+          life: nyRange(1.05, 1.75),
+          r: nyRange(1.9, 3.4),
+          color: nyPick(colors),
+          color2: '#ff9f1c',
+          twinkle: Math.random() < 0.45,
+          crackle: i % 11 === 0,
+          trail: [],
+          maxTrail: 8,
+        });
+      }
+    }
+
+    // Cœur incandescent central
+    for (let i = 0; i < 20; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = nyRange(22, 92) * big;
+      nyPushSpark({
         x,
         y,
-        px: x,
-        py: y,
-        vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed,
-        drag: 0.92,
-        gravity: 80,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp,
+        drag: 0.91,
+        gravity: 75,
         age: 0,
-        life: nyRange(0.32, 0.55),
-        r: nyRange(2.0, 3.2),
-        color: '#fff8e1',
+        life: nyRange(0.35, 0.62),
+        r: nyRange(2.4, 3.8),
+        color: '#fffbe6',
         twinkle: true,
+        crackle: false,
+        trail: [],
+        maxTrail: 4,
       });
     }
   }
@@ -5139,18 +5618,52 @@
     return document.documentElement.hasAttribute('data-fsp-eco');
   }
 
-  function nyLaunchSalvo(count = 5) {
+  function nyLaunchYearShow() {
     if (!winter || !winter.visible || winter.reduce || isEcoOn()) return;
     if (!winter.salvoTimers) winter.salvoTimers = [];
-    const w = Math.max(1, winter.w);
-    const h = Math.max(1, winter.h);
-    for (let i = 0; i < count; i++) {
+    const area = nyUsableArea();
+    const chars = String(NY_YEAR).split('');
+    const xFracs = [0.145, 0.382, 0.618, 0.855];
+    const targetY = area.h * 0.32;
+    // 1 chiffre = 1 feu d'artifice géant sur quasi tout l'écran
+    chars.forEach((ch, idx) => {
       const tid = setTimeout(() => {
         if (!winter || !winter.visible || winter.reduce || isEcoOn()) return;
-        const frac = count > 1 ? 0.14 + (0.72 * i) / (count - 1) : 0.5;
-        nySpawnRocket(w * clamp(frac + nyRange(-0.05, 0.05), 0.1, 0.9), nyRange(h * 0.12, h * 0.36));
-      }, i * 190);
+        const frac = xFracs[idx] !== undefined ? xFracs[idx] : (0.15 + (0.7 * idx) / Math.max(1, chars.length - 1));
+        nySpawnRocket(area.left + area.w * frac, targetY, 'char:' + ch);
+      }, idx * 240);
       winter.salvoTimers.push(tid);
+    });
+    // Deux grands saules dorés d'encadrement juste après le « 7 »
+    const endTid = setTimeout(() => {
+      if (!winter || !winter.visible || winter.reduce || isEcoOn()) return;
+      nySpawnRocket(area.left + area.w * 0.1, area.h * 0.18, 'willow');
+      nySpawnRocket(area.left + area.w * 0.9, area.h * 0.18, 'willow');
+    }, chars.length * 240 + 180);
+    winter.salvoTimers.push(endTid);
+  }
+
+  function nyLaunchSalvo(count = 7) {
+    if (!winter || !winter.visible || winter.reduce || isEcoOn()) return;
+    if (!winter.salvoTimers) winter.salvoTimers = [];
+    const area = nyUsableArea();
+    const styles = ['chrysanthemum', 'heart', 'spiral', 'doubleRing', 'star', 'peony', 'palm', 'waterfall', 'strobe', 'crossette'];
+    const preCount = Math.max(2, count - 1);
+    for (let i = 0; i < preCount; i++) {
+      const tid = setTimeout(() => {
+        if (!winter || !winter.visible || winter.reduce || isEcoOn()) return;
+        const frac = preCount > 1 ? 0.12 + (0.76 * i) / (preCount - 1) : 0.5;
+        const targetY = nyRange(area.h * 0.14, area.h * 0.38);
+        nySpawnRocket(area.left + area.w * clamp(frac + nyRange(-0.04, 0.04), 0.1, 0.9), targetY, styles[i % styles.length]);
+      }, i * 180);
+      winter.salvoTimers.push(tid);
+    }
+    if (count >= 7) {
+      const grandTid = setTimeout(() => {
+        if (!winter || !winter.visible || winter.reduce || isEcoOn()) return;
+        nyLaunchYearShow();
+      }, preCount * 180 + 260);
+      winter.salvoTimers.push(grandTid);
     }
   }
 
@@ -5183,7 +5696,7 @@
       sway: nyRange(12, 26),
       phase: Math.random() * Math.PI * 2,
       color: nyPick(NY_CONFETTI_COLORS),
-      alpha: nyRange(0.38, 0.72),
+      alpha: nyRange(0.32, 0.62),
     }));
   }
 
@@ -5195,7 +5708,10 @@
     }
     winter.rockets = [];
     winter.sparks = [];
-    winter.launchTimer = 0.35;
+    winter.flashes = [];
+    winter.smokes = [];
+    winter.launchTimer = 0.22;
+    winter.yearShowTimer = 8.0;
   }
 
   function winterBindMotion() {
@@ -5271,6 +5787,7 @@
     for (const r of winter.holes) ctx.rect(r.x, r.y, r.w, r.h);
     ctx.clip('evenodd');
 
+    // Confettis légers en arrière-plan
     for (const c of winter.confetti) {
       c.y += c.vy * dt;
       c.x += c.vx * dt;
@@ -5293,72 +5810,179 @@
       ctx.restore();
     }
 
+    // Nuages de fumée pyrotechnique réalistes (avant le mode additif)
+    if (Array.isArray(winter.smokes)) {
+      for (let i = winter.smokes.length - 1; i >= 0; i--) {
+        const sm = winter.smokes[i];
+        sm.age += dt;
+        if (sm.age >= sm.life) {
+          winter.smokes.splice(i, 1);
+          continue;
+        }
+        sm.x += sm.vx * dt;
+        sm.y += sm.vy * dt;
+        const p = sm.age / sm.life;
+        const r = sm.r0 + (sm.maxR - sm.r0) * Math.pow(p, 0.62);
+        const fade = Math.sin(Math.min(1, p * 3.5) * Math.PI * 0.5) * Math.pow(1 - p, 1.35);
+        const grad = ctx.createRadialGradient(sm.x, sm.y, 0, sm.x, sm.y, r);
+        grad.addColorStop(0, p < 0.3 ? sm.color : 'rgba(180,185,205,0.55)');
+        grad.addColorStop(0.45, 'rgba(130,138,160,0.28)');
+        grad.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.globalAlpha = sm.alpha * fade;
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(sm.x, sm.y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Mode additif pour un vrai effet de lumière / bloom sur les feux d'artifice
+    ctx.globalCompositeOperation = 'lighter';
+
+    // Halos d'explosion et ondes de choc
+    for (let i = winter.flashes.length - 1; i >= 0; i--) {
+      const fl = winter.flashes[i];
+      fl.age += dt;
+      if (fl.age >= fl.life) {
+        winter.flashes.splice(i, 1);
+        continue;
+      }
+      const p = fl.age / fl.life;
+      const r = fl.maxR * (0.28 + 0.72 * Math.pow(p, 0.55));
+      const grad = ctx.createRadialGradient(fl.x, fl.y, 0, fl.x, fl.y, r);
+      grad.addColorStop(0, '#ffffff');
+      grad.addColorStop(0.28, fl.color);
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.globalAlpha = (1 - p) * (1 - p) * 0.55;
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(fl.x, fl.y, r, 0, Math.PI * 2);
+      ctx.fill();
+      if (fl.ring) {
+        ctx.globalAlpha = (1 - p) * 0.35;
+        ctx.strokeStyle = fl.color;
+        ctx.lineWidth = Math.max(1, 2.5 * (1 - p));
+        ctx.beginPath();
+        ctx.arc(fl.x, fl.y, r * 0.92, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+
+    // Fusées en vol + étincelles de propulsion
+    ctx.lineCap = 'round';
     for (let i = winter.rockets.length - 1; i >= 0; i--) {
       const r = winter.rockets[i];
       r.trail.push({ x: r.x, y: r.y });
-      if (r.trail.length > 7) r.trail.shift();
+      if (r.trail.length > 10) r.trail.shift();
       r.age += dt;
       r.vy += r.gravity * dt;
       r.x += r.vx * dt;
       r.y += r.vy * dt;
+      r.emberAcc += dt;
+      if (r.emberAcc >= 0.035) {
+        r.emberAcc = 0;
+        nyPushSpark({
+          x: r.x,
+          y: r.y,
+          vx: nyRange(-22, 22),
+          vy: nyRange(20, 65),
+          drag: 0.92,
+          gravity: 160,
+          age: 0,
+          life: nyRange(0.2, 0.36),
+          r: nyRange(1.0, 1.8),
+          color: '#ffd166',
+          twinkle: true,
+          crackle: false,
+          trail: [],
+          maxTrail: 2,
+        });
+      }
       if (r.trail.length > 1) {
-        ctx.strokeStyle = r.color;
-        ctx.lineWidth = 2;
-        ctx.lineCap = 'round';
         for (let j = 1; j < r.trail.length; j++) {
-          ctx.globalAlpha = (j / r.trail.length) * 0.65;
+          const frac = j / r.trail.length;
+          ctx.globalAlpha = frac * 0.85;
+          ctx.strokeStyle = j === r.trail.length - 1 ? '#ffffff' : r.color;
+          ctx.lineWidth = 1.2 + frac * 2.4;
           ctx.beginPath();
           ctx.moveTo(r.trail[j - 1].x, r.trail[j - 1].y);
           ctx.lineTo(r.trail[j].x, r.trail[j].y);
           ctx.stroke();
         }
       }
-      ctx.globalAlpha = 0.95;
-      ctx.fillStyle = '#fff8e1';
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = '#ffffff';
       ctx.beginPath();
-      ctx.arc(r.x, r.y, 2.6, 0, Math.PI * 2);
+      ctx.arc(r.x, r.y, 3.0, 0, Math.PI * 2);
       ctx.fill();
       if (r.age >= r.life) {
-        nyExplode(r.x, r.y, r.palette);
+        nyExplode(r.x, r.y, r.palette, r.style);
         winter.rockets.splice(i, 1);
       }
     }
 
-    ctx.lineCap = 'round';
+    // Étincelles avec longues traînées comètes et crépitements finaux
     for (let i = winter.sparks.length - 1; i >= 0; i--) {
       const p = winter.sparks[i];
       p.age += dt;
       if (p.age >= p.life) {
+        if (p.crackle) nyCracklePop(p.x, p.y, p.color);
         winter.sparks.splice(i, 1);
         continue;
       }
-      p.px = p.x;
-      p.py = p.y;
+      p.trail.push({ x: p.x, y: p.y });
+      if (p.trail.length > p.maxTrail) p.trail.shift();
       const damp = Math.pow(p.drag, dt * 60);
+      if (p.swirl) {
+        const ca = Math.cos(p.swirl * dt);
+        const sa = Math.sin(p.swirl * dt);
+        const nvx = p.vx * ca - p.vy * sa;
+        const nvy = p.vx * sa + p.vy * ca;
+        p.vx = nvx;
+        p.vy = nvy;
+      }
       p.vx *= damp;
       p.vy = p.vy * damp + p.gravity * dt;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       const tLeft = Math.max(0, 1 - p.age / p.life);
-      const twinkle = p.twinkle ? (0.45 + 0.55 * Math.sin(p.age * 38)) : 1;
-      ctx.globalAlpha = Math.pow(tLeft, 1.35) * 0.95 * twinkle;
-      ctx.strokeStyle = p.color;
-      ctx.lineWidth = Math.max(1, p.r * tLeft);
+      const activeColor = (p.color2 && tLeft < 0.48) ? p.color2 : p.color;
+      const twinkle = p.strobe
+        ? (Math.sin(p.age * 55 + i * 3) > 0.25 ? 1 : 0.1)
+        : (p.twinkle ? (0.42 + 0.58 * Math.sin(p.age * 42 + i)) : 1);
+      const baseAlpha = Math.pow(tLeft, 1.2) * twinkle;
+
+      if (p.trail.length > 1) {
+        for (let j = 1; j < p.trail.length; j++) {
+          const frac = j / p.trail.length;
+          ctx.globalAlpha = baseAlpha * frac * 0.72;
+          ctx.strokeStyle = activeColor;
+          ctx.lineWidth = Math.max(0.8, p.r * frac * tLeft * 1.15);
+          ctx.beginPath();
+          ctx.moveTo(p.trail[j - 1].x, p.trail[j - 1].y);
+          ctx.lineTo(p.trail[j].x, p.trail[j].y);
+          ctx.stroke();
+        }
+      }
+      ctx.globalAlpha = baseAlpha * 0.95;
+      ctx.fillStyle = activeColor;
       ctx.beginPath();
-      ctx.moveTo(p.px, p.py);
-      ctx.lineTo(p.x, p.y);
-      ctx.stroke();
-      ctx.fillStyle = p.color;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, Math.max(0.8, p.r * 0.72 * tLeft), 0, Math.PI * 2);
+      ctx.arc(p.x, p.y, Math.max(0.9, p.r * 0.85 * tLeft), 0, Math.PI * 2);
       ctx.fill();
+      if (tLeft > 0.55) {
+        ctx.globalAlpha = (tLeft - 0.55) * 1.4 * twinkle;
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, Math.max(0.6, p.r * 0.42), 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
 
     ctx.restore();
     ctx.globalAlpha = 1;
   }
 
-  const WINTER_FRAME = 1000 / 36;
+  const WINTER_FRAME = 1000 / 48;
 
   function winterTick(now) {
     if (!winter || !winter.visible || winter.reduce || isEcoOn()) {
@@ -5371,11 +5995,20 @@
     winter.drawnAt = now;
     const dt = Math.min(0.05, Math.max(0.001, gap / 1000));
 
+    if (winter.yearShowTimer > 0) {
+      winter.yearShowTimer -= dt;
+      if (winter.yearShowTimer <= 0) {
+        nyLaunchYearShow();
+        winter.yearShowTimer = 48.0;
+      }
+    }
+
     winter.launchTimer -= dt;
     if (winter.launchTimer <= 0) {
       nySpawnRocket();
-      if (Math.random() < 0.35) nySpawnRocket();
-      winter.launchTimer = nyRange(1.15, 2.35);
+      if (Math.random() < 0.48) nySpawnRocket();
+      if (Math.random() < 0.14) nyLaunchSalvo(4);
+      winter.launchTimer = nyRange(0.95, 1.95);
     }
 
     winterDraw(dt);
