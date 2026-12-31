@@ -1,4 +1,4 @@
-1.1.1
-1798a03e311d8b47374ae2dc7295bf065c3805689b24aa91210cfd54ecde0cf6
-https://github.com/hugoberl/fs-plus/releases/tag/v1.1.1
-b68aa782bde48fcba5643a7b7e8f62605a2ad6818df6b8dd113138dc89b5e5d7db24818f7ad7f85bd1bf21d14746471bc8efb7e06f2f0c24ceb888646f5aff00
+1.1.2
+9cc24eeacd5db3b91a53e9fe89fc6e77f8fadc0508896e3376ca42b116ac902d
+https://github.com/hugoberl/fs-plus/releases/tag/v1.1.2
+3a8fe1a0a4336e86f7946b7cda8ffc1fc6e336ea4da4cc51eb51085f79eb4950efeca789d0e21bf9a44bfd880ccbd37519d6d2ff870ccc1bc0266e901718b30a
