@@ -1154,6 +1154,22 @@ pub const APPS: &[App] = &[
         url: "https://mcp.smartlead.ai/mcp",
         scope: "",
     },
+    // TikTok : serveur MCP social officiel (enregistrement dynamique, sans compte développeur).
+    // Ses outils de publication vidéo et photo ne sont pas encore ouverts par l'autorisation MCP
+    // standard côté TikTok : les scopes de publication ne sont donc pas demandés ici.
+    App {
+        id: "tiktok",
+        name: "TikTok",
+        url: "https://business-api.tiktok.com/open_mcp/tt-ads-mcp-organic-social",
+        scope: "user.info.basic user.info.username user.info.stats user.info.profile user.insights video.list video.insights comment.list comment.list.manage discovery.search.words",
+    },
+    // Status 200 Uploads : publication et programmation de vidéos (TikTok, Instagram, YouTube...).
+    App {
+        id: "status200",
+        name: "Status 200 Uploads",
+        url: "https://mcp.status200uploads.com/mcp",
+        scope: "status200.read status200.publish",
+    },
 ];
 
 /// App du catalogue par identifiant.
@@ -2690,6 +2706,38 @@ mod tests {
         let error = connect_url(&base, elevenlabs, elevenlabs.url, &open).unwrap_err();
         assert!(error.contains("oauth browser: stop"), "error: {error}");
         let _ = std::fs::remove_dir_all(base);
+    }
+
+    /// Découverte réelle des apps TikTok et Status 200 Uploads et URL d'autorisation (réseau ;
+    /// `cargo test live_tiktok_status200 -- --ignored`).
+    #[test]
+    #[ignore]
+    fn live_tiktok_status200_authorize_url() {
+        let expectations = [
+            (
+                "tiktok",
+                "https://business-api.tiktok.com/open_mcp/tt-ads-mcp-organic-social/oauth/tiktok/authorize?",
+            ),
+            ("status200", "https://mcp.status200uploads.com/oauth/authorize?"),
+        ];
+        for (id, prefix) in expectations {
+            let base = crate::temp_dir(&format!("oauth-live-{id}"));
+            let item = app(id).unwrap_or_else(|| panic!("{id} absent du catalogue"));
+            let open = |url: &str| -> Result<(), String> {
+                assert!(url.starts_with(prefix), "{url}");
+                assert!(url.contains("response_type=code"), "{url}");
+                assert!(url.contains("client_id="), "{url}");
+                assert!(url.contains("code_challenge="), "{url}");
+                assert!(url.contains("code_challenge_method=S256"), "{url}");
+                assert!(url.contains("redirect_uri=http%3A%2F%2F127.0.0.1%3A"), "{url}");
+                assert!(url.contains("resource="), "{url}");
+                assert!(url.contains("scope="), "{url}");
+                Err("stop".into())
+            };
+            let error = connect_url(&base, item, item.url, &open).unwrap_err();
+            assert!(error.contains("oauth browser: stop"), "{id}: {error}");
+            let _ = std::fs::remove_dir_all(base);
+        }
     }
 
     /// Découverte réelle de toutes les apps (réseau ; `cargo test live_discovery -- --ignored`).

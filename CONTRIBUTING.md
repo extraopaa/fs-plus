@@ -50,17 +50,24 @@ instructions personnalisées du compte, que l'application envoie avec chaque mes
 `<fsplus>…</fsplus>` qu'y laissaient les anciennes versions est retiré au lancement (`GET` puis
 `PATCH /user/instructions` avec le jeton `desktop_session`, texte personnel gardé, 5 réessais).
 À la place, `loader/src/notes.js` (isolé par `guard("consignes")`, placé avant `pc.js` dans
-`page.js` donc wrapper `fetch` le plus proche du réseau) ajoute une consigne d'une ligne (moins de
-250 caractères : « FS Plus : ton outil run_command peut lancer … ») au message de l'utilisateur, au
-moment de l'envoi : `POST /chats/stream` (`initialContent`, premier message) ou
+`page.js` donc wrapper `fetch` le plus proche du réseau) ajoute une consigne d'une ligne
+(« FS Plus : ton outil run_command peut lancer … », 5 noms de serveurs au plus) au message de
+l'utilisateur, au moment de l'envoi : `POST /chats/stream` (`initialContent`, premier message) ou
 `POST /chats/{uuid}/stream` (`content`, message suivant). Elle est toujours ajoutée au premier
 message d'une conversation (même demande vague, pour que l'IA sache utiliser le PC dès le début),
-et sur un message suivant seulement si celui-ci parle du PC (mots de `PC_INTENT` : écran, souris,
-fenêtre, ouvrir, clic, Paint...) ou d'un serveur MCP local (nom d'un serveur du pont
-`fsplus:mcp-servers:{"servers": [...]}`). Rien n'est ajouté sans `clientTools` contenant
-`run_command`, quand ni le contrôle du PC n'est prêt ni aucun serveur MCP local n'est configuré, ni
-dans une conversation qui a déjà reçu la consigne (liste des identifiants dans `localStorage`, clé
-`fsp-notes:chats`, 200 au plus). L'état vient des
+et sur un message suivant si celui-ci parle du PC (mots de `PC_INTENT` : écran, souris, fenêtre,
+ouvrir, clic, Paint...), s'il nomme un serveur MCP local (nom d'un serveur du pont
+`fsplus:mcp-servers:{"servers": [...]}`) ou si la consigne a changé depuis la dernière reçue dans
+cette conversation (serveur ajouté ou retiré, contrôle du PC activé...). Quand `Roblox_Studio` est
+configuré, la consigne donne sa première commande (`fsmcp call Roblox_Studio list_roblox_studios
+'{}'`) pour que l'IA voie tout de suite Roblox Studio ; `fsmcp help` reste le détail des commandes.
+Rien n'est ajouté sans `clientTools` contenant `run_command`, quand ni le contrôle du PC n'est prêt
+ni aucun serveur MCP local n'est configuré, ni quand la conversation a déjà la même consigne : la
+liste `seen` garde pour chaque conversation l'empreinte FNV-1a de la consigne (`{id, sig}`,
+`noteSig`), dans `localStorage`, clé `fsp-notes:chats`, 200 entrées au plus ; les anciens
+identifiants seuls (versions précédentes) restent lus et ne comptent pas comme un changement (pas
+de consigne sur un message ordinaire, mais la consigne à jour est ajoutée dès qu'un message parle
+du PC ou d'un serveur). L'état vient des
 messages du pont `fsplus:control:ready` (contrôle du PC prêt) et `fsplus:mcp-servers:…`. La
 consigne est entre parenthèses (`(FS Plus : …)`), donc `stripChat`/`stripNotes` la retirent à
 l'affichage quand l'application recharge un message (`GET /chats/{uuid}` : paragraphes finaux
@@ -189,7 +196,7 @@ refusé, les jetons sont effacés et la page repasse en **À reconnecter**. Le p
   `github.json` effacé, session GitHub fermée.
 - `status` renvoie `work_core::mcp::github_status`.
 
-**Apps OAuth (187 apps : Canva, Notion, Figma, ElevenLabs, Sentry, Stripe, Atlassian, Trello, GitLab, Cloudflare, MongoDB Atlas, Railway, Context7...).**
+**Apps OAuth (189 apps : Canva, Notion, Figma, ElevenLabs, TikTok, Status 200 Uploads, Sentry, Stripe, Atlassian, Trello, GitLab, Cloudflare, MongoDB Atlas, Railway, Context7...).**
 La section Apps du panneau MCP propose aussi ces apps dans une grille compacte de cartes sur deux
 colonnes, avec un bouton **Connecter** propre à FS Plus (bloc `oa` dans `loader/src/work/app.js`,
 styles `.fsw-gh-*` réutilisés et styles `.fsw-mcp-*` pour la grille) : la ligne **Notion** de
@@ -281,7 +288,7 @@ New Relic, Better Stack, Upstash, MongoDB Atlas, Algolia, Mem0, Cal.com, Toggl, 
 TickTick, Evernote, Retool, Hootsuite, Semrush, Close, Apollo.io, Brevo, Mailchimp, Klaviyo,
 Loops, Fireflies, Otter.ai, tl;dv, Mixpanel, Amplitude, Sanity, Contentful, Wix, Framer, Spline,
 LottieFiles, Cloudinary, Prismic, Runway, VEED, HeyGen, Substack, Buffer, Square, Mercury, Qonto,
-Pennylane, Wise et Paddle. Cent autres apps ont été ajoutées depuis (186 au total), vérifiées en direct de la même façon : Qovery, Sevalla, Hostinger, Honeycomb, incident.io, Rootly, LaunchDarkly, LogRocket, Apify, Browserless, Bright Data, Scrapfly, Reclaim, Jotform, Pylon, Customer.io, Beehiiv, MailerLite, Typefully, Recurly, Ramp, ClickHouse, Appwrite, AssemblyAI, Vapi, Icons8, InVideo, Tavus, Opus Clip, Productive, Rocketlane, Productboard, Featurebase, Vultr, Thinkific, Ahrefs, Attention, Baserow, Capacities, Kit, Crisp, Everhour, HappyScribe, Drip, Outline, Harvest, Heptabase, Mailshake, Meltwater, Outreach, SavvyCal, Slite, Statsig, Streak, Supademo, Timely, Yext, Nimble, Circleback, Coda, Hugging Face, Mural, Adalo, Affinity, Airwallex, Arcade, BambooHR, Basecamp, Braze, Builder.io, Circle, Cision, Clerk, Cognism, Convex, Craft, Culture Amp, fal.ai, Feedly, Fibery, Folk, Frame.io, GoCardless, Gorgias, GrowthBook, Hunter, iLovePDF, Instantly, JumpCloud, Kajabi, Lusha, Mux, noCRM.io, Papermark, Podio, Publer, Readwise, Salesflare, ScrapingBee, Smartlead, Trello. Context7 a été ajoutée depuis (187 apps au total) : son serveur MCP répond sans jeton (outils `resolve-library-id` et `query-docs`), et OAuth (Clerk) permet de connecter un compte. MongoDB Atlas, Toggl, Loops, Wise, Crisp, Outline, Timely, Affinity et BambooHR passent par le document client public (CIMD) et Socket demande les scopes `packages:list alerts:list threat-feed:list`. Asana
+Pennylane, Wise et Paddle. Cent autres apps ont été ajoutées depuis (186 au total), vérifiées en direct de la même façon : Qovery, Sevalla, Hostinger, Honeycomb, incident.io, Rootly, LaunchDarkly, LogRocket, Apify, Browserless, Bright Data, Scrapfly, Reclaim, Jotform, Pylon, Customer.io, Beehiiv, MailerLite, Typefully, Recurly, Ramp, ClickHouse, Appwrite, AssemblyAI, Vapi, Icons8, InVideo, Tavus, Opus Clip, Productive, Rocketlane, Productboard, Featurebase, Vultr, Thinkific, Ahrefs, Attention, Baserow, Capacities, Kit, Crisp, Everhour, HappyScribe, Drip, Outline, Harvest, Heptabase, Mailshake, Meltwater, Outreach, SavvyCal, Slite, Statsig, Streak, Supademo, Timely, Yext, Nimble, Circleback, Coda, Hugging Face, Mural, Adalo, Affinity, Airwallex, Arcade, BambooHR, Basecamp, Braze, Builder.io, Circle, Cision, Clerk, Cognism, Convex, Craft, Culture Amp, fal.ai, Feedly, Fibery, Folk, Frame.io, GoCardless, Gorgias, GrowthBook, Hunter, iLovePDF, Instantly, JumpCloud, Kajabi, Lusha, Mux, noCRM.io, Papermark, Podio, Publer, Readwise, Salesflare, ScrapingBee, Smartlead, Trello. Context7 a été ajoutée depuis (187 apps au total) : son serveur MCP répond sans jeton (outils `resolve-library-id` et `query-docs`), et OAuth (Clerk) permet de connecter un compte. TikTok et Status 200 Uploads ont été ajoutées depuis (189 apps au total) : TikTok utilise son serveur MCP social officiel (`https://business-api.tiktok.com/open_mcp/tt-ads-mcp-organic-social`, enregistrement dynamique, scopes `user.info.basic user.info.username user.info.stats user.info.profile user.insights video.list video.insights comment.list comment.list.manage discovery.search.words`) ; ses outils de publication vidéo et photo ne sont pas encore ouverts par l'autorisation MCP standard côté TikTok (il sert aux statistiques, aux commentaires et aux tendances). Status 200 Uploads (`https://mcp.status200uploads.com/mcp`, enregistrement dynamique, scopes `status200.read status200.publish`) publie et programme des vidéos sur TikTok, Instagram, YouTube et d'autres réseaux (compte payant requis côté Status 200 Uploads). MongoDB Atlas, Toggl, Loops, Wise, Crisp, Outline, Timely, Affinity et BambooHR passent par le document client public (CIMD) et Socket demande les scopes `packages:list alerts:list threat-feed:list`. Asana
 (client préenregistré obligatoire), Calendly (redirection `https` exigée, refusée pour
 `http://127.0.0.1`) et les services sans enregistrement dynamique ni document client public
 (Slack, HubSpot, Box, Zendesk, PagerDuty, Render, Shopify...) ne sont pas dans le catalogue.

@@ -16,22 +16,29 @@ test('consigne très courte : une ligne, selon l’état', () => {
   const note = N.notesText(true, ['Roblox_Studio', 'blender']);
   assert.equal(
     note,
-    'FS Plus : ton outil run_command peut lancer `fsplus help` pour voir mon écran et le piloter ' +
-      '(souris, clavier), et `fsmcp help` pour les serveurs MCP locaux (Roblox_Studio, blender).',
+    "FS Plus : ton outil run_command peut lancer `fsplus help` pour l'écran, la souris et le clavier, et " +
+      "`fsmcp call Roblox_Studio list_roblox_studios '{}'` pour Roblox Studio (ou `fsmcp help` : " +
+      'Roblox_Studio, blender).',
   );
   assert.equal(note.length < 250, true);
-  assert.doesNotMatch(note, /screenshot|elements|execute_blender_code|list_roblox_studios|mot de passe/);
+  assert.doesNotMatch(note, /screenshot|elements|execute_blender_code|mot de passe/);
   assert.match(note, /Roblox_Studio, blender/);
+  // Roblox Studio connecté : la première commande est dans la consigne, pour que l'IA le voie.
+  assert.match(note, /list_roblox_studios/);
+  // 5 noms au plus dans la consigne (une longue liste la ferait gonfler).
+  const long = N.notesText(true, ['Roblox_Studio', 'blender', 'canva', 'elevenlabs', 'github', 'autre']);
+  assert.equal(long.length < 250, true);
+  assert.match(long, /Roblox_Studio, blender, canva, elevenlabs, github, …\)/);
   assert.equal(
     N.pcNote(),
-    'FS Plus : ton outil run_command peut lancer `fsplus help` pour voir mon écran et le piloter ' +
-      '(souris, clavier).',
+    "FS Plus : ton outil run_command peut lancer `fsplus help` pour l'écran, la souris et le clavier.",
   );
   assert.equal(
     N.mcpNote(['blender']),
     'FS Plus : ton outil run_command peut lancer `fsmcp help` pour les serveurs MCP locaux (blender).',
   );
-  assert.doesNotMatch(N.mcpNote(['Roblox_Studio']), /list_roblox_studios/);
+  assert.doesNotMatch(N.mcpNote(['blender']), /list_roblox_studios/);
+  assert.match(N.mcpNote(['Roblox_Studio']), /list_roblox_studios/);
   assert.equal(N.mcpNote([]), '');
   assert.equal(N.notesText(false, []), '');
 });
@@ -113,15 +120,32 @@ test('consigne ajoutée au message envoyé, une fois par conversation', () => {
     ),
     null,
   );
-  // Déjà reçue dans cette conversation : rien.
+  // Déjà reçue dans cette conversation (même consigne) : rien.
   assert.equal(
     N.planRequest(
       `${API}/chats/${uuid}/stream`,
       JSON.stringify({ content: 'Clique sur OK', clientTools: ['run_command'] }),
-      { pcReady: true, servers: [], seen: [uuid] },
+      { pcReady: true, servers: [], seen: [{ id: uuid, sig: N.noteSig(note) }] },
     ),
     null,
   );
+  // Ancienne entrée (identifiant seul) : pas de consigne sur un message ordinaire...
+  assert.equal(
+    N.planRequest(
+      `${API}/chats/${uuid}/stream`,
+      JSON.stringify({ content: 'Explique les fractions', clientTools: ['run_command'] }),
+      { pcReady: true, servers: ['Roblox_Studio'], seen: [uuid] },
+    ),
+    null,
+  );
+  // ... mais consigne à jour quand le message parle de Roblox Studio.
+  const mention = N.planRequest(
+    `${API}/chats/${uuid}/stream`,
+    JSON.stringify({ content: 'Utilise Roblox Studio', clientTools: ['run_command'] }),
+    { pcReady: true, servers: ['Roblox_Studio'], seen: [uuid] },
+  );
+  assert.notEqual(mention, null);
+  assert.match(JSON.parse(mention.raw).content, /list_roblox_studios/);
   // Pas run_command, message vide, message ordinaire, état sans contrôle ni serveur : rien.
   assert.equal(
     N.planRequest(`${API}/chats/stream`, JSON.stringify({ chatId: 'c1', initialContent: 'Ouvre Paint' }), state),
@@ -174,6 +198,40 @@ test('consigne ajoutée au message envoyé, une fois par conversation', () => {
     { pcReady: false, servers: ['blender'], seen: [] },
   );
   assert.match(JSON.parse(mcp.raw).initialContent, /\(FS Plus : ton outil run_command peut lancer `fsmcp help`/);
+});
+
+test('consigne renvoyée quand la liste des serveurs change dans une conversation', () => {
+  const uuid = 'aaaaaaaa-1111-2222-3333-bbbbbbbbbbbb';
+  const post = (content, state) =>
+    N.planRequest(
+      `${API}/chats/${uuid}/stream`,
+      JSON.stringify({ content, clientTools: ['run_command'] }),
+      state,
+    );
+  assert.equal(N.noteSig('abc'), N.noteSig('abc'));
+  assert.notEqual(N.noteSig('abc'), N.noteSig('abd'));
+  const before = N.notesText(true, []);
+  const seen = [{ id: uuid, sig: N.noteSig(before) }];
+  // Roblox Studio est connecté après le début de la conversation : le message suivant reçoit la
+  // consigne mise à jour, même s'il ne parle pas de Roblox.
+  const later = post('Fais-le', { pcReady: true, servers: ['Roblox_Studio'], seen });
+  assert.notEqual(later, null);
+  const text = JSON.parse(later.raw).content;
+  assert.match(text, /^Fais-le\n\n\(FS Plus : /);
+  assert.match(text, /list_roblox_studios/);
+  // La même consigne n'est pas répétée.
+  assert.equal(
+    post('Fais-le', { pcReady: true, servers: ['Roblox_Studio'], seen: [{ id: uuid, sig: later.sig }] }),
+    null,
+  );
+  // Un serveur retiré change aussi la consigne.
+  const removed = post('Explique les fractions', {
+    pcReady: true,
+    servers: ['blender'],
+    seen: [{ id: uuid, sig: later.sig }],
+  });
+  assert.notEqual(removed, null);
+  assert.doesNotMatch(JSON.parse(removed.raw).content, /list_roblox_studios/);
 });
 
 test('nettoyage des anciennes consignes collées à la fin des messages', () => {
@@ -244,6 +302,18 @@ test('pont : consigne ajoutée à l’envoi, bloc retiré des instructions perso
   // Message ordinaire : rien non plus.
   await post(`${API}/chats/${chat}/stream`, { content: 'Explique les fractions', clientTools: ['run_command'] });
   assert.equal(JSON.parse(calls.filter((call) => call.method === 'POST').at(-1).body).content, 'Explique les fractions');
+  // Roblox Studio est connecté plus tard : le message suivant reçoit la consigne à jour.
+  onMessage({ data: 'fsplus:mcp-servers:{"servers":["Roblox_Studio"]}' });
+  await post(`${API}/chats/${chat}/stream`, { content: 'Continue', clientTools: ['run_command'] });
+  const updated = JSON.parse(calls.filter((call) => call.method === 'POST').at(-1).body);
+  assert.match(updated.content, /^Continue\n\n\(FS Plus : /);
+  assert.match(updated.content, /list_roblox_studios/);
+  // Même consigne une deuxième fois : plus rien.
+  await post(`${API}/chats/${chat}/stream`, { content: 'Encore', clientTools: ['run_command'] });
+  assert.equal(JSON.parse(calls.filter((call) => call.method === 'POST').at(-1).body).content, 'Encore');
+  const stored = JSON.parse(storage.get('fsp-notes:chats'));
+  assert.equal(typeof stored.at(-1), 'object');
+  assert.equal(stored.at(-1).id, chat);
   // Le bloc des anciennes instructions personnalisées est retiré au lancement.
   await new Promise((done) => setTimeout(done, 1100));
   const patch = calls.find((call) => call.method === 'PATCH' && call.url.endsWith('/user/instructions'));

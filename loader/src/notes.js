@@ -1,11 +1,13 @@
 // Consignes FS Plus (contrôle du PC, serveurs MCP locaux). Elles ne sont plus écrites dans les
 // « Instructions personnalisées » du compte : l'application les envoie avec chaque message.
-// À la place, une consigne d'une ligne (moins de 250 caractères) est ajoutée au message de
-// l'utilisateur au moment de l'envoi (POST /chats/stream ou /chats/{id}/stream) : toujours au
-// premier message d'une conversation (même demande vague), et sur un message suivant seulement
-// s'il demande d'agir sur le PC (écran, souris, clavier, ouvrir une appli...) ou d'utiliser un
-// serveur MCP local, quand la conversation n'a pas déjà reçu la consigne (liste `seen`,
-// localStorage). La consigne n'est ajoutée que si l'outil run_command est dans la requête.
+// À la place, une consigne d'une ligne est ajoutée au message de l'utilisateur au moment de
+// l'envoi (POST /chats/stream ou /chats/{id}/stream) : toujours au premier message d'une
+// conversation (même demande vague), et sur un message suivant s'il demande d'agir sur le PC
+// (écran, souris, clavier, ouvrir une appli...) ou d'utiliser un serveur MCP local, ou si la
+// consigne a changé depuis la dernière fois dans cette conversation (serveur ajouté ou retiré,
+// contrôle du PC activé...). La liste `seen` (localStorage) garde pour chaque conversation
+// l'empreinte de la dernière consigne reçue ; les anciens identifiants seuls restent lus. La
+// consigne n'est ajoutée que si l'outil run_command est dans la requête.
 // Le détail des commandes et des règles est donné à l'IA seulement quand elle en a besoin, par
 // `fsplus help` (loader/src/control/commands.rs) et `fsmcp help` (work-core/src/mcp.rs).
 // Le bloc <fsplus>…</fsplus> laissé par les anciennes versions dans les instructions
@@ -15,11 +17,21 @@
   const API = 'https://api.francestudent.org';
   const SEEN_KEY = 'fsp-notes:chats';
   const SEEN_MAX = 200;
-  const pcPart = '`fsplus help` pour voir mon écran et le piloter (souris, clavier)';
+  const pcPart = '`fsplus help` pour l\'écran, la souris et le clavier';
   const mcpPart = (servers) => {
     const names = (Array.isArray(servers) ? servers : []).map(String).filter(Boolean);
     if (!names.length) return '';
-    return '`fsmcp help` pour les serveurs MCP locaux (' + names.join(', ') + ')';
+    // 5 noms au plus : une longue liste ferait gonfler la consigne.
+    const list = names.slice(0, 5).join(', ') + (names.length > 5 ? ', …' : '');
+    if (!names.some((name) => /^roblox_studio$/i.test(name))) {
+      return '`fsmcp help` pour les serveurs MCP locaux (' + list + ')';
+    }
+    // Roblox Studio : la première commande est dans la consigne pour que l'IA le voie tout de suite.
+    return (
+      '`fsmcp call Roblox_Studio list_roblox_studios \'{}\'` pour Roblox Studio (ou `fsmcp help` : ' +
+      list +
+      ')'
+    );
   };
   // La consigne n'est ajoutée que dans une requête qui a l'outil run_command : inutile d'écrire
   // « sinon, ignore cette consigne ».
@@ -75,11 +87,21 @@
     return /\bfsplus\b|\bfsmcp\b/.test(folded);
   };
 
+  // Empreinte courte d'une consigne (FNV-1a) : même texte, même empreinte.
+  const noteSig = (text) => {
+    let hash = 0x811c9dc5;
+    for (let i = 0; i < text.length; i += 1) {
+      hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193) >>> 0;
+    }
+    return hash.toString(16);
+  };
+
   // Requête de conversation à modifier, ou null. Premier message : POST /chats/stream, le texte
   // est `initialContent` ; message suivant : POST /chats/{id}/stream, le texte est `content`.
   // Rien n'est ajouté sans l'outil run_command, si le message est vide, si la conversation a déjà
-  // reçu la consigne (liste `seen`), ou pour un message suivant qui ne parle ni du PC ni des
-  // serveurs MCP locaux.
+  // reçu la même consigne, ou pour un message suivant qui ne parle ni du PC ni des serveurs MCP
+  // locaux, sauf si la consigne a changé depuis la dernière fois (nouveau serveur, contrôle du PC
+  // activé...).
   const planRequest = (url, raw, state) => {
     if (typeof raw !== 'string') return null;
     let body;
@@ -103,17 +125,27 @@
     const key = first ? 'initialContent' : 'content';
     const text = typeof body[key] === 'string' ? body[key] : '';
     if (!text.trim()) return null;
-    if (chatId && (Array.isArray(state?.seen) ? state.seen : []).includes(chatId)) return null;
     const pcReady = Boolean(state?.pcReady);
     const servers = state?.servers;
-    // Premier message : la consigne est toujours ajoutée (même demande vague), pour que l'IA sache
-    // utiliser le PC ou les serveurs MCP dans toute la conversation. Message suivant : seulement
-    // s'il parle du PC ou d'un serveur local (conversation dont le premier message ne l'a pas eue).
-    if (!first && !wantsNotes(text, pcReady, servers)) return null;
     const note = notesText(pcReady, servers);
     if (!note) return null;
+    const sig = noteSig(note);
+    const seen = Array.isArray(state?.seen) ? state.seen : [];
+    const prev = chatId
+      ? seen.find((entry) => (typeof entry === 'string' ? entry : entry?.id) === chatId)
+      : undefined;
+    const prevSig = prev && typeof prev === 'object' ? String(prev.sig ?? '') : '';
+    // Cette conversation a déjà la consigne à jour : rien à ajouter.
+    if (prev && prevSig === sig) return null;
+    // Consigne différente de celle déjà reçue (ex. Roblox Studio connecté depuis) : on la renvoie
+    // au message suivant, même s'il ne parle pas du PC. Une ancienne entrée (identifiant seul)
+    // n'est pas considérée comme un changement : pas de consigne sur un message ordinaire.
+    const changed = Boolean(prevSig) && prevSig !== sig;
+    // Premier message : la consigne est toujours ajoutée (même demande vague), pour que l'IA sache
+    // utiliser le PC ou les serveurs MCP dans toute la conversation.
+    if (!first && !changed && !wantsNotes(text, pcReady, servers)) return null;
     const next = { ...body, [key]: text.replace(/\s+$/, '') + '\n\n(' + note + ')' };
-    return { chatId, raw: JSON.stringify(next) };
+    return { chatId, raw: JSON.stringify(next), sig };
   };
 
   const trim = (text) => String(text ?? '').replace(/^\s+|\s+$/g, '');
@@ -169,6 +201,7 @@
     pcNote,
     notesText,
     wantsNotes,
+    noteSig,
     planRequest,
   };
 
@@ -183,16 +216,24 @@
     const seenChats = () => {
       try {
         const raw = JSON.parse(localStorage.getItem(SEEN_KEY) || '[]');
-        return Array.isArray(raw) ? raw.map(String) : [];
+        return Array.isArray(raw)
+          ? raw.filter(
+              (entry) =>
+                typeof entry === 'string' ||
+                (entry && typeof entry === 'object' && typeof entry.id === 'string'),
+            )
+          : [];
       } catch {
         return [];
       }
     };
-    const rememberChat = (chatId) => {
+    const rememberChat = (chatId, sig) => {
       if (!chatId) return;
       try {
-        const list = seenChats().filter((id) => id !== chatId);
-        list.push(String(chatId));
+        const list = seenChats().filter(
+          (entry) => (typeof entry === 'string' ? entry : entry.id) !== chatId,
+        );
+        list.push({ id: String(chatId), sig: String(sig ?? '') });
         localStorage.setItem(SEEN_KEY, JSON.stringify(list.slice(-SEEN_MAX)));
       } catch {
         // Stockage indisponible : la consigne peut être ajoutée de nouveau.
@@ -256,7 +297,7 @@
         try {
           const plan = planRequest(url, options.body, { pcReady, servers, seen: seenChats() });
           if (plan) {
-            rememberChat(plan.chatId);
+            rememberChat(plan.chatId, plan.sig);
             return real.call(this, input, { ...options, body: plan.raw });
           }
         } catch (e) {

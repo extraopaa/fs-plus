@@ -54,6 +54,14 @@ conversation, l'IA commence par `fsmcp call Roblox_Studio list_roblox_studios '{
 l'`id` du Studio dans `studio_id` à chaque outil Roblox ; si aucun Studio n'est listé, elle te dit
 quoi activer dans Studio.
 
+La consigne FS Plus envoyée avec ton message nomme `Roblox_Studio` et cette première commande.
+Elle est renvoyée dans une conversation dès que la liste des serveurs change (Roblox Studio
+connecté après le début de la conversation). Si l'IA dit quand même qu'elle ne voit pas Roblox
+Studio alors que la carte est **Connecté**, vérifie que tu utilises un modèle **Claude ou GPT** et
+que les outils de l'ordinateur sont activés (**Paramètres > Ordinateur**), comme pour le contrôle
+du PC : sans l'outil `run_command`, FS Plus n'ajoute pas la consigne et l'IA ne peut pas appeler
+`fsmcp`.
+
 Pour ajouter ou retirer un serveur sans ouvrir le fichier, va dans **Paramètres > MCP** : le bloc
 **Serveurs locaux** présente les serveurs du fichier en cartes compactes, avec un nom lisible
 (Blender, GitHub...) et une étiquette **Commande** ou **URL**. Le bouton **+** ouvre
@@ -104,7 +112,7 @@ réautoriser. La ligne n'indique **À reconnecter** que si l'autorisation a ét�
 (clique alors sur **Reconnecter**). **Déconnecter** retire le serveur, le compte et les jetons.
 Seul ce serveur parle à GitHub (`github.com` et `api.github.com`).
 
-**Apps (187 apps, dont Canva, Notion, Figma, ElevenLabs, Sentry, Stripe, Atlassian, Trello, GitLab, Cloudflare, MongoDB Atlas, Railway, Brevo, Qonto, Wise, Context7...) :**
+**Apps (189 apps, dont Canva, Notion, Figma, ElevenLabs, TikTok, Status 200 Uploads, Sentry, Stripe, Atlassian, Trello, GitLab, Cloudflare, MongoDB Atlas, Railway, Brevo, Qonto, Wise, Context7...) :**
 dans **Paramètres > MCP**, la section Apps présente ces apps dans une grille compacte de cartes,
 avec un bouton **Connecter** propre à FS Plus (la ligne Notion de l'application est reprise, les
 apps connectées passent en premier). Une barre **Rechercher une app…**, des filtres par catégorie
@@ -127,7 +135,8 @@ Outline, Outreach, Paddle, Papermark, PayPal, Pennylane, Podio, PostHog, Postman
 Productboard, Productive, Publer, Pylon, Qonto, Qovery, Railway, Ramp, Readwise, Reclaim, Recurly,
 Resend, Retool, Rocketlane, Rootly, Runway, Salesflare, Sanity, SavvyCal, Scrapfly, ScrapingBee,
 Semrush, Sentry, Sevalla, Shortcut, Slite, Smartlead, Socket, Sourcegraph, Spline, Square, Statsig,
-Streak, Stripe, Substack, Supabase, Supademo, Tavily, Tavus, Thinkific, TickTick, Timely, tl;dv,
+Status 200 Uploads, Streak, Stripe, Substack, Supabase, Supademo, Tavily, Tavus, Thinkific, TickTick,
+TikTok, Timely, tl;dv,
 Todoist, Toggl, Trello, Typefully, Upstash, Vapi, VEED, Vercel, Vultr, Webflow, Wise, Wix, Yext, Zapier. Clique sur **Connecter** : ton navigateur
 s'ouvre sur la page d'autorisation de l'app ; connecte-toi et autorise FS Plus. Aucun jeton à
 créer ni à coller. La ligne affiche **Connecté** et l'IA voit les outils de l'app (designs Canva
@@ -144,6 +153,11 @@ avec l'identité publique de Visual Studio Code, seule acceptée par le catalogu
 Pour ElevenLabs, MongoDB Atlas, Toggl, Loops, Wise, Crisp, Outline, Timely, Affinity et BambooHR (sans enregistrement dynamique), FS Plus
 s'identifie avec son document client public (CIMD), hébergé par GitHub Pages, et des ports locaux
 fixes (47321 à 47324). Socket demande les scopes `packages:list alerts:list threat-feed:list`.
+TikTok utilise son serveur MCP social officiel (enregistrement dynamique, sans compte développeur) :
+ses outils de publication vidéo et photo ne sont pas encore ouverts par l'autorisation MCP standard
+côté TikTok, il sert aux statistiques, aux commentaires et aux tendances. Pour publier et programmer
+des vidéos TikTok, Status 200 Uploads (enregistrement dynamique, compte payant requis côté Status
+200 Uploads) ou Buffer et Publer, déjà au catalogue, le permettent.
 </details>
 
 <details>
@@ -247,9 +261,10 @@ d'une ancienne version y est retiré au lancement). Quand le contrôle du PC est
 serveur MCP local est branché, il ajoute une courte consigne (une ligne) au premier message de
 chaque conversation, pour que l'IA sache utiliser le PC ou les serveurs locaux même si la demande
 est vague ; un message suivant ne la reçoit que s'il parle de l'écran, du PC ou d'un serveur local
-(par exemple « ouvre Paint » ou « dans Blender »). Il n'y en a qu'une par conversation, et le
-détail des commandes n'est donné à l'IA que quand elle en a besoin, avec `fsplus help` ou
-`fsmcp help`. Il joint aussi les captures à la
+(par exemple « ouvre Paint » ou « dans Blender »), ou quand la consigne a changé (un serveur MCP
+connecté depuis). La même consigne n'est pas répétée dans une conversation, et le détail des
+commandes n'est donné à l'IA que quand elle en a besoin, avec `fsplus help` ou `fsmcp help` (la
+consigne nomme seulement Roblox Studio et sa première commande). Il joint aussi les captures à la
 conversation et utilise pour cela la session de l'application, seulement avec France Student. Les
 anciennes conversations qui gardaient une consigne s'affichent sans ce bloc. Le code est public pour
 que chacun puisse le vérifier.
