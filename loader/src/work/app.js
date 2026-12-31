@@ -3233,9 +3233,10 @@
     const body = JSON.parse(options.body);
     const origAgentId = Number.isFinite(body?.agentId) ? body.agentId : 0;
     if (origAgentId) team.lastAgentId = origAgentId;
-    // Continuation d'outils dans le même tour : garde le modèle routé pour cohérence.
+    const autoModelActive = state.mode === 'equipe' && isAutoRoute();
+    // Continuation d'outils dans le même tour : garde le modèle routé (uniquement en mode Orchestre).
     if (Array.isArray(body.toolResults) && body.toolResults.length) {
-      if (isWork() && isAutoRoute() && team.turnAgentId && body.agentId !== team.turnAgentId) {
+      if (autoModelActive && team.turnAgentId && body.agentId !== team.turnAgentId) {
         body.agentId = team.turnAgentId;
         return { ...options, body: JSON.stringify(body), __fspOrigAgentId: origAgentId };
       }
@@ -3252,7 +3253,8 @@
     if (isWork()) refreshProject(false);
     let modified = false;
     let routedOrigId = 0;
-    if (isWork() && isAutoRoute() && L.pickTaskModel) {
+    // Routage automatique de modèle uniquement en mode Orchestre ; sinon on garde le modèle choisi.
+    if (autoModelActive && L.pickTaskModel) {
       const picked = L.pickTaskModel(rawText, state.mode, state.role, getModelFamily());
       if (picked && picked.id) {
         routedOrigId = origAgentId;
@@ -3264,7 +3266,7 @@
     } else {
       team.turnAgentId = 0;
       const known = L.modelById?.(origAgentId);
-      if (known) team.lastRouted = { ...known, reason: t('Choix manuel', 'Manual pick'), task: L.clip(rawText.replace(/\s+/g, ' ').trim(), 80), at: Date.now() };
+      if (known) team.lastRouted = { ...known, reason: t('Modèle choisi', 'Selected model'), task: L.clip(rawText.replace(/\s+/g, ' ').trim(), 80), at: Date.now() };
     }
     refresh();
     if (state.dockOpen && state.dockTab === 'agents') renderTeam();
@@ -3679,8 +3681,8 @@
     refresh();
     toast(
       on
-        ? t('Routage auto activé (Claude, ChatGPT, Mistral et futurs modèles).', 'Auto-routing on (Claude, ChatGPT, Mistral & future models).')
-        : t('Routage auto désactivé : utilise le modèle actuel.', 'Auto-routing off: uses current model.'),
+        ? t('Routage auto activé en mode Orchestre (sinon utilise le modèle choisi).', 'Auto-routing on in Orchestra mode (otherwise uses your chosen model).')
+        : t('Routage auto désactivé : utilise toujours le modèle choisi.', 'Auto-routing off: always uses your chosen model.'),
       'ok',
     );
   };
@@ -3701,8 +3703,8 @@
     const toolbar = U.el('div', 'fsw-team-toolbar');
     const routeBtn = U.button('', 'fsw-team-route', () => setAutoRoute(!autoOn));
     routeBtn.dataset.on = String(autoOn);
-    routeBtn.title = t('Routage intelligent : score la complexité et choisit le meilleur modèle (Claude, ChatGPT, Mistral ou futurs modèles)', 'Smart routing: scores complexity and picks the best model (Claude, ChatGPT, Mistral, or future models)');
-    routeBtn.append(U.icon('sparkles'), U.el('span', '', autoOn ? t('Routage intelligent', 'Smart routing') : t('Routage coupé', 'Routing off')));
+    routeBtn.title = t('Routage intelligent (mode Orchestre uniquement) : choisit le modèle selon le besoin. Hors Orchestre, le modèle choisi est conservé.', 'Smart routing (Orchestra mode only): picks the model based on the task. Outside Orchestra, your selected model is kept.');
+    routeBtn.append(U.icon('sparkles'), U.el('span', '', autoOn ? t('Routage auto (Orchestre)', 'Auto routing (Orchestra)') : t('Routage coupé', 'Routing off')));
     toolbar.append(routeBtn);
     const planOn = isPlanFirst();
     const planFirstBtn = U.button('', 'fsw-team-route', () => setPlanFirst(!planOn));
@@ -4716,7 +4718,7 @@
 
   function startAgent(role, task, modelTier = '') {
     const id = ++team.serial;
-    const picked = isAutoRoute() && L.pickSubModel ? L.pickSubModel(role, task, modelTier, getModelFamily()) : null;
+    const picked = state.mode === 'equipe' && isAutoRoute() && L.pickSubModel ? L.pickSubModel(role, task, modelTier, getModelFamily()) : null;
     const fallbackModel = !picked ? L.modelById?.(subAgentId()) : null;
     const agent = {
       id,
