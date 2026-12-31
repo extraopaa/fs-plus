@@ -33,10 +33,11 @@
     node.addEventListener('click', action);
     return node;
   };
+  // Tracés de Lucide 1.97.0 (https://lucide.dev, licence ISC : vendor/lucide/LICENSE).
   const ICONS = {
-    enter: 'M20 5v8a3 3 0 0 1-3 3H4M8 12l-4 4 4 4',
-    edit: 'M4 20h4L19 9l-4-4L4 16v4zM13 6l4 4',
-    trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',
+    enter: 'M20 4v7a4 4 0 0 1-4 4H4M9 10l-5 5 5 5',
+    edit: 'M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497zM15 5l4 4',
+    trash: 'M10 11v6M14 11v6M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2',
   };
   const icon = (name) => {
     const NS = 'http://www.w3.org/2000/svg';
@@ -44,7 +45,7 @@
     svg.setAttribute('viewBox', '0 0 24 24');
     svg.setAttribute('fill', 'none');
     svg.setAttribute('stroke', 'currentColor');
-    svg.setAttribute('stroke-width', '1.8');
+    svg.setAttribute('stroke-width', '2');
     svg.setAttribute('stroke-linecap', 'round');
     svg.setAttribute('stroke-linejoin', 'round');
     svg.setAttribute('aria-hidden', 'true');
@@ -560,8 +561,11 @@
         attributes: true,
         attributeFilter: ['data-testid', 'hidden', 'data-stopped', 'class', 'data-fsp-colocs', 'data-fsp-plan'],
       });
-      window.addEventListener('popstate', schedule);
-      setInterval(schedule, 400);
+      if (window.__fspBus) window.__fspBus.onRoute(schedule);
+      else window.addEventListener('popstate', schedule);
+      setInterval(() => {
+        if (!document.hidden) schedule();
+      }, 600);
       schedule();
     } catch (e) {
       try {

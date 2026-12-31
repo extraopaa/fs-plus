@@ -27,11 +27,12 @@
   };
 
   const NS = 'http://www.w3.org/2000/svg';
+  // Tracés de Lucide 1.97.0 (https://lucide.dev, licence ISC : vendor/lucide/LICENSE).
   const PATHS = {
-    search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M20 20l-4-4',
-    info: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 11v6M12 7.5v.5',
-    close: 'M6 6l12 12M18 6L6 18',
-    check: 'M5 12l5 5 9-10',
+    search: 'M21 21l-4.34-4.34M3 11a8 8 0 1 0 16 0a8 8 0 1 0 -16 0z',
+    info: 'M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0zM12 16v-4M12 8h.01',
+    close: 'M18 6 6 18M6 6l12 12',
+    check: 'M20 6 9 17l-5-5',
   };
   function icon(name, className) {
     try {
@@ -47,7 +48,7 @@
     svg.setAttribute('viewBox', '0 0 24 24');
     svg.setAttribute('fill', 'none');
     svg.setAttribute('stroke', 'currentColor');
-    svg.setAttribute('stroke-width', '1.8');
+    svg.setAttribute('stroke-width', '2');
     svg.setAttribute('stroke-linecap', 'round');
     svg.setAttribute('stroke-linejoin', 'round');
     svg.setAttribute('aria-hidden', 'true');
@@ -862,16 +863,16 @@
       // Panneau déjà fermé.
     }
     if (mode === 'work') {
-      click('#fsw-mode-work');
+      window.fsWorkNav?.work?.();
       setTimeout(() => {
         if (document.documentElement.getAttribute('data-fsp-work') !== 'work') {
-          notify(t('Ouvre Work avec le bouton Work de la barre du haut.', 'Open Work with the Work button in the top bar.'), 'info');
+          notify(t('Ouvre Work depuis la zone de saisie.', 'Open Work from the message composer.'), 'info');
         }
       }, 200);
       return;
     }
     if (mode === 'chat') {
-      click('#fsw-mode-chat');
+      window.fsWorkNav?.chat?.();
       setTimeout(() => {
         const pressed = document.getElementById('fsw-mode-chat')?.getAttribute('aria-pressed');
         if (pressed === 'false') {
@@ -951,7 +952,7 @@
       fr: {
         title: 'Bien démarrer',
         body: [
-          'La barre du haut réunit Chat, Work, Colocs et Planifier. Chat est la conversation FranceStudent IA d’origine ; les autres onglets sont ajoutés par FS Plus sans modifier l’application.',
+          'Chat et Work sont dans la zone de saisie. Pour afficher ou masquer Colocs et Planifier, ouvre Plus › Personnaliser…',
           'La loupe ouvre la palette de commandes (Ctrl+K) : tape le début d’une action puis Entrée pour y aller. F1 ouvre cette aide.',
           'La palette donne aussi accès à Skills, aux paramètres et à une nouvelle conversation ; les 5 dernières commandes utilisées restent en tête.',
         ],
@@ -959,7 +960,7 @@
       en: {
         title: 'Getting started',
         body: [
-          'The top bar gathers Chat, Work, Colocs and Planifier. Chat is the original FranceStudent IA conversation; the other tabs are added by FS Plus without modifying the app.',
+          'Chat and Work are in the message composer. To show or hide Colocs and Planner, open More › Customize…',
           'The magnifier opens the command palette (Ctrl+K): type the start of an action, then press Enter. F1 opens this help.',
           'The palette also opens Skills, settings and a new conversation; the last 5 commands used stay at the top.',
         ],

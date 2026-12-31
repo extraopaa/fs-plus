@@ -48,6 +48,37 @@ const RAW_USAGE = {
 };
 const RAW_CREDITS = { availableCount: 0, resets: [] };
 
+const CONTEXT = [
+  'Caractères du message', '0 / 1 048 576', '5% utilisé', '52,6 k / 1 M jetons', 'Prompt système', '2,9 k',
+  "Définitions d'outils", '1,5 k', 'Règles', '681', 'Skills', '735', 'MCP & outils dynamiques', '0',
+  'Conversation', '46,8 k', 'Compaction automatique à partir de 367 k jetons',
+].join('\n');
+
+test('fenêtre contexte : lecture des chiffres affichés par l’application', () => {
+  eq(Q.parseContext(CONTEXT), {
+    used: 52600, max: 1000000, chars: [0, 1048576], compactAt: 367000,
+    rows: { system: 2900, tools: 1500, rules: 681, skills: 735, mcp: 0, chat: 46800 },
+  });
+  eq(Q.parseContext(CONTEXT.replaceAll(' ', '\u202f').replace('Caractères\u202fdu\u202fmessage', 'Caractères du message')
+    .replace('Prompt\u202fsystème', 'Prompt système').replace("Définitions\u202fd'outils", "Définitions d'outils")).used, 52600);
+});
+
+test('fenêtre contexte : incomplète ou inconnue, l’affichage d’origine reste', () => {
+  assert.equal(Q.parseContext(''), null);
+  assert.equal(Q.parseContext(CONTEXT.replace('Règles', 'Autre')), null);
+  assert.equal(Q.contextView(null, 'fr'), null);
+});
+
+test('fenêtre contexte : textes simples et marge avant le résumé', () => {
+  const view = Q.contextView(Q.parseContext(CONTEXT), 'fr');
+  assert.equal(view.percentText, '5 %');
+  assert.equal(view.totalText, '52,6 k sur 1 M jetons');
+  eq(view.groups.map((g) => [g.key, g.value]), [['chat', 46800], ['system', 3581], ['tools', 1500], ['skills', 735]]);
+  assert.match(view.compactText, /^Encore 314 k jetons/);
+  assert.equal(view.charsText, '');
+  assert.equal(view.level, 'ok');
+});
+
 test('constantes et fonctions exportées', () => {
   assert.equal(Q.API, 'https://api.francestudent.org');
   assert.equal(Q.CACHE_KEY, 'fsp-quota:cache');

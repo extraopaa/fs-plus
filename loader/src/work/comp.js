@@ -625,12 +625,18 @@
       }, 80);
     };
     try {
-      const observer = new MutationObserver(soon);
-      observer.observe(document.documentElement, { childList: true, subtree: true });
+      if (window.__fspBus) {
+        window.__fspBus.onDom(soon);
+      } else {
+        const observer = new MutationObserver(soon);
+        observer.observe(document.documentElement, { childList: true, subtree: true });
+      }
     } catch {
       // Observation facultative : la vérification périodique suffit.
     }
-    setInterval(check, 800);
+    setInterval(() => {
+      if (!document.hidden) check();
+    }, 1200);
     soon();
   }
 

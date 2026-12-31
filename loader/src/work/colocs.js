@@ -64,41 +64,43 @@
     return node;
   }
 
+  // Tracés de Lucide 1.97.0 (https://lucide.dev, licence ISC : vendor/lucide/LICENSE).
   const ICONS = {
-    logo: 'M12 3v3M8 6h8a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3zM9.5 11.5v2M14.5 11.5v2M9 16h6',
-    plus: 'M12 5v14M5 12h14',
-    search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M20 20l-4-4',
-    undo: 'M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3',
-    edit: 'M4 20h4L19 9l-4-4L4 16v4zM13 6l4 4',
-    trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',
-    stop: 'M6 6h12v12H6z',
-    send: 'M12 19V5M6 11l6-6 6 11',
-    shield: 'M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6z',
-    check: 'M5 12l5 5 9-10',
-    alert: 'M12 4l9 16H3zM12 10v5M12 17.5v.5',
-    file: 'M7 3h7l4 4v14H7zM14 3v4h4',
-    terminal: 'M3 4h18v16H3zM7 9l3 3-3 3M13 15h4',
-    dot: 'M12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4',
-    close: 'M6 6l12 12M18 6L6 18',
-    users: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75',
-    cube: 'M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 3v18M4 7.5l8 4.5 8-4.5',
-    block: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M6 6l12 12',
-    crown: 'M4 18h16M5 8l4 4 3-6 3 6 4-4-1 8H6z',
+    logo: 'M12 8V4H8M6 8h12a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-8a2 2 0 0 1 2 -2zM2 14h2M20 14h2M15 13v2M9 13v2',
+    plus: 'M5 12h14M12 5v14',
+    search: 'M21 21l-4.34-4.34M3 11a8 8 0 1 0 16 0a8 8 0 1 0 -16 0z',
+    undo: 'M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11',
+    edit: 'M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497zM15 5l4 4',
+    trash: 'M10 11v6M14 11v6M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2',
+    stop: 'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2z',
+    send: 'M5 12l7-7 7 7M12 19V5',
+    shield: 'M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z',
+    check: 'M20 6 9 17l-5-5',
+    alert: 'M21.73 18l-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3M12 9v4M12 17h.01',
+    file: 'M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2zM14 2v5a1 1 0 0 0 1 1h5',
+    terminal: 'M7 11l2-2-2-2M11 13h4M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2z',
+    dot: 'M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0zM2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0z',
+    close: 'M18 6 6 18M6 6l12 12',
+    users: 'M14 22v-1a3 3 0 0 0-3-3H5a3 3 0 0 0-3 3v1M22 16v-1a3 3 0 0 0-3-3h-4M13 5a3 3 0 1 0 6 0a3 3 0 1 0 -6 0zM5 11a3 3 0 1 0 6 0a3 3 0 1 0 -6 0z',
+    cube: 'M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16ZM3.3 7l8.7 5 8.7-5M12 22V12',
+    block: 'M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0zM4.929 4.929 19.07 19.071',
     chevron: 'M6 9l6 6 6-6',
-    history: 'M3 12a9 9 0 1 0 3-6.7M3 4v5h5M12 8v4l3 2',
-    download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
-    share: 'M12 15V4M8 7l4-4 4 4M5 12v7h14v-7',
-    pin: 'M9 4h6l-1 6 3 3v2H7v-2l3-3zM12 15v6',
-    archive: 'M4 5h16v4H4zM6 9v10h12V9M10 13h4',
-    paperclip: 'M20 11l-8 8a5 5 0 0 1-7-7l9-9a3 3 0 0 1 4 4l-9 9a1.5 1.5 0 0 1-2-2l8-8',
-    brain: 'M9 4a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 2 5 3 3 0 0 0 3 3V4zM15 4a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-2 5 3 3 0 0 1-3 3V4zM12 4v16',
-    reload: 'M20 12a8 8 0 1 1-2.3-5.7M20 4v4h-4',
-    star: 'M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z',
-    copy: 'M9 9h10v10H9zM5 15V5h10',
+    history: 'M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8M3 3v5h5M12 7v5l4 2',
+    download: 'M12 15V3M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5',
+    share: 'M12 2v13M16 6l-4-4-4 4M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8',
+    pin: 'M12 17v5M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z',
+    archive: 'M3 3h18a1 1 0 0 1 1 1v3a1 1 0 0 1 -1 1h-18a1 1 0 0 1 -1 -1v-3a1 1 0 0 1 1 -1zM4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8M10 12h4',
+    paperclip: 'M16 6l-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551',
+    brain: 'M12 18V5M15 13a4.17 4.17 0 0 1-3-4 4.17 4.17 0 0 1-3 4M17.707 6.294A3 3 0 1 0 12 5a3 3 0 1 0-5.707 1.294M17.996 5.125a4 4 0 0 1 2.526 5.77M18 18a4 4 0 0 0 2-7.465M19.967 17.482a4 4 0 1 1-7.967.517 4 4 0 1 1-7.967-.517M6 18a4 4 0 0 1-2-7.465M6.004 5.125a4 4 0 0 0-2.526 5.77',
+    reload: 'M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8M21 3v5h-5',
+    star: 'M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.12 2.12 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.12 2.12 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.12 2.12 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.12 2.12 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.12 2.12 0 0 0 1.597-1.16z',
+    copy: 'M10 8h10a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-10a2 2 0 0 1 2 -2zM4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2',
     up: 'M18 15l-6-6-6 6',
     down: 'M6 9l6 6 6-6',
-    grip: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01',
-    enter: 'M20 5v8a3 3 0 0 1-3 3H4M8 12l-4 4 4 4',
+    grip: 'M8 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0zM8 5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0zM8 19a1 1 0 1 0 2 0a1 1 0 1 0 -2 0zM14 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0zM14 5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0zM14 19a1 1 0 1 0 2 0a1 1 0 1 0 -2 0z',
+    enter: 'M20 4v7a4 4 0 0 1-4 4H4M9 10l-5 5 5 5',
+    read: 'M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2zM14 2v5a1 1 0 0 0 1 1h5M10 9H8M16 13H8M16 17H8',
+    tool: 'M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z',
   };
 
   function icon(name, className) {
@@ -107,7 +109,7 @@
     svg.setAttribute('viewBox', '0 0 24 24');
     svg.setAttribute('fill', 'none');
     svg.setAttribute('stroke', 'currentColor');
-    svg.setAttribute('stroke-width', '1.8');
+    svg.setAttribute('stroke-width', '2');
     svg.setAttribute('stroke-linecap', 'round');
     svg.setAttribute('stroke-linejoin', 'round');
     svg.setAttribute('aria-hidden', 'true');
@@ -125,8 +127,14 @@
   }
 
   const avatar = (profile, sizeClass) => {
-    const node = el('span', sizeClass ? `fsw-cl-avatar ${sizeClass}` : 'fsw-cl-avatar', profile.emoji || '🤖');
-    node.dataset.tone = profile.tone || 'teal';
+    const node = el('span', sizeClass ? `fsw-cl-avatar ${sizeClass}` : 'fsw-cl-avatar');
+    if (C.isChief(profile)) {
+      node.dataset.coordinator = '';
+      node.append(icon('users'));
+    } else {
+      node.textContent = profile.emoji || '🤖';
+      node.dataset.tone = profile.tone || 'teal';
+    }
     return node;
   };
 
@@ -425,7 +433,7 @@
   const streamTimers = new Map();
   const delegateTimers = new Map();
 
-  const TOOL_ICONS = { read: 'file', search: 'search', edit: 'edit', run: 'terminal', other: 'dot' };
+  const TOOL_ICONS = { read: 'read', search: 'search', edit: 'edit', run: 'terminal', other: 'tool' };
 
   function toast(text) {
     if (!toastsEl) return;
@@ -831,12 +839,6 @@
       item.append(avatar(bot));
       const main = el('span', 'fsw-cl-item-main');
       const top = el('span', 'fsw-cl-item-top');
-      if (C.isChief(bot)) {
-        const crown = el('span', 'fsw-cl-crown');
-        crown.title = 'Chief of Staff';
-        crown.append(icon('crown'));
-        top.append(crown);
-      }
       top.append(el('b', 'fsw-cl-item-name', bot.name), el('span', 'fsw-cl-item-role', bot.role));
       const running = botRunning(bot.id);
       const preview = running
@@ -1301,23 +1303,15 @@
   function buildHero(bot) {
     const hero = el('div', 'fsw-cl-hero');
     hero.append(avatar(bot, 'fsw-cl-avatar-lg'));
-    const nameRow = el('div', 'fsw-cl-hero-name');
-    if (C.isChief(bot)) {
-      const crown = el('span', 'fsw-cl-crown');
-      crown.append(icon('crown'));
-      nameRow.append(crown);
-    }
-    nameRow.append(el('b', '', bot.name));
-    if (C.isChief(bot)) nameRow.append(el('span', 'fsw-cl-chief-tag', 'Chief of Staff'));
-    hero.append(nameRow);
-    hero.append(el('small', '', bot.role));
+    hero.append(el('h2', '', bot.name));
+    hero.append(el('small', '', C.isChief(bot) ? t("Coordinateur d'équipe", 'Team coordinator') : bot.role));
 
     const preset = C.presetById(bot.presetId);
     let description = '';
     if (C.isChief(bot)) {
       description = t(
-        "Ton Chief of Staff : il t'aide au quotidien, connaît toute l'équipe et te dit à quel coloc confier chaque demande. Utilise le bouton Déléguer pour confier une question à un coéquipier.",
-        'Your Chief of Staff: helps you day to day, knows the whole team and tells you which Coloc should handle each request. Use the Delegate button to hand a question to a teammate.',
+        "Chaque coloc garde sa mémoire, son modèle et ses consignes. Confie une tâche directement ici ou délègue-la à un spécialiste (révisions, code, rédaction, design…).",
+        'Each Coloc keeps its own memory, model and instructions. Start a task here or delegate it to a specialist (study, code, writing, design…).',
       );
     } else if (preset && preset.hint) {
       description = preset.hint;
@@ -1329,9 +1323,9 @@
     let suggestions = [];
     if (C.isChief(bot)) {
       suggestions = [
-        t('Que peuvent faire mes colocs ?', 'What can my Colocs do?'),
-        t("Présente-moi mon équipe", 'Introduce my team'),
-        t('Organise ma journée', 'Plan my day'),
+        t('Prépare un plan de révision sur mon cours', 'Build a study plan for my course'),
+        t('Relis et améliore mon texte ou mon code', 'Review and improve my text or code'),
+        t('Décompose mon projet en étapes concrètes', 'Break my project into concrete steps'),
       ];
     } else if (preset && Array.isArray(preset.tryAsking) && preset.tryAsking.length) {
       suggestions = preset.tryAsking
@@ -3698,7 +3692,7 @@
       dialog.append(field(t('Modèles OpenMausBot', 'OpenMausBot templates'), cats, t('Choisis un bot prêt à l’emploi, adapté d’OpenMausBot, puis personnalise-le.', 'Pick a ready-made bot adapted from OpenMausBot, then customize it.')));
       const row = el('div', 'fsw-cl-preset-row');
       for (const preset of C.presetsIn(state.presetCat)) {
-        const chip = button('fsw-cl-preset-chip', `${preset.emoji} ${preset.label}`, () => applyPreset(preset.id), {
+        const chip = button('fsw-cl-preset-chip', preset.label, () => applyPreset(preset.id), {
           title: `${preset.role} — ${preset.hint}`,
         });
         chip.dataset.preset = preset.id;

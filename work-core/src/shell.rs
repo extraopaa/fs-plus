@@ -80,11 +80,22 @@ fn work_dir(request: &Value, base: &Path) -> Result<PathBuf, String> {
             base.join(path)
         }
     };
-    if expanded.is_dir() {
-        Ok(expanded)
-    } else {
-        Err(format!("Dossier introuvable : {}", clean_display(&expanded)))
+    if !expanded.is_dir() {
+        return Err(format!("Dossier introuvable : {}", clean_display(&expanded)));
     }
+    let allow_outside = request["allowOutside"].as_bool().unwrap_or(false);
+    if !allow_outside {
+        let real_base = base
+            .canonicalize()
+            .map_err(|_| "Dossier de travail introuvable.".to_owned())?;
+        let real_target = expanded
+            .canonicalize()
+            .map_err(|_| format!("Dossier introuvable : {}", clean_display(&expanded)))?;
+        if !real_target.starts_with(&real_base) {
+            return Err("Dossier hors de l'espace de travail refusé.".to_owned());
+        }
+    }
+    Ok(expanded)
 }
 
 /// Coupe une sortie de commande trop longue : début et fin gardés, avec le nombre de caractères

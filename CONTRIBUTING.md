@@ -1213,7 +1213,13 @@ Nouveaux fichiers, autonomes et chargés en dernier : `loader/src/work/quota-cor
   `buildView(usage, credits, now, lang)` (tous les textes du panneau : budget chat, autres limites,
   boosts, notes). Le paramètre `lang` est une chaîne : `en…` donne l'anglais, tout le reste le
   français.
-- **Interface (`quota.js`)** : IIFE `window.__fspQuota`, pastille `#fsw-quota-btn` insérée dans
+- **Fenêtre « contexte »** : `parseContext` lit le texte de la fenêtre de jetons de l'application et
+  `contextView` le simplifie. `quota.js` masque alors le contenu d'origine (`data-fsw-ctx`) et affiche
+  `.fsw-ctx`. Si un seul chiffre n'est pas reconnu, la fenêtre d'origine reste telle quelle.
+- **Accueil (`app.js`, `syncAccessBar`)** : dossier, droits (`desktop_tools_settings` et
+  `desktop_tools_update` avec `{ patch }`) et contrôle du PC (`fsplus:control:…`) sous la zone de saisie.
+- **Interface (`quota.js`)** : IIFE `window.__fspQuota`, pastille `#fsw-quota-btn` posée à droite du
+  bouton du modèle (petite jauge, `data-place=model`) ou, si le modèle est introuvable, dans
   `#fsw-topbar` avant `#fsw-winter-toggle` (anneau SVG `.fsw-quota-ring` / `.fsw-quota-arc`,
   `data-level` et `data-state`), panneau `#fsw-quota-pop` (ajouté à `document.body`, fermé par
   `Échap` ou un clic dehors) avec `#fsw-quota-refresh`, `#fsw-quota-close` et

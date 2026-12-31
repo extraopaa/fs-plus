@@ -142,15 +142,19 @@
       subtree: true,
       characterData: true,
     });
-    for (const name of ['pushState', 'replaceState']) {
-      const real = history[name];
-      history[name] = function () {
-        const out = real.apply(this, arguments);
-        schedule();
-        return out;
-      };
+    if (window.__fspBus) {
+      window.__fspBus.onRoute(schedule);
+    } else {
+      for (const name of ['pushState', 'replaceState']) {
+        const real = history[name];
+        history[name] = function () {
+          const out = real.apply(this, arguments);
+          schedule();
+          return out;
+        };
+      }
+      addEventListener('popstate', schedule);
     }
-    addEventListener('popstate', schedule);
     addEventListener('visibilitychange', () => {
       if (!document.hidden) schedule();
     });

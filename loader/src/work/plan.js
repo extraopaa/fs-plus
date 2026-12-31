@@ -67,28 +67,33 @@
     return node;
   }
 
+  // Tracés de Lucide 1.97.0 (https://lucide.dev, licence ISC : vendor/lucide/LICENSE).
   const ICONS = {
-    clock: 'M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z',
-    plus: 'M12 5v14M5 12h14',
-    edit: 'M4 20h4L19 9l-4-4L4 16v4zM13 6l4 4',
-    trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',
-    check: 'M5 12l5 5 9-10',
-    close: 'M6 6l12 12M18 6L6 18',
-    play: 'M8 5v14l11-7z',
-    pause: 'M8 5v14M16 5v14',
-    arrowLeft: 'M19 12H5M11 6l-6 6 6 6',
-    arrowRight: 'M5 12h14M13 6l6 6-6 6',
-    calendar: 'M4 6h16v14H4zM8 3v4M16 3v4M4 10h16',
-    bolt: 'M13 2L4 14h6l-1 8 9-12h-6z',
-    refresh: 'M4 12a8 8 0 0 1 14-5l2 2M20 4v5h-5M20 12a8 8 0 0 1-14 5l-2-2M4 20v-5h5',
-    stop: 'M6 6h12v12H6z',
-    duplicate: 'M9 9h11v11H9zM5 15V4h11',
-    download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
-    upload: 'M12 20V9M7 14l5-5 5 5M5 4h14',
-    pin: 'M9 4h6l1 8 3 2H5l3-2zM12 14v7',
-    copy: 'M8 8h12v12H8zM16 8V4H4v12h4',
-    search: 'M11 4a7 7 0 1 1 0 14 7 7 0 0 1 0-14zM20 20l-4-4',
+    clock: 'M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0zM12 6v6l4 2',
+    plus: 'M5 12h14M12 5v14',
+    edit: 'M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497zM15 5l4 4',
+    trash: 'M10 11v6M14 11v6M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2',
+    check: 'M20 6 9 17l-5-5',
+    close: 'M18 6 6 18M6 6l12 12',
+    play: 'M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z',
+    pause: 'M15 3h3a1 1 0 0 1 1 1v16a1 1 0 0 1 -1 1h-3a1 1 0 0 1 -1 -1v-16a1 1 0 0 1 1 -1zM6 3h3a1 1 0 0 1 1 1v16a1 1 0 0 1 -1 1h-3a1 1 0 0 1 -1 -1v-16a1 1 0 0 1 1 -1z',
+    arrowLeft: 'M12 19l-7-7 7-7M19 12H5',
+    arrowRight: 'M5 12h14M12 5l7 7-7 7',
+    calendar: 'M8 2v3M16 2v3M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2zM3 9h18',
+    bolt: 'M15.914 4a1.5 1.5 0 0 0-2.474-1.561l-9 9A1.5 1.5 0 0 0 5.5 14h4.002a.5.5 0 0 1 .471.666L8.086 20a1.5 1.5 0 0 0 2.475 1.56l9-9A1.5 1.5 0 0 0 18.5 10h-3.997a.5.5 0 0 1-.472-.667z',
+    refresh: 'M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8M21 3v5h-5M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16M8 16H3v5',
+    stop: 'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2z',
+    duplicate: 'M15 12L15 18M12 15L18 15M10 8h10a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-10a2 2 0 0 1 2 -2zM4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2',
+    download: 'M12 15V3M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5',
+    upload: 'M12 3v12M17 8l-5-5-5 5M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4',
+    pin: 'M12 17v5M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z',
+    copy: 'M10 8h10a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-10a2 2 0 0 1 2 -2zM4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2',
+    search: 'M21 21l-4.34-4.34M3 11a8 8 0 1 0 16 0a8 8 0 1 0 -16 0z',
+    briefcase: 'M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16M4 6h16a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-16a2 2 0 0 1 -2 -2v-10a2 2 0 0 1 2 -2z',
+    book: 'M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z',
+    heart: 'M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5',
   };
+  const CATEGORY_ICONS = { veille: 'search', quotidien: 'calendar', etudes: 'book', travail: 'briefcase', perso: 'heart' };
 
   function icon(name, className) {
     const NS = 'http://www.w3.org/2000/svg';
@@ -96,7 +101,7 @@
     svg.setAttribute('viewBox', '0 0 24 24');
     svg.setAttribute('fill', 'none');
     svg.setAttribute('stroke', 'currentColor');
-    svg.setAttribute('stroke-width', '1.8');
+    svg.setAttribute('stroke-width', '2');
     svg.setAttribute('stroke-linecap', 'round');
     svg.setAttribute('stroke-linejoin', 'round');
     svg.setAttribute('aria-hidden', 'true');
@@ -556,7 +561,7 @@
           ? C.clipText(String(run.text || '').replace(/\s+/g, ' ').trim(), 160)
           : C.clipText(String(run.error || '').replace(/\s+/g, ' ').trim(), 160);
         const title = run.ok
-          ? `${task.emoji || '⏰'} ${task.name}`
+          ? task.name
           : t(`Échec : ${task.name}`, `Failed: ${task.name}`);
         const pending = window.__TAURI_INTERNALS__?.invoke?.('desktop_notify', { title, body });
         if (pending && typeof pending.catch === 'function') pending.catch(() => {});
@@ -812,7 +817,7 @@
           select();
         }
       });
-      item.append(el('span', 'fsw-pl-item-emoji', task.emoji || '⏰'));
+      item.append(icon('clock', 'fsw-pl-item-emoji'));
 
       const main = el('span', 'fsw-pl-item-main');
       const top = el('span', 'fsw-pl-item-top');
@@ -919,13 +924,13 @@
     const hero = el('section', 'fsw-pl-hero');
     const heroMain = el('div', 'fsw-pl-hero-main');
     heroMain.append(
-      el('h1', 'fsw-pl-hero-title', t("Planifie ce que Colocs fait pour toi", 'Schedule what Colocs does for you')),
+      el('h1', 'fsw-pl-hero-title', t('Planifier', 'Planner')),
       el(
         'p',
         'fsw-pl-hero-text',
         t(
-          "Choisis une tâche, un modèle et un rythme. Colocs s'en charge automatiquement, même sans message de ta part, et chaque résultat t'attend dans l'historique.",
-          'Pick a task, a model and a rhythm. Colocs handles it automatically, even without a message from you, and each result waits for you in the history.',
+          'Programme des tâches pour Colocs et retrouve leurs résultats dans l’historique.',
+          'Schedule tasks for Colocs and find their results in the history.',
         ),
       ),
     );
@@ -939,9 +944,7 @@
     primary.append(icon('plus'), el('span', '', t('Planifier une tâche', 'Schedule a task')));
     heroActions.append(primary);
     heroMain.append(heroActions);
-    const heroArt = el('div', 'fsw-pl-hero-art');
-    heroArt.append(el('span', 'fsw-pl-hero-orb', '⏰'), el('span', 'fsw-pl-hero-orb is-small', '✨'));
-    hero.append(heroMain, heroArt);
+    hero.append(heroMain);
     wrap.append(hero);
 
     const note = el('div', 'fsw-pl-note');
@@ -984,16 +987,35 @@
     const templates = C.templatesIn(state.category);
     for (const tpl of templates) {
       const draft = C.templateDraft(tpl.id, new Date());
-      const card = button('fsw-pl-tpl', '', () => openTaskModal(null, C.templateDraft(tpl.id, new Date())));
-      card.append(el('span', 'fsw-pl-tpl-emoji', tpl.emoji || '⏰'));
-      card.append(el('b', 'fsw-pl-tpl-name', tpl.label));
-      card.append(el('span', 'fsw-pl-tpl-hint', tpl.hint || ''));
+      const card = el('div', 'fsw-pl-tpl');
+      card.setAttribute('role', 'button');
+      card.tabIndex = 0;
+      const openDraft = () => openTaskModal(null, C.templateDraft(tpl.id, new Date()));
+      card.addEventListener('click', openDraft);
+      card.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          openDraft();
+        }
+      });
+      const copy = el('span', 'fsw-pl-tpl-copy');
+      copy.append(el('b', 'fsw-pl-tpl-name', tpl.label));
+      copy.append(el('span', 'fsw-pl-tpl-hint', tpl.hint || ''));
       const schedule = draft ? C.scheduleLabel(draft, FR) : '';
-      card.append(el('span', 'fsw-pl-tpl-meta', `${schedule} · 🫂 Colocs`));
-      card.append(el('span', 'fsw-pl-tpl-prompt', tpl.prompt || ''));
-      const use = el('span', 'fsw-pl-tpl-use');
-      use.append(icon('plus'), el('span', '', t('Planifier cette tâche', 'Schedule this task')));
-      card.append(use);
+      if (schedule) copy.append(el('span', 'fsw-pl-tpl-meta', schedule));
+      const quick = button('fsw-pl-tpl-quick', t('+ Activer', '+ Enable'), (e) => {
+        e.stopPropagation();
+        const ready = C.templateDraft(tpl.id, new Date());
+        const created = ready ? C.makeTask(ready, new Date()) : null;
+        if (!created) return openDraft();
+        state.tasks.unshift(created);
+        saveTasks();
+        state.selected = created.id;
+        state.expandedRuns.clear();
+        renderAll();
+        toast(t(`Tâche « ${created.name} » activée`, `Task “${created.name}” enabled`), 'ok');
+      }, { title: t('Activer tout de suite sans ouvrir le formulaire', 'Enable right away without opening the form') });
+      card.append(icon(CATEGORY_ICONS[tpl.category] || 'clock', 'fsw-pl-tpl-icon'), copy, quick);
       grid.append(card);
     }
     if (!templates.length) {
@@ -1180,7 +1202,7 @@
 
     const card = el('article', 'fsw-pl-card');
     const head = el('div', 'fsw-pl-card-head');
-    head.append(el('span', 'fsw-pl-card-emoji', task.emoji || '⏰'));
+    head.append(icon('clock', 'fsw-pl-card-emoji'));
     const titleWrap = el('div', 'fsw-pl-card-title');
     titleWrap.append(el('h2', 'fsw-pl-card-name', task.name));
     titleWrap.append(el('div', 'fsw-pl-card-sched', C.scheduleLabel(task, FR)));

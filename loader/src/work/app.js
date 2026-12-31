@@ -195,6 +195,10 @@
       window.fsWorkCompanion?.onMessage(comp);
       return;
     }
+    if (data.startsWith('fsplus:control:')) {
+      onControlState(data.slice('fsplus:control:'.length));
+      return;
+    }
     let body;
     if (data.startsWith('fsplus:work:')) body = data.slice('fsplus:work:'.length);
     else if (data.startsWith('fsplus:browse:')) body = data.slice('fsplus:browse:'.length);
@@ -240,6 +244,7 @@
   const projectName = () => state.project?.name ?? '';
   const projectPath = () => state.project?.path ?? '';
   const isWork = () => state.mode !== 'off';
+  const isNonChatPage = () => /^\/(skills|media|storage|library|mediatheque|open-source|opensource|projects|projets|search|recherche|import|suggestions)(\/|$)/i.test(location.pathname || '');
   // Onglet Colocs : surface autonome par-dessus la zone principale (module colocs.js).
   const colocsOpen = () => Boolean(window.fsWorkColocs?.isOpen?.());
   const leaveColocs = () => {
@@ -432,6 +437,8 @@
       const line = U.button('', 'fsw-menu-item', () => pick(item));
       line.setAttribute('role', 'option');
       if (item.active) line.dataset.active = 'true';
+      if (item.tone) line.dataset.tone = item.tone;
+      if (item.icon) line.append(U.icon(item.icon, 'fsw-menu-icon'));
       line.append(U.el('b', '', item.label));
       if (item.hint) line.append(U.el('span', '', item.hint));
       if (item.active) line.append(U.icon('check', 'fsw-menu-check'));
@@ -487,8 +494,11 @@
     e.stopImmediatePropagation();
   }
 
+  const AGENT_ICONS = { plan: 'compass', build: 'hammer', equipe: 'users', codeur: 'code', reviewer: 'eye', testeur: 'flask' };
+
   function agentItems() {
     return L.AGENT_ORDER.map((id) => ({
+      icon: AGENT_ICONS[id] ?? 'tool',
       label: L.AGENTS[id].label,
       hint: FR ? L.AGENTS[id].hintFr : L.AGENTS[id].hintEn,
       active: state.mode === id,
@@ -496,19 +506,57 @@
     }));
   }
 
+  function rememberProject(project) {
+    if (!project || !project.path) return;
+    const list = store.get('recentProjects', []);
+    const next = [
+      { name: project.name || project.path.split(/[\\/]/).filter(Boolean).pop() || project.path, path: project.path },
+      ...(Array.isArray(list) ? list.filter((p) => p && p.path && p.path !== project.path) : []),
+    ].slice(0, 5);
+    store.set('recentProjects', next);
+  }
+
+  async function switchProject(targetPath) {
+    if (!targetPath || targetPath === projectPath()) return;
+    if (isRunning()) {
+      toast(t("Attends la fin de l'action en cours.", 'Wait for the current action to finish.'), 'error');
+      return;
+    }
+    try {
+      await window.__TAURI_INTERNALS__.invoke('desktop_tools_update', { patch: { workspace: targetPath } });
+      await refreshProject(true);
+      await loadRights();
+    } catch {
+      toast(t('Impossible de basculer vers ce dossier.', 'Could not switch to this folder.'), 'error');
+    }
+  }
+
   function projectItems() {
     const items = [
       {
+        icon: 'folderOpen',
         label: t('Changer de dossier…', 'Change folder…'),
         hint: projectPath() || t('Aucun dossier choisi', 'No folder chosen'),
         run: () => pickFolder(),
       },
     ];
+    const recents = (Array.isArray(store.get('recentProjects', [])) ? store.get('recentProjects', []) : [])
+      .filter((p) => p && p.path && p.path !== projectPath())
+      .slice(0, 5);
+    for (const recent of recents) {
+      items.push({
+        icon: 'folder',
+        label: recent.name,
+        hint: recent.path,
+        run: () => switchProject(recent.path),
+      });
+    }
     if (state.project) {
       items.push(
-        { label: t("Afficher dans l'explorateur", 'Show in file manager'), hint: t('Dossier du projet', 'Project folder'), run: () => revealPath('.') },
-        { label: t('Copier le chemin', 'Copy path'), hint: projectPath(), run: () => copyText(projectPath()) },
+        { icon: 'external', label: t("Afficher dans l'explorateur", 'Show in file manager'), hint: t('Dossier du projet', 'Project folder'), run: () => revealPath('.') },
+        { icon: 'copy', label: t('Copier le chemin', 'Copy path'), hint: projectPath(), run: () => copyText(projectPath()) },
         {
+          icon: 'reload',
           label: t('Actualiser le projet', 'Refresh project'),
           hint: t('Relire le dossier et ses changements', 'Reload folder and changes'),
           run: () => refreshProject(true),
@@ -526,6 +574,7 @@
     bar.setAttribute('aria-label', t('Barre FS Plus', 'FS Plus bar'));
 
     const sw = U.el('div', 'fsw-switch');
+    sw.hidden = true;
     sw.setAttribute('role', 'group');
     sw.setAttribute('aria-label', t('Chat, Work, Colocs ou Planifier', 'Chat, Work, Colocs or Planifier'));
     const chatBtn = U.button('Chat', 'fsw-switch-btn', () => {
@@ -540,11 +589,22 @@
       activateWork();
     });
     workBtn.id = 'fsw-mode-work';
-    const colocsBtn = U.button('Colocs', 'fsw-switch-btn', () => openColocs());
+    const colocsBtn = U.button('Colocs', 'fsw-side-link', () => {
+      if (colocsOpen()) { leaveColocs(); refresh(); }
+      else openColocs();
+    });
     colocsBtn.id = 'fsw-mode-colocs';
-    const planBtn = U.button('Planifier', 'fsw-switch-btn', () => openPlan());
+    colocsBtn.prepend(U.icon('users'));
+    const planBtn = U.button('Planifier', 'fsw-side-link', () => {
+      if (planOpen()) { leavePlan(); refresh(); }
+      else openPlan();
+    });
     planBtn.id = 'fsw-mode-plan';
-    sw.append(chatBtn, workBtn, colocsBtn, planBtn);
+    planBtn.prepend(U.icon('clock'));
+    for (const button of [colocsBtn, planBtn]) {
+      button.append(U.el('span', 'fsw-side-badge', 'FS Plus'));
+    }
+    sw.append(chatBtn, workBtn);
 
     const winterBtn = U.iconButton('snowflake', t('Effet hiver', 'Winter effect'), () => toggleWinter(), 'fsw-winter-toggle');
     winterBtn.id = 'fsw-winter-toggle';
@@ -575,9 +635,10 @@
     const agent = U.button('', 'fsw-chip fsw-agent', () => toggleMenu(agentItems(), 'agent', agent));
     agent.setAttribute('aria-haspopup', 'listbox');
     agent.title = t("Choisir l'agent", 'Choose the agent');
+    const agentIcon = U.icon(AGENT_ICONS[state.mode] ?? 'hammer');
     const agentLabel = U.el('span', 'fsw-chip-label');
     const agentCaret = U.icon('chevron', 'fsw-caret');
-    agent.append(agentLabel, agentCaret);
+    agent.append(agentIcon, agentLabel, agentCaret);
 
     const tabs = U.el('div', 'fsw-tabs');
     tabs.id = 'fsw-tabs';
@@ -605,7 +666,7 @@
     dockBtn.setAttribute('aria-controls', 'fsw-dock');
 
     bar.append(sw, winterBtn, ...(compBtn ? [compBtn] : []), exportBtn, project, agent, tabs, gitChip, status, stop, dockBtn);
-    return { bar, chatBtn, workBtn, colocsBtn, planBtn, winter: winterBtn, comp: compBtn, export: exportBtn, project, projectLabel, agent, agentLabel, tabs, git: gitChip, gitLabel, status, statusDot, statusText, stop, dockBtn };
+    return { bar, chatBtn, workBtn, colocsBtn, planBtn, winter: winterBtn, comp: compBtn, export: exportBtn, project, projectLabel, agent, agentIcon, agentLabel, tabs, git: gitChip, gitLabel, status, statusDot, statusText, stop, dockBtn };
   }
 
   function drawTabs() {
@@ -668,14 +729,14 @@
 
   function tabDefs() {
     const defs = [
-      { id: 'activity', label: 'Activity', icon: 'activity', title: t("Activité de l'IA et des sous-agents", 'AI and sub-agent activity') },
-      { id: 'changes', label: 'Changes', icon: 'changes', title: t('Fichiers modifiés', 'Modified files') },
-      { id: 'files', label: 'Files', icon: 'files', title: t('Fichiers du projet', 'Project files') },
+      { id: 'activity', label: t('Activité', 'Activity'), icon: 'activity', title: t("Activité de l'IA et des sous-agents", 'AI and sub-agent activity') },
+      { id: 'changes', label: t('Modifs', 'Changes'), icon: 'changes', title: t('Fichiers modifiés', 'Modified files') },
+      { id: 'files', label: t('Fichiers', 'Files'), icon: 'files', title: t('Fichiers du projet', 'Project files') },
       { id: 'actions', label: 'Actions', icon: 'actions', title: t("Actions de l'IA", 'AI actions') },
       { id: 'agents', label: 'Agents', icon: 'users', title: t('Sous-agents', 'Sub-agents') },
       { id: 'terminal', label: 'Terminal', icon: 'terminal', title: t('Commandes du projet', 'Project commands') },
     ];
-    if (!IS_MAC) defs.push({ id: 'browse', label: 'Browse', icon: 'browse', title: t('Navigateur intégré', 'Built-in browser') });
+    if (!IS_MAC) defs.push({ id: 'browse', label: t('Web', 'Browse'), icon: 'browse', title: t('Navigateur intégré', 'Built-in browser') });
     return defs;
   }
 
@@ -928,6 +989,21 @@
     commit.dataset.off = hasChanges ? '0' : '1';
     commit.disabled = !hasChanges;
     if (!hasChanges) input.disabled = true;
+    const aiMsg = U.iconButton(
+      'sparkles',
+      t("Générer un message de commit avec l'IA", 'Generate commit message with AI'),
+      () => {
+        const files = state.changes.slice(0, 12).map((c) => `${c.state} ${c.path}`).join(', ');
+        insertPrompt(
+          t(
+            `Regarde les changements Git (${files || 'modifications en cours'}) et propose un message de commit court et clair en français.`,
+            `Review the Git changes (${files || 'current edits'}) and suggest a short, clear commit message.`
+          )
+        );
+      },
+      'fsw-collapse'
+    );
+    aiMsg.disabled = !hasChanges;
     const push = U.button('Push', 'fsw-btn fsw-git-btn', () => gitPush(bar));
     const pr = U.button(t('Créer une PR', 'Create PR'), 'fsw-btn fsw-git-btn', () => gitPullRequest(bar));
     const out = U.el('pre', 'fsw-git-out');
@@ -938,7 +1014,7 @@
         gitCommit(bar, input);
       }
     });
-    bar.append(input, commit, push, pr, out);
+    bar.append(input, aiMsg, commit, push, pr, out);
     return bar;
   }
 
@@ -1111,6 +1187,40 @@
       const dir = item.path.slice(0, item.path.lastIndexOf('/') + 1);
       headLine.append(badge, U.el('b', '', name), U.el('span', 'fsw-muted fsw-change-dir', dir), U.plusMinus(item.added, item.removed));
       if (item.ai) headLine.append(U.el('em', 'fsw-chip-mini', t('IA', 'AI')));
+      if (!warning) {
+        const discard = U.iconButton(
+          'undo',
+          t('Rejeter les modifications de ce fichier', 'Discard changes to this file'),
+          async (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (discard.dataset.confirm !== 'true') {
+              discard.dataset.confirm = 'true';
+              discard.title = t('Cliquer encore pour confirmer le rejet', 'Click again to confirm discard');
+              setTimeout(() => {
+                if (discard.dataset.confirm === 'true') {
+                  discard.dataset.confirm = '';
+                  discard.title = t('Rejeter les modifications de ce fichier', 'Discard changes to this file');
+                }
+              }, 3500);
+              return;
+            }
+            discard.disabled = true;
+            const safe = item.path.replace(/"/g, '\\"');
+            const cmd = item.state === '?' || item.state === 'A' ? `git clean -f -- "${safe}"` : `git checkout -- "${safe}"`;
+            const res = await gitCapture(cmd);
+            if (res.ok) {
+              toast(t(`Modifications rejetées : ${name}`, `Discarded: ${name}`), 'ok');
+              showChanges();
+            } else {
+              discard.disabled = false;
+              toast(t('Impossible de rejeter ce fichier.', 'Could not discard this file.'), 'error');
+            }
+          },
+          'fsw-collapse fsw-change-discard'
+        );
+        headLine.append(discard);
+      }
       headLine.title = item.path;
       box.append(headLine);
       const bodyBox = U.el('div', 'fsw-diff-wrap');
@@ -1407,7 +1517,8 @@
       list.append(box);
     }
     const head = U.el('div', 'fsw-view-head');
-    head.append(U.el('b', '', t(`Actions (${recent.length})`, `Actions (${recent.length})`)));
+    const countLabel = actionFilter === 'all' ? `${all.length}` : `${shown.length}/${all.length}`;
+    head.append(U.el('b', '', t(`Actions (${countLabel})`, `Actions (${countLabel})`)));
     const undoAllBtn = U.button(t('Tout annuler', 'Undo all'), 'fsw-btn fsw-undo-all', () => undoAll());
     undoAllBtn.disabled = !all.some(undoable);
     undoAllBtn.title = t("Remet tous les fichiers modifiés par l'IA dans leur état d'avant", "Restore every file edited by the AI to its previous state");
@@ -1492,6 +1603,37 @@
     undoStep(step);
   }
 
+  /// Checkpoint par prompt : annule d'un coup toutes les modifications d'un même tour.
+  async function undoTurn(turnId) {
+    const steps = [...state.steps].reverse().filter((s) => s.turnId === turnId && undoable(s));
+    if (!steps.length) {
+      toast(t('Aucune modification annulable sur ce tour.', 'No undoable edits in this turn.'));
+      return;
+    }
+    let done = 0;
+    let failed = 0;
+    for (const step of steps) {
+      try {
+        await native('undo', { snap: step.snap });
+        step.state = 'undone';
+        step.snap = null;
+        step.problem = '';
+        done++;
+      } catch (e) {
+        step.problem = e.message;
+        failed++;
+      }
+    }
+    saveSteps();
+    renderActions();
+    refresh();
+    if (state.dockOpen && state.dockTab === 'changes') showChanges();
+    if (state.dockOpen && state.dockTab === 'files') showFiles();
+    if (state.dockOpen && state.dockTab === 'activity') renderActivity();
+    if (done) toast(t(`Checkpoint restauré (${done} fichier${done > 1 ? 's' : ''}).`, `Checkpoint restored (${done} file${done > 1 ? 's' : ''}).`), 'ok');
+    if (failed) toast(t(`${failed} annulation${failed > 1 ? 's' : ''} en échec.`, `${failed} undo${failed > 1 ? 's' : ''} failed.`), 'error');
+  }
+
   // Remet d'un coup tous les fichiers encore annulables dans leur état d'avant l'action de l'IA.
   async function undoAll() {
     const steps = [...state.steps].reverse().filter(undoable);
@@ -1559,6 +1701,9 @@
     term.clearBtn = clear;
     term.stopBtn = stop;
     toolbar.append(cwd, copyOut, clear, stop);
+    const scriptsBar = U.el('div', 'fsw-term-scripts');
+    scriptsBar.hidden = true;
+    term.scriptsBar = scriptsBar;
     const out = U.el('div', 'fsw-term-out');
     out.tabIndex = 0;
     out.setAttribute('role', 'log');
@@ -1572,7 +1717,7 @@
     input.spellcheck = false;
     input.autocomplete = 'off';
     row.append(prompt, input);
-    view.append(toolbar, out, row);
+    view.append(toolbar, scriptsBar, out, row);
     term.out = out;
     term.input = input;
     term.prompt = prompt;
@@ -1606,6 +1751,56 @@
     term.input?.focus();
   }
 
+  let termScriptsPath = '';
+  async function loadProjectScripts() {
+    const bar = term.scriptsBar;
+    if (!bar) return;
+    const path = projectPath();
+    if (!path) {
+      termScriptsPath = '';
+      bar.hidden = true;
+      bar.replaceChildren();
+      return;
+    }
+    if (termScriptsPath === path) return;
+    termScriptsPath = path;
+    const found = [];
+    try {
+      const files = await loadFiles(false);
+      const set = new Set(files.map((f) => f.toLowerCase()));
+      if (set.has('package.json')) {
+        try {
+          const raw = await native('read', { path: 'package.json' });
+          const pkg = JSON.parse(String(raw?.content ?? raw ?? '{}'));
+          for (const key of Object.keys(pkg.scripts || {}).slice(0, 5)) {
+            found.push({ label: `npm:${key}`, cmd: `npm run ${key}` });
+          }
+        } catch {}
+      }
+      if (set.has('cargo.toml')) {
+        found.push({ label: 'cargo build', cmd: 'cargo build' }, { label: 'cargo test', cmd: 'cargo test' });
+      }
+      if (set.has('build.ps1')) {
+        found.push({ label: 'build.ps1', cmd: 'powershell -ExecutionPolicy Bypass -File .\\build.ps1 -SkipTests' });
+      }
+      if (set.has('makefile')) {
+        found.push({ label: 'make', cmd: 'make' });
+      }
+    } catch {}
+    if (projectPath() !== path) return;
+    bar.replaceChildren();
+    if (!found.length) {
+      bar.hidden = true;
+      return;
+    }
+    for (const sc of found.slice(0, 7)) {
+      const btn = U.button('', 'fsw-term-script', () => startRun(sc.cmd), { title: sc.cmd });
+      btn.append(U.icon('play'), U.el('span', '', sc.label));
+      bar.append(btn);
+    }
+    bar.hidden = false;
+  }
+
   function updateTerminalControls() {
     if (!term.stopBtn) return;
     term.stopBtn.disabled = !term.running;
@@ -1615,6 +1810,7 @@
       term.headerPath.title = projectPath();
     }
     if (term.prompt) term.prompt.textContent = `${projectName() || 'projet'} ›`;
+    loadProjectScripts();
   }
 
   function clearTerminal() {
@@ -1725,6 +1921,19 @@
       entry.foot.classList.add('fsw-problem');
       failed = true;
     }
+    if (failed) {
+      const fixBtn = U.button('', 'fsw-term-fix', () => {
+        const tail = L.clip((entry.text || '').trim().slice(-1800), 1800);
+        insertPrompt(
+          t(
+            `Cette commande a échoué : \`${entry.command}\`\n\nSortie d'erreur :\n\`\`\`\n${tail || entry.foot.textContent}\n\`\`\`\nAnalyse la cause et corrige le problème.`,
+            `This command failed: \`${entry.command}\`\n\nError output:\n\`\`\`\n${tail || entry.foot.textContent}\n\`\`\`\nAnalyze the root cause and fix it.`
+          )
+        );
+      });
+      fixBtn.append(U.icon('sparkles'), U.el('span', '', t("Corriger avec l'IA", 'Fix with AI')));
+      entry.foot.append(fixBtn);
+    }
     if (term.running === id) term.running = null;
     updateTerminalControls();
     if (failed) toast(t('La commande a échoué.', 'Command failed.'), 'error');
@@ -1825,8 +2034,16 @@
   async function browseAsk(op, data = {}) {
     if (!browseUi) return;
     browseUi.problem.hidden = true;
+    if (op === 'open') {
+      browse.placed = '';
+      placeBrowse();
+    }
     try {
       await native(op, data, 'browse');
+      if (op === 'open') {
+        browse.placed = '';
+        placeBrowse();
+      }
       return await native('read', {}, 'browse').catch(() => null);
     } catch (e) {
       browseUi.problem.textContent = e.message;
@@ -1928,18 +2145,96 @@
     else if (removed) document.execCommand('delete');
   }
 
+  function insertPrompt(promptText) {
+    const f = field() || [...document.querySelectorAll(FIELDS)].find((el) => !el.closest('[role=dialog]'));
+    if (!f) {
+      copyText(promptText);
+      toast(t('Prompt copié dans le presse-papiers.', 'Prompt copied to clipboard.'), 'info');
+      return;
+    }
+    f.focus();
+    document.execCommand('insertText', false, promptText);
+  }
+
+  function customTemplates() {
+    const raw = store.get('customCommands', []);
+    return Array.isArray(raw) ? raw.filter((x) => x && typeof x.id === 'string' && typeof x.text === 'string') : [];
+  }
+
+  function openTemplatesDialog() {
+    if (document.querySelector('.fsw-tpl-overlay')) return;
+    const overlay = U.el('div', 'fsw-tpl-overlay');
+    const dlg = U.el('div', 'fsw-tpl-dlg');
+    dlg.setAttribute('role', 'dialog');
+    dlg.setAttribute('aria-label', t('Templates de commandes /', 'Custom / templates'));
+    const close = () => overlay.remove();
+    overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
+    const head = U.el('div', 'fsw-view-head');
+    head.append(U.el('b', '', t('Commandes / personnalisées', 'Custom / commands')), U.iconButton('close', t('Fermer', 'Close'), close, 'fsw-collapse'));
+    const form = U.el('form', 'fsw-tpl-form');
+    const idInput = U.el('input', 'fsw-input');
+    idInput.placeholder = t('Nom (ex. fix, tp, review)', 'Name (e.g. fix, review)');
+    const textInput = U.el('textarea', 'fsw-input');
+    textInput.rows = 3;
+    textInput.placeholder = t('Texte du prompt inséré quand tu tapes /nom…', 'Prompt text inserted when typing /name…');
+    const saveBtn = U.button(t('Ajouter le template', 'Add template'), 'fsw-btn fsw-btn-primary', null);
+    saveBtn.type = 'submit';
+    form.append(idInput, textInput, saveBtn);
+    const listBox = U.el('div', 'fsw-tpl-list');
+    const renderList = () => {
+      listBox.replaceChildren();
+      const list = customTemplates();
+      if (!list.length) {
+        listBox.append(U.note(t('Aucun template personnalisé. Ajoute ton premier raccourci ci-dessus.', 'No custom template yet.')));
+        return;
+      }
+      for (const tpl of list) {
+        const row = U.el('div', 'fsw-tpl-row');
+        const copy = U.el('div', '');
+        copy.append(U.el('b', '', `/${tpl.id}`), U.el('p', '', L.clip(tpl.text, 90)));
+        const del = U.iconButton('trash', t('Supprimer', 'Delete'), () => {
+          store.set('customCommands', customTemplates().filter((x) => x.id !== tpl.id));
+          renderList();
+        }, 'fsw-collapse');
+        row.append(copy, del);
+        listBox.append(row);
+      }
+    };
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const id = idInput.value.trim().toLowerCase().replace(/^\/+/, '').replace(/[^a-z0-9_-]/g, '');
+      const text = textInput.value.trim();
+      if (!id || !text) return;
+      const next = [...customTemplates().filter((x) => x.id !== id), { id, text }];
+      store.set('customCommands', next);
+      idInput.value = '';
+      textInput.value = '';
+      renderList();
+      toast(t(`Commande /${id} enregistrée.`, `Command /${id} saved.`), 'ok');
+    });
+    renderList();
+    dlg.append(head, form, listBox);
+    overlay.append(dlg);
+    document.body.append(overlay);
+    idInput.focus();
+  }
+
   const COMMANDS = [
-    { id: 'dossier', hintFr: 'Changer de dossier de travail', hintEn: 'Change working folder', run: () => pickFolder() },
-    { id: 'changes', hintFr: 'Voir les fichiers modifiés', hintEn: 'See modified files', run: () => setDock(true, 'changes') },
-    { id: 'files', hintFr: 'Voir les fichiers du projet', hintEn: 'See project files', run: () => setDock(true, 'files') },
-    { id: 'actions', hintFr: "Voir les actions de l'IA", hintEn: 'See AI actions', run: () => setDock(true, 'actions') },
-    { id: 'terminal', hintFr: 'Ouvrir le terminal du projet', hintEn: 'Open project terminal', run: () => setDock(true, 'terminal') },
-    { id: 'browse', hintFr: 'Ouvrir le navigateur intégré', hintEn: 'Open built-in browser', mac: false, run: () => setDock(true, 'browse') },
-    { id: 'annuler', hintFr: 'Annuler la dernière modification', hintEn: 'Undo the last edit', run: () => undoLast() },
-    { id: 'nouveau', hintFr: 'Nouvelle session', hintEn: 'New session', run: () => go(state.home) },
-    { id: 'commit', hintFr: 'Demander un commit', hintEn: 'Ask for a commit', text: 'Regarde les changements Git, propose un message, puis crée le commit après mon accord.' },
-    { id: 'tests', hintFr: 'Demander les tests', hintEn: 'Ask for tests', text: 'Lance les tests du projet et explique les échecs.' },
-    { id: 'explique', hintFr: 'Demander une présentation du projet', hintEn: 'Ask for a project overview', text: 'Explique la structure de ce projet et par où commencer.' },
+    { id: 'dossier', icon: 'folderOpen', hintFr: 'Changer de dossier de travail', hintEn: 'Change working folder', run: () => pickFolder() },
+    { id: 'changes', icon: 'changes', hintFr: 'Voir les fichiers modifiés', hintEn: 'See modified files', run: () => setDock(true, 'changes') },
+    { id: 'files', icon: 'files', hintFr: 'Voir les fichiers du projet', hintEn: 'See project files', run: () => setDock(true, 'files') },
+    { id: 'actions', icon: 'actions', hintFr: "Voir les actions de l'IA", hintEn: 'See AI actions', run: () => setDock(true, 'actions') },
+    { id: 'terminal', icon: 'terminal', hintFr: 'Ouvrir le terminal du projet', hintEn: 'Open project terminal', run: () => setDock(true, 'terminal') },
+    { id: 'browse', icon: 'browse', hintFr: 'Ouvrir le navigateur intégré', hintEn: 'Open built-in browser', mac: false, run: () => setDock(true, 'browse') },
+    { id: 'annuler', icon: 'undo', hintFr: 'Annuler la dernière modification', hintEn: 'Undo the last edit', run: () => undoLast() },
+    { id: 'nouveau', icon: 'plus', hintFr: 'Nouvelle session', hintEn: 'New session', run: () => go(state.home) },
+    { id: 'templates', icon: 'bookmark', hintFr: 'Gérer tes commandes / personnalisées', hintEn: 'Manage custom / commands', run: () => openTemplatesDialog() },
+    { id: 'sculta', icon: 'box', hintFr: 'Modéliser une pièce 3D avec Sculta (MCP)', hintEn: 'Model a 3D part with Sculta (MCP)', text: 'Utilise le serveur MCP Sculta pour modéliser cette pièce 3D, vérifier sa géométrie et exporter un aperçu PNG + fichier GLB/STEP : ' },
+    { id: 'openpencil', icon: 'penTool', hintFr: 'Créer ou éditer une maquette avec OpenPencil (MCP)', hintEn: 'Design or edit mockups with OpenPencil (MCP)', text: 'Utilise le serveur MCP OpenPencil pour créer/modifier cette maquette (.fig) et exporter le rendu : ' },
+    { id: 'office', icon: 'fileSpreadsheet', hintFr: 'Créer ou éditer Word/Excel/PowerPoint via OfficeCLI', hintEn: 'Edit Word/Excel/PowerPoint via OfficeCLI', text: 'Utilise OfficeCLI (`officecli`) dans le terminal pour lire, créer ou modifier ce document Office (.docx / .xlsx / .pptx) : ' },
+    { id: 'commit', icon: 'branch', hintFr: 'Demander un commit', hintEn: 'Ask for a commit', text: 'Regarde les changements Git, propose un message, puis crée le commit après mon accord.' },
+    { id: 'tests', icon: 'flask', hintFr: 'Demander les tests', hintEn: 'Ask for tests', text: 'Lance les tests du projet et explique les échecs.' },
+    { id: 'explique', icon: 'info', hintFr: 'Demander une présentation du projet', hintEn: 'Ask for a project overview', text: 'Explique la structure de ce projet et par où commencer.' },
   ];
 
   async function suggest() {
@@ -1950,19 +2245,27 @@
       return;
     }
     const text = textBefore(f);
-    const command = /^\/([\p{L}]*)$/u.exec(text);
+    const command = /^\/([\p{L}0-9_-]*)$/u.exec(text);
     if (command) {
       const wanted = command[1].toLowerCase();
       const items = [
         ...L.AGENT_ORDER.map((id) => ({
           id,
+          icon: AGENT_ICONS[id] ?? 'tool',
           hint: FR ? L.AGENTS[id].hintFr : L.AGENTS[id].hintEn,
           run: () => setMode(id),
+        })),
+        ...customTemplates().map((tpl) => ({
+          id: tpl.id,
+          icon: 'bookmark',
+          hint: L.clip(tpl.text, 64),
+          text: tpl.text,
         })),
         ...COMMANDS.filter((c) => c.mac !== false || !IS_MAC),
       ]
         .filter((c) => c.id.startsWith(wanted))
         .map((c) => ({
+          icon: c.icon,
           label: `/${c.id}`,
           hint: c.hint ?? (c.hintFr ? (FR ? c.hintFr : c.hintEn) : ''),
           run: () => {
@@ -2018,6 +2321,178 @@
     ui.composer = null;
   }
 
+  function syncComposerModes() {
+    const buttons = document.querySelectorAll('main button, .app-composer-bar button, .app-composer button');
+    const model = Array.from(buttons).find((button) =>
+      [button.getAttribute('aria-label'), button.title].some((label) => /^(?:modèles?|models?)\s*:/i.test(label ?? '')),
+    );
+    if (!model || !model.parentElement) {
+      ui.composerModes?.remove();
+      placeWorkToolbar(null);
+      return;
+    }
+
+    if (!ui.composerModes) {
+      const modes = U.el('div', 'fsw-input-modes');
+      modes.setAttribute('role', 'group');
+      modes.setAttribute('aria-label', t('Mode de conversation', 'Conversation mode'));
+      modes.append(
+        U.button('Chat', 'fsw-input-mode', () => { if (isWork()) setMode('off'); }),
+        U.button('Work', 'fsw-input-mode', () => { if (!isWork()) activateWork(); }),
+      );
+      ui.composerModes = modes;
+    }
+    const modes = ui.composerModes;
+    if (modes.nextElementSibling !== model) model.before(modes);
+    placeWorkToolbar(model);
+    const work = isWork();
+    const chatPressed = String(!work);
+    if (modes.firstElementChild.getAttribute('aria-pressed') !== chatPressed) {
+      modes.firstElementChild.setAttribute('aria-pressed', chatPressed);
+      modes.lastElementChild.setAttribute('aria-pressed', String(work));
+    }
+  }
+
+  function placeWorkToolbar(model) {
+    const { bar, project, agent, tabs, dockBtn, git } = ui.top;
+    let surface = model?.parentElement;
+    while (surface && !surface.matches('main, body') && !surface.querySelector(FIELDS)) {
+      surface = surface.parentElement;
+    }
+    const show = surface && !surface.matches('main, body') && isWork() && !colocsOpen() && !planOpen();
+    if (!show) {
+      if (ui.workToolbar) {
+        git.before(project, agent, tabs);
+        bar.append(dockBtn);
+        ui.workToolbar.remove();
+        ui.workToolbar = null;
+      }
+      return;
+    }
+    if (!ui.workToolbar) {
+      const toolbar = U.el('div', 'fsw-work-context');
+      toolbar.setAttribute('role', 'group');
+      toolbar.setAttribute('aria-label', t('Espace de travail', 'Workspace'));
+      toolbar.append(project, agent, tabs, dockBtn);
+      ui.workToolbar = toolbar;
+    }
+    if (ui.workToolbar.parentElement !== surface) surface.prepend(ui.workToolbar);
+  }
+
+  function syncSidebarModes() {
+    syncSidebarCustomization();
+    const side = document.querySelector('[data-sidebar="sidebar"]');
+    const plus = Array.from(side?.querySelectorAll('button[aria-haspopup="menu"]') ?? [])
+      .find((button) => /^(?:plus|more)$/i.test(button.textContent.trim()));
+    const item = plus?.closest('li');
+    if (!item) {
+      ui.sideModes?.remove();
+      return;
+    }
+
+    if (!ui.sideModes) {
+      const wrapper = U.el('li', 'fsw-side-modes');
+      wrapper.append(ui.top.colocsBtn, ui.top.planBtn);
+      ui.sideModes = wrapper;
+    }
+    if (ui.sideModes.nextElementSibling !== item) item.before(ui.sideModes);
+    ui.top.colocsBtn.hidden = !sidebarModeVisible('colocs');
+    ui.top.planBtn.hidden = !sidebarModeVisible('plan');
+    ui.sideModes.hidden = ui.top.colocsBtn.hidden && ui.top.planBtn.hidden;
+  }
+
+  function sidebarModeVisible(id) {
+    return store.get(`sidebar-${id}`, store.get('side-modes', true)) !== false;
+  }
+
+  function syncSidebarCustomization() {
+    const dialogs = document.querySelectorAll('[role="dialog"], dialog[open]');
+    for (const dialog of dialogs) {
+      if (dialog.querySelector('[data-settings-scroll], .fsw-side-custom')) continue;
+      const heading = document.getElementById(dialog.getAttribute('aria-labelledby') || '')
+        || dialog.querySelector('h1, h2, [role="heading"]');
+      const title = (heading?.textContent || dialog.getAttribute('aria-label') || '').trim();
+      if (!/personnaliser|personnalisation|customi[sz]e|customi[sz]ation/i.test(title)) continue;
+      const nativeOptions = dialog.querySelector('[role="switch"], [role="checkbox"], input[type="checkbox"]');
+      const sidebarTitle = /barre latérale|sidebar|navigation|raccourcis|shortcuts/i.test(title);
+      if (!sidebarTitle && !(ui.sidebarCustomizeUntil > Date.now() && nativeOptions)) continue;
+
+      const group = U.el('fieldset', 'fsw-side-custom');
+      const legend = U.el('legend', '', t('Raccourcis de la barre latérale', 'Sidebar shortcuts'));
+      legend.append(U.el('span', 'fsw-settings-badge', 'FS PLUS'));
+      group.append(legend);
+      for (const [id, label, close] of [
+        ['colocs', 'Colocs', leaveColocs],
+        ['plan', t('Planifier', 'Planner'), leavePlan],
+      ]) {
+        const row = U.el('div', 'fsw-side-custom-row');
+        const check = U.button('', 'lg-switch fsw-settings-switch', () => {
+          const visible = !sidebarModeVisible(id);
+          store.set(`sidebar-${id}`, visible);
+          check.setAttribute('aria-checked', String(visible));
+          if (!visible) close();
+          refresh();
+        });
+        check.setAttribute('role', 'switch');
+        check.setAttribute('aria-label', label);
+        check.setAttribute('aria-checked', String(sidebarModeVisible(id)));
+        row.append(U.el('span', '', label), check);
+        group.append(row);
+      }
+      const buttons = Array.from(dialog.querySelectorAll('button'));
+      const done = buttons.find((button) => /^(?:terminé|done)$/i.test(button.textContent.trim()));
+      const reset = buttons.find((button) => /^(?:réinitialiser|reset)$/i.test(button.textContent.trim()));
+      let actionRow = done?.parentElement;
+      while (actionRow && actionRow !== dialog && reset && !actionRow.contains(reset)) {
+        actionRow = actionRow.parentElement;
+      }
+      const footer = dialog.querySelector('[data-slot="dialog-footer"]')
+        || (actionRow !== dialog ? actionRow : done);
+      dialog.setAttribute('data-fsw-sidebar-customize', '');
+      if (footer) footer.before(group);
+      else dialog.append(group);
+    }
+  }
+
+  function syncMcpSettingsEntry() {
+    const scroll = document.querySelector('[role="dialog"] [data-settings-scroll]');
+    const dialog = scroll?.closest('[role="dialog"]');
+    if (!dialog) return;
+    for (const nav of dialog.querySelectorAll('nav')) {
+      const controls = nav.querySelector('[data-fs-tab="control"]');
+      if (controls && !controls.querySelector('.fsw-settings-badge')) {
+        controls.append(U.el('span', 'fsw-settings-badge', 'FS PLUS'));
+      }
+      const reference = controls || Array.from(nav.querySelectorAll('button')).find(
+        (button) => /^(?:apparence|appearance)$/i.test(button.textContent.trim()),
+      );
+      if (!reference || nav.querySelector('[data-fsw-mcp-settings]')) continue;
+      if (Array.from(nav.querySelectorAll('button, a')).some((node) => {
+        const first = node.querySelector('span')?.textContent?.trim() || node.textContent.trim();
+        return /^MCP(?:\b|ACC|EAR)/i.test(first);
+      })) continue;
+      const entry = U.button('', reference.className, () => {
+        document.querySelector('[data-fsw-mcp-settings-page]')?.remove();
+        const page = U.el('div', 'fsw-mcp-settings-page');
+        page.setAttribute('data-fsw-mcp-settings-page', '');
+        entry.setAttribute('aria-pressed', 'true');
+        page.append(U.el('h2', '', 'MCP'));
+        const apps = U.el('section', '');
+        apps.append(U.el('p', 'text-muted-foreground text-xs uppercase', 'Apps'), U.el('div', ''));
+        const local = U.el('div', '');
+        local.setAttribute('data-fsw-mcp-local-anchor', '');
+        page.append(apps, local);
+        scroll.append(page);
+        oaPlace();
+        mcpCfgPlace();
+      });
+      entry.setAttribute('data-fsw-mcp-settings', '');
+      entry.setAttribute('aria-pressed', 'false');
+      entry.append(U.icon('branch', 'size-4 shrink-0'), U.el('span', '', 'MCP'), U.el('span', 'fsw-settings-badge', 'FS PLUS'));
+      reference.after(entry);
+    }
+  }
+
   // --- État global de l'interface --------------------------------------------------------------
 
   function changedCount() {
@@ -2069,7 +2544,7 @@
 
   function applyDockState() {
     const root = document.documentElement;
-    const open = isWork() && !colocsOpen() && !planOpen() && state.dockOpen;
+    const open = isWork() && !colocsOpen() && !planOpen() && !isNonChatPage() && state.dockOpen;
     if (open) root.setAttribute('data-fsp-dock', 'open');
     else root.removeAttribute('data-fsp-dock');
     if (!ui) return;
@@ -2156,7 +2631,8 @@
     applyLeft();
     applyHome();
     const root = document.documentElement;
-    if (isWork()) root.setAttribute('data-fsp-work', 'work');
+    const nonChat = isNonChatPage();
+    if (isWork() && !nonChat) root.setAttribute('data-fsp-work', 'work');
     else root.removeAttribute('data-fsp-work');
     const colocs = colocsOpen();
     const plan = planOpen();
@@ -2169,7 +2645,7 @@
     const agentsTab = ui.dock.tabs.querySelector('.fsw-dtab[data-tab=agents]');
     if (agentsTab) agentsTab.hidden = state.mode !== 'equipe';
 
-    const work = isWork() && !colocs && !plan;
+    const work = isWork() && !colocs && !plan && !nonChat;
     ui.top.chatBtn.setAttribute('aria-pressed', String(!work && !colocs && !plan));
     ui.top.workBtn.setAttribute('aria-pressed', String(work));
     ui.top.colocsBtn.setAttribute('aria-pressed', String(colocs));
@@ -2178,6 +2654,7 @@
     ui.top.workBtn.dataset.on = String(work);
     ui.top.colocsBtn.dataset.on = String(colocs);
     ui.top.planBtn.dataset.on = String(plan);
+    syncSidebarModes();
     ui.top.project.hidden = !work;
     ui.top.agent.hidden = !work;
     ui.top.tabs.hidden = !work;
@@ -2185,7 +2662,14 @@
     ui.top.project.title = state.project ? state.project.path : t("Dossier de travail de l'IA", 'AI working folder');
     const team = state.mode === 'equipe' && state.role !== 'orchestrateur' ? ` · ${L.ROLES[state.role]?.label ?? state.role}` : '';
     const label = work ? `${agentName()}${team}` : '';
-    ui.top.agentLabel.textContent = work ? `${label} ▾` : '';
+    const nextAgentIcon = AGENT_ICONS[state.mode] ?? 'hammer';
+    if (ui.top.agent.dataset.icon !== nextAgentIcon) {
+      ui.top.agent.dataset.icon = nextAgentIcon;
+      const svg = U.icon(nextAgentIcon);
+      ui.top.agentIcon.replaceWith(svg);
+      ui.top.agentIcon = svg;
+    }
+    ui.top.agentLabel.textContent = label;
     ui.top.agent.setAttribute('aria-label', t(`Agent : ${label}`, `Agent: ${label}`));
     ui.top.dockBtn.hidden = !work;
     ui.top.dockBtn.setAttribute('aria-pressed', String(work && state.dockOpen));
@@ -2221,6 +2705,7 @@
     applyDockShortcuts();
     if (work) drawTabs();
     else closeMenu();
+    drawAccess();
     exportRefresh();
   }
 
@@ -2248,6 +2733,7 @@
     saveMode();
     closeMenu();
     syncComposer();
+    syncComposerModes();
     refresh();
     if (value === 'off') {
       stopActivityTicker();
@@ -2314,6 +2800,7 @@
     if (mine !== projectTurn) return;
     const moved = (project?.path ?? '') !== (state.project?.path ?? '');
     state.project = project;
+    if (project) rememberProject(project);
     if (moved) {
       state.filesCache = null;
       state.filesAt = 0;
@@ -2369,6 +2856,182 @@
       }
     }
     await refreshProject(true);
+    await loadRights();
+  }
+
+  // --- Accueil : dossier, droits de l'IA et contrôle du PC sous la zone de saisie ---------------
+
+  // Mêmes réglages que Paramètres > Ordinateur et Paramètres > Contrôle du PC. L'état vient toujours
+  // de l'application ou du composant natif, jamais d'une copie locale.
+  const access = { rights: null, control: '', confirm: false, at: 0, asked: false, bar: null };
+
+  const RIGHTS = [
+    { id: 'ask', icon: 'shieldQuestion', patch: { enabled: true, edits: 'ask', commands: 'ask' }, label: ['Demander à chaque fois', 'Ask every time'], hint: ['Ton accord avant chaque modification et commande', 'Your approval before each edit and command'] },
+    { id: 'edits', icon: 'filePen', patch: { enabled: true, edits: 'auto', commands: 'ask' }, label: ['Modifier les fichiers', 'Edit files'], hint: ['Ton accord seulement avant les commandes', 'Your approval only before commands'] },
+    { id: 'auto', icon: 'shieldAlert', tone: 'warn', patch: { enabled: true, edits: 'auto', commands: 'auto' }, label: ['Tout autoriser', 'Allow everything'], hint: ['Modifie et lance des commandes sans demander', 'Edits and runs commands without asking'] },
+    { id: 'nocmd', icon: 'shieldCheck', patch: { enabled: true, edits: 'ask', commands: 'off' }, label: ['Sans commandes', 'No commands'], hint: ['Accord avant chaque modification, aucune commande', 'Approval before each edit, no commands'] },
+    { id: 'off', icon: 'shieldOff', tone: 'danger', patch: { enabled: false }, label: ["Couper l'accès", 'Turn access off'], hint: ["L'IA ne voit plus ton dossier", 'The AI no longer sees your folder'] },
+  ];
+  const pickLang = (pair) => t(pair[0], pair[1]);
+  const matches = (rights, patch) => Boolean(rights) && Object.entries(patch).every(([key, value]) => rights[key] === value);
+  const currentRights = () => RIGHTS.find((r) => matches(access.rights, r.patch));
+
+  async function loadRights() {
+    access.at = Date.now();
+    try {
+      const value = await window.__TAURI_INTERNALS__.invoke('desktop_tools_settings');
+      access.rights = value && typeof value.enabled === 'boolean' ? value : null;
+    } catch {
+      access.rights = null;
+    }
+    drawAccess();
+  }
+
+  async function setRights(choice) {
+    if (isRunning()) {
+      toast(t("Attends la fin de l'action en cours.", 'Wait for the current action to finish.'), 'error');
+      return;
+    }
+    try {
+      await window.__TAURI_INTERNALS__.invoke('desktop_tools_update', { patch: choice.patch });
+    } catch (e) {
+      report(`droits du dossier : ${e?.message ?? e}`);
+    }
+    await loadRights();
+    if (matches(access.rights, choice.patch)) toast(t(`Droits : ${choice.label[0]}`, `Access: ${choice.label[1]}`), 'ok');
+    else toast(t('Droits non modifiés : Paramètres > Ordinateur.', 'Access not changed: Settings > Computer.'), 'error');
+  }
+
+  function postControl(command) {
+    try {
+      window.chrome.webview.postMessage(`fsplus:control:${command}`);
+    } catch {
+      // Pont absent : le bouton reste masqué.
+    }
+  }
+
+  const controlLog = [];
+
+  function pushControlLog(label) {
+    controlLog.unshift({ at: Date.now(), label });
+    if (controlLog.length > 12) controlLog.length = 12;
+    if (ui && state.dockOpen && state.dockTab === 'activity') renderActivity();
+  }
+
+  /// État natif : `<off|asking|ready|stopped>|<confirmation 0 ou 1>`.
+  function onControlState(value) {
+    const [status, confirm] = value.split('|');
+    const prevStatus = access.control;
+    const prevConfirm = access.confirm;
+    access.control = status;
+    access.confirm = confirm === '1';
+    if (prevStatus && prevStatus !== status) {
+      const labels = {
+        ready: t('Contrôle du PC activé', 'PC control enabled'),
+        asking: t('Confirmation demandée', 'Confirmation requested'),
+        off: t('Contrôle du PC désactivé', 'PC control disabled'),
+        stopped: t('Contrôle du PC arrêté', 'PC control stopped'),
+      };
+      pushControlLog(labels[status] || status);
+    } else if (prevStatus && prevConfirm !== access.confirm) {
+      pushControlLog(access.confirm ? t('Confirmation avant chaque geste : activée', 'Confirm each action: on') : t('Confirmation avant chaque geste : désactivée', 'Confirm each action: off'));
+    }
+    drawAccess();
+  }
+
+  function rightsItems() {
+    const active = currentRights();
+    return RIGHTS.map((r) => ({ icon: r.icon, tone: r.tone, label: pickLang(r.label), hint: pickLang(r.hint), active: r === active, run: () => setRights(r) }));
+  }
+
+  function controlItems() {
+    const on = access.control === 'ready';
+    return [
+      { icon: 'monitorCheck', tone: 'on', label: t('Activé', 'On'), hint: t("L'IA voit l'écran et agit quand tu le demandes", 'The AI sees the screen and acts when you ask'), active: on, run: () => { if (!on) postControl('on'); } },
+      { icon: 'monitorOff', label: t('Désactivé', 'Off'), hint: t("L'IA ne peut pas toucher au PC", 'The AI cannot touch the PC'), active: !on, run: () => postControl('off') },
+      {
+        icon: 'hand',
+        label: t('Confirmer chaque geste', 'Confirm each action'),
+        hint: access.confirm ? t('Oui : une question avant chaque clic', 'Yes: a prompt before each click') : t('Non : agit sans redemander', 'No: acts without asking again'),
+        active: access.confirm,
+        run: () => postControl(access.confirm ? 'noconfirm' : 'confirm'),
+      },
+    ];
+  }
+
+  function buildAccessBar() {
+    const bar = U.el('div', 'fsw-access');
+    bar.setAttribute('role', 'group');
+    bar.setAttribute('aria-label', t("Accès de l'IA à ton PC", 'AI access to your PC'));
+    const chip = (key, iconName, action) => {
+      const btn = U.button('', 'fsw-access-chip', () => action(btn));
+      btn.dataset.key = key;
+      btn.append(U.icon(iconName), U.el('span', ''));
+      if (key !== 'folder') btn.append(U.icon('chevron', 'fsw-access-caret'));
+      bar.append(btn);
+      return btn;
+    };
+    const folder = chip('folder', 'folder', () => pickFolder());
+    const rights = chip('rights', 'shield', (btn) => toggleMenu(rightsItems(), 'rights', btn));
+    const control = chip('control', 'monitor', (btn) => toggleMenu(controlItems(), 'control', btn));
+    return { bar, folder, rights, control };
+  }
+
+  function drawAccess() {
+    if (!access.bar) return;
+    const { folder, rights, control } = access.bar;
+    const set = (btn, text, title, tone = '', iconName = '') => {
+      const span = btn.querySelector('span');
+      if (span.textContent !== text) span.textContent = text;
+      if (iconName && btn.dataset.icon !== iconName) {
+        btn.dataset.icon = iconName;
+        const oldSvg = btn.querySelector(':scope > svg:first-child');
+        if (oldSvg) oldSvg.replaceWith(U.icon(iconName));
+      }
+      btn.title = title;
+      btn.dataset.tone = tone;
+    };
+    const r = access.rights;
+    // En mode Work, le dossier est déjà affiché dans la barre intégrée à la zone de saisie.
+    folder.hidden = !r || isWork();
+    rights.hidden = !r;
+    if (r) {
+      const path = String(r.workspace ?? '').replace(/^\\\\\?\\(?:UNC\\)?/, '');
+      const name = path.split(/[\\/]/).filter(Boolean).pop();
+      set(folder, name || t('Choisir un dossier', 'Choose folder'), path || t("Dossier de travail de l'IA", 'AI working folder'));
+      const now = currentRights();
+      const label = now?.id === 'off' ? t('Accès coupé', 'Access off') : now ? pickLang(now.label) : t('Droits personnalisés', 'Custom access');
+      const tone = now?.tone ?? '';
+      set(rights, label, t("Droits de l'IA sur ce dossier", 'AI access to this folder'), tone, now?.icon ?? 'shield');
+    }
+    control.hidden = !access.control;
+    const states = {
+      ready: t('Contrôle PC activé', 'PC control on'),
+      asking: t('Contrôle PC : réponds à la fenêtre', 'PC control: answer the dialog'),
+    };
+    const controlIcon = access.control === 'ready' ? 'monitorCheck' : access.control === 'asking' ? 'monitorDot' : 'monitorOff';
+    const controlTone = access.control === 'ready' ? 'on' : access.control === 'asking' ? 'warn' : '';
+    set(control, states[access.control] ?? t('Contrôle PC désactivé', 'PC control off'), t('Contrôle du PC', 'PC control'), controlTone, controlIcon);
+  }
+
+  /// Posée sous la zone de saisie sans changer sa taille ; masquée hors accueil ou sans place.
+  function syncAccessBar() {
+    const wrap = isHome() && !colocsOpen() && !planOpen() ? document.querySelector('.app-composer-bar') : null;
+    if (!wrap || !wrap.style.transform) {
+      access.bar?.bar.remove();
+      return;
+    }
+    if (!access.bar) access.bar = buildAccessBar();
+    if (access.bar.bar.parentElement !== wrap) {
+      wrap.append(access.bar.bar);
+      access.at = 0;
+      drawAccess();
+    }
+    if (!access.asked && hasBridge()) {
+      access.asked = true;
+      postControl('status');
+    }
+    if (Date.now() - access.at > 5000) loadRights();
   }
 
   // --- Actions de l'IA : enregistrement, outils, messages ---------------------------------------
@@ -2380,6 +3043,7 @@
   function record(name, args, who, agentKey) {
     const step = {
       id: newStepId(),
+      turnId: turn.id || 0,
       name,
       args: args && typeof args === 'object' ? args : {},
       agent: who || agentName(),
@@ -2582,11 +3246,52 @@
   // --- Activité : chrono de travail et fil en direct --------------------------------------------
 
   const activity = { grace: 0, ticker: 0, idleAt: 0 };
-  const turn = { startedAt: 0, endedAt: 0 };
+  const turn = { id: 0, startedAt: 0, endedAt: 0 };
   let chatPending = 0;
   const activityBusy = () => isRunning() || teamRunning() > 0 || chatPending > 0;
   // Travail encore affiché pendant la courte pause qui précède la fin du tour.
   const activityWorking = () => activityBusy() || Boolean(activity.grace && turn.startedAt && !turn.endedAt);
+
+  function playDoneChime() {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      const ctx = new Ctx();
+      const now = ctx.currentTime;
+      [523.25, 659.25].forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.0001, now + i * 0.11);
+        gain.gain.exponentialRampToValueAtTime(0.06, now + i * 0.11 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.11 + 0.24);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(now + i * 0.11);
+        osc.stop(now + i * 0.11 + 0.26);
+      });
+      setTimeout(() => ctx.close?.().catch?.(() => {}), 700);
+    } catch {
+      // Audio bloqué ou indisponible.
+    }
+  }
+
+  function notifyTurnDone(elapsed) {
+    if (elapsed < 5000 || !document.hidden) return;
+    playDoneChime();
+    const dur = L.formatElapsed(elapsed);
+    const title = t('FS Plus — Tâche terminée', 'FS Plus — Task finished');
+    const body = t(`L'IA a terminé en ${dur}.`, `The AI finished in ${dur}.`);
+    try {
+      if (typeof Notification === 'function' && Notification.permission === 'granted') {
+        new Notification(title, { body, silent: true });
+        return;
+      }
+    } catch {
+      // Fallback toast.
+    }
+    toast(body, 'ok');
+  }
 
   function stopActivityTicker() {
     if (activity.ticker) {
@@ -2614,6 +3319,7 @@
   }
 
   function beginTurn() {
+    turn.id++;
     turn.startedAt = Date.now();
     turn.endedAt = 0;
     if (activity.grace) {
@@ -2636,6 +3342,7 @@
         activity.grace = 0;
       }
       if (!turn.startedAt || turn.endedAt) {
+        turn.id++;
         turn.startedAt = Date.now();
         turn.endedAt = 0;
       }
@@ -2653,6 +3360,7 @@
         activity.idleAt = 0;
         stopActivityTicker();
         refreshActivityChrome();
+        notifyTurnDone(turn.endedAt - turn.startedAt);
       }, 1500);
     }
     refreshActivityChrome();
@@ -2859,7 +3567,7 @@
 
   // --- Activité : fil en direct (actions de l'IA et sous-agents) --------------------------------
 
-  const ACT_ICONS = { read: 'file', search: 'search', edit: 'changes', run: 'terminal', browse: 'browse', other: 'dot' };
+  const ACT_ICONS = { read: 'read', search: 'search', edit: 'edit', run: 'terminal', browse: 'browse', other: 'tool' };
 
   function activityPlural(family) {
     const map = {
@@ -2972,29 +3680,77 @@
     copyBtn.disabled = !entries.length;
     bar.append(copyBtn);
     frag.append(bar);
+    if (access.control === 'ready' || controlLog.length) {
+      const pcBox = U.el('div', 'fsw-act-pc');
+      const pcHead = U.el('div', 'fsw-act-pc-head');
+      const pcTitle = U.el('span', 'fsw-act-pc-title');
+      pcTitle.append(
+        U.icon(access.control === 'ready' ? 'monitorCheck' : 'monitor'),
+        U.el('span', '', access.control === 'ready' ? t('Contrôle du PC actif', 'PC control active') : t('Journal Contrôle du PC', 'PC control log')),
+      );
+      pcHead.append(pcTitle);
+      if (access.control === 'ready') {
+        const pauseBtn = U.button('', 'fsw-act-pc-pause', () => {
+          postControl('off');
+          toast(t('Contrôle du PC mis en pause.', 'PC control paused.'), 'ok');
+        });
+        pauseBtn.append(U.icon('pause'), U.el('span', '', t('Pause immédiate', 'Pause now')));
+        pcHead.append(pauseBtn);
+      }
+      pcBox.append(pcHead);
+      if (controlLog.length) {
+        const pcList = U.el('div', 'fsw-act-pc-list');
+        for (const item of controlLog.slice(0, 5)) {
+          const row = U.el('div', 'fsw-act-pc-row');
+          let hhmm = '';
+          try {
+            hhmm = new Date(item.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+          } catch {
+            hhmm = '';
+          }
+          row.append(U.el('span', '', item.label), U.el('span', '', hhmm));
+          pcList.append(row);
+        }
+        pcBox.append(pcList);
+      }
+      frag.append(pcBox);
+    }
+    const latestUndoStep = [...state.steps].reverse().find((s) => s.turnId && undoable(s));
+    const latestUndoCount = latestUndoStep ? state.steps.filter((s) => s.turnId === latestUndoStep.turnId && undoable(s)).length : 0;
     const showTimer = working || Boolean(turn.startedAt && turn.endedAt && turn.endedAt - turn.startedAt >= 1000);
-    if (showTimer) {
+    if (showTimer || latestUndoCount > 0) {
       const head = U.el('div', 'fsw-act-head');
       head.dataset.busy = String(working);
-      if (working) head.append(U.el('i', 'fsw-act-spin'));
-      let text;
-      if (working) {
-        text = turn.startedAt
-          ? t(`Travaille depuis ${L.formatElapsed(Date.now() - turn.startedAt)}`, `Working for ${L.formatElapsed(Date.now() - turn.startedAt)}`)
-          : t('Travaille…', 'Working…');
-      } else {
-        text = t(`A travaillé pendant ${L.formatElapsed(turn.endedAt - turn.startedAt)}`, `Worked for ${L.formatElapsed(turn.endedAt - turn.startedAt)}`);
+      if (showTimer) {
+        if (working) head.append(U.el('i', 'fsw-act-spin'));
+        let text;
+        if (working) {
+          text = turn.startedAt
+            ? t(`Travaille depuis ${L.formatElapsed(Date.now() - turn.startedAt)}`, `Working for ${L.formatElapsed(Date.now() - turn.startedAt)}`)
+            : t('Travaille…', 'Working…');
+        } else {
+          text = t(`A travaillé pendant ${L.formatElapsed(turn.endedAt - turn.startedAt)}`, `Worked for ${L.formatElapsed(turn.endedAt - turn.startedAt)}`);
+        }
+        head.append(U.el('span', 'fsw-act-head-text', text));
+        const running = teamRunning();
+        if (working && running) {
+          head.append(
+            U.el(
+              'span',
+              'fsw-act-head-sub',
+              t(`${running} sous-agent${running > 1 ? 's' : ''} en cours`, `${running} sub-agent${running > 1 ? 's' : ''} running`),
+            ),
+          );
+        }
       }
-      head.append(U.el('span', 'fsw-act-head-text', text));
-      const running = teamRunning();
-      if (working && running) {
-        head.append(
-          U.el(
-            'span',
-            'fsw-act-head-sub',
-            t(`${running} sous-agent${running > 1 ? 's' : ''} en cours`, `${running} sub-agent${running > 1 ? 's' : ''} running`),
-          ),
+      if (latestUndoCount > 0 && !working) {
+        const cpBtn = U.button('', 'fsw-btn fsw-undo', () => undoTurn(latestUndoStep.turnId));
+        cpBtn.style.marginInlineStart = 'auto';
+        cpBtn.append(
+          U.icon('undo'),
+          U.el('span', '', t(`Revenir avant ce tour (${latestUndoCount})`, `Rollback turn (${latestUndoCount})`)),
         );
+        head.append(cpBtn);
       }
       frag.append(head);
     }
@@ -4988,7 +5744,7 @@
   const AVATAR_SIZE = 256;
 
   const avatar = {
-    orig: '',
+    orig: String(store.get('avatarOrig', '') || ''),
     custom: String(store.get('avatar', '') || ''),
     input: null,
     timer: 0,
@@ -5004,7 +5760,10 @@
     for (const img of nav) {
       const s = img.getAttribute('src') || '';
       if (s.startsWith('data:image/svg+xml')) {
-        avatar.orig = s;
+        if (avatar.orig !== s) {
+          avatar.orig = s;
+          store.set('avatarOrig', s);
+        }
         break;
       }
     }
@@ -5090,12 +5849,15 @@
 
   function avatarSchedule() {
     if (avatar.timer) return;
-    avatar.timer = setTimeout(() => {
+    const run = () => {
       avatar.timer = 0;
       avatarApply();
       avatarMenu();
       exportRefresh();
-    }, 250);
+    };
+    avatar.timer = typeof requestAnimationFrame === 'function'
+      ? requestAnimationFrame(run)
+      : setTimeout(run, 0);
   }
 
   // Le menu du compte est refermé par Échap (même gestion que la touche Échap du clavier).
@@ -5186,7 +5948,20 @@
 
   function avatarWatch() {
     if (avatar.observer || !document.documentElement) return;
-    avatar.observer = new MutationObserver(avatarSchedule);
+    avatar.observer = new MutationObserver((records) => {
+      if (avatar.custom) {
+        for (const r of records) {
+          if (
+            (r.type === 'attributes' && r.target?.tagName === 'IMG') ||
+            (r.type === 'childList' && r.addedNodes.length)
+          ) {
+            avatarApply();
+            break;
+          }
+        }
+      }
+      avatarSchedule();
+    });
     avatar.observer.observe(document.documentElement, {
       childList: true,
       subtree: true,
@@ -5194,6 +5969,7 @@
       attributeFilter: ['src'],
     });
     window.addEventListener('resize', () => avatarSchedule());
+    avatarApply();
     avatarSchedule();
   }
   // --- Réglages MCP : serveurs locaux (menu dans Paramètres > MCP) -----------------------------
@@ -5220,6 +5996,8 @@
 
   // Section officielle « Serveurs personnalisés » du panneau MCP (libellé français ou anglais).
   function mcpCfgOfficial() {
+    const localAnchor = document.querySelector('[data-fsw-mcp-local-anchor]');
+    if (localAnchor) return localAnchor;
     for (const section of document.querySelectorAll('[role="dialog"] section')) {
       if (section.hasAttribute('data-fsw-mcp-local')) continue;
       const head = section.querySelector('h3');
@@ -5743,10 +6521,108 @@
     box.append(list);
   }
 
+  const MCP_PRESETS = [
+    {
+      id: 'sculta',
+      name: 'sculta',
+      kind: 'mcp',
+      icon: 'box',
+      title: 'Sculta (3D / CAO)',
+      desc: ['Alternative Blender/CAO en Rust pour IA (MCP sans installation, export GLB/STEP/STL)', 'Headless Rust 3D/CAD for AI (zero-install MCP, GLB/STEP/STL export)'],
+      command: 'npx',
+      args: ['-y', '-p', 'sculta-3d', 'sculta-mcp'],
+      url: 'https://github.com/wrong-nebula/sculta',
+    },
+    {
+      id: 'openpencil',
+      name: 'openpencil',
+      kind: 'mcp',
+      icon: 'penTool',
+      title: 'OpenPencil (Maquettes UI)',
+      desc: ['Figma open-source pour IA, maquettes .fig éditables et export JSX', 'Open-source AI-native Figma, editable .fig designs and JSX export'],
+      command: 'npx',
+      args: ['-y', '@open-pencil/mcp'],
+      url: 'https://github.com/open-pencil/open-pencil',
+    },
+    {
+      id: 'officecli',
+      name: 'officecli',
+      kind: 'cli',
+      icon: 'fileSpreadsheet',
+      title: 'OfficeCLI (Word / Excel / PPT)',
+      desc: ['Création et édition .docx, .xlsx, .pptx pilotables par IA sans Microsoft Office', 'AI-controllable .docx, .xlsx, .pptx CLI without Microsoft Office'],
+      installCmd: 'irm https://raw.githubusercontent.com/iOfficeAI/OfficeCLI/main/install.ps1 | iex',
+      url: 'https://github.com/iOfficeAI/OfficeCLI',
+    },
+  ];
+
+  function mcpCfgRenderPresets() {
+    const host = mcpCfg.node?.querySelector('[data-fsw-mcp-presets]');
+    if (!host) return;
+    host.textContent = '';
+    const servers = Array.isArray(mcpCfg.servers) ? mcpCfg.servers : [];
+    const activeNames = new Set(servers.map((s) => s?.name).filter(Boolean));
+    for (const preset of MCP_PRESETS) {
+      const card = U.el('div', 'fsw-mcp-preset');
+      const main = U.el('div', 'fsw-mcp-preset-main');
+      const ico = U.el('span', 'fsw-mcp-preset-ico');
+      ico.append(U.icon(preset.icon));
+      const info = U.el('div', '');
+      const title = U.el('div', 'fsw-mcp-preset-title');
+      title.append(U.el('span', '', preset.title));
+      if (preset.kind === 'mcp' && activeNames.has(preset.name)) {
+        title.append(U.el('span', 'fsw-chip-mini', t('Actif', 'Active')));
+      }
+      info.append(title, U.el('p', 'fsw-mcp-preset-desc', t(preset.desc[0], preset.desc[1])));
+      main.append(ico, info);
+      const actions = U.el('div', 'fsw-mcp-preset-actions');
+      if (preset.kind === 'mcp') {
+        if (activeNames.has(preset.name)) {
+          const rm = U.el('button', 'fsw-mcp-mini', t('Retirer', 'Remove'));
+          rm.type = 'button';
+          rm.addEventListener('click', () => mcpCfgRemove(preset.name));
+          actions.append(rm);
+        } else {
+          const addBtn = U.el('button', 'fsw-mcp-mini', t('Activer', 'Enable'));
+          addBtn.type = 'button';
+          addBtn.addEventListener('click', async () => {
+            addBtn.disabled = true;
+            try {
+              const value = await native('add', { name: preset.name, kind: 'command', command: preset.command, args: preset.args, url: '' }, 'mcpcfg');
+              mcpCfgSetServers(value);
+              toast(t(`${preset.title} activé dans MCP.`, `${preset.title} enabled in MCP.`), 'ok');
+            } catch (e) {
+              toast(mcpCfgError(e?.message || ''), 'error');
+            } finally {
+              addBtn.disabled = false;
+            }
+          });
+          actions.append(addBtn);
+        }
+      } else {
+        const inst = U.el('button', 'fsw-mcp-mini', t('Installer', 'Install'));
+        inst.type = 'button';
+        inst.title = preset.installCmd;
+        inst.addEventListener('click', () => {
+          setDock(true, 'terminal');
+          runCommand(preset.installCmd);
+          toast(t('Installation de OfficeCLI lancée dans le Terminal.', 'OfficeCLI install started in Terminal.'), 'ok');
+        });
+        const copy = U.el('button', 'fsw-mcp-mini', t('Copier', 'Copy'));
+        copy.type = 'button';
+        copy.addEventListener('click', () => copyText(preset.installCmd));
+        actions.append(inst, copy);
+      }
+      card.append(main, actions);
+      host.append(card);
+    }
+  }
+
   function mcpCfgRender() {
     if (!mcpCfg.node) return;
     mcpCfgRenderJournal();
     mcpCfgRobloxPaint();
+    mcpCfgRenderPresets();
     const list = mcpCfg.node.querySelector('[data-fsw-mcp-list]');
     if (!list) return;
     list.textContent = '';
@@ -5767,8 +6643,8 @@
             'p',
             'text-muted-foreground text-sm',
             t(
-              'Aucun serveur local. Ajoute un serveur MCP installé sur cet ordinateur (Blender, Roblox Studio, etc.).',
-              'No local server. Add an MCP server installed on this computer (Blender, Roblox Studio, etc.).'
+              'Aucun serveur local. Ajoute un serveur MCP installé sur cet ordinateur (Sculta, OpenPencil, Blender, Roblox Studio, etc.).',
+              'No local server. Add an MCP server installed on this computer (Sculta, OpenPencil, Blender, Roblox Studio, etc.).'
             )
           )
         );
@@ -5821,12 +6697,17 @@
       if (!mcpCfg.dialog) mcpCfgDialogOpen();
     });
     head.append(left, add);
+    const presetsWrap = U.el('div', 'space-y-1.5');
+    presetsWrap.append(U.el('h4', 'text-muted-foreground text-[11px] font-semibold tracking-wide uppercase', t('Outils IA recommandés', 'Recommended AI tools')));
+    const presets = U.el('div', 'fsw-mcp-presets');
+    presets.setAttribute('data-fsw-mcp-presets', '');
+    presetsWrap.append(presets);
     const list = U.el('div', 'fsw-mcp-list');
     list.setAttribute('data-fsw-mcp-list', '');
     const journal = U.el('div', 'fsw-mcp-journal');
     journal.setAttribute('data-fsw-mcp-journal', '');
     const roblox = mcpCfgRobloxCard();
-    section.append(head, roblox, list, journal);
+    section.append(head, roblox, presetsWrap, list, journal);
     mcpCfgRenderJournal();
     return section;
   }
@@ -5844,7 +6725,10 @@
       }
       return;
     }
-    if (mcpCfg.node && mcpCfg.node.isConnected) return;
+    if (mcpCfg.node && mcpCfg.node.isConnected) {
+      if (official.nextElementSibling !== mcpCfg.node) official.after(mcpCfg.node);
+      return;
+    }
     mcpCfg.node = mcpCfgBuild();
     official.insertAdjacentElement('afterend', mcpCfg.node);
     mcpCfgRender();
@@ -7949,6 +8833,8 @@
 
   // Section Apps du panneau : le libellé <p> vaut « Apps », le conteneur des lignes suit.
   function oaSection() {
+    const addon = document.querySelector('[data-fsw-mcp-settings-page] section');
+    if (addon) return { section: addon, list: addon.children[1], fallback: true };
     for (const section of document.querySelectorAll('[role="dialog"] section')) {
       if (section.hasAttribute('data-fsw-mcp-local')) continue;
       const label = section.querySelector('p');
@@ -8268,7 +9154,7 @@
 
   function oaPaint() {
     for (const app of OA_APPS) {
-      if (app.existing) {
+      if (app.existing && !oaSection()?.fallback) {
         oaPaintExisting(app);
         continue;
       }
@@ -8320,7 +9206,7 @@
     if (!section.section.hasAttribute('data-fsw-mcp-apps')) section.section.setAttribute('data-fsw-mcp-apps', '');
     if (!section.list.hasAttribute('data-fsw-mcp-apps-list')) section.list.setAttribute('data-fsw-mcp-apps-list', '');
     for (const app of OA_APPS) {
-      if (app.existing) continue;
+      if (app.existing && !section.fallback) continue;
       let refs = oa.rows.get(app.id);
       if (!refs || !refs.row.isConnected) {
         refs = oaBuildRow(app);
@@ -8330,7 +9216,7 @@
       oaPaintRow(app, refs);
     }
     for (const app of OA_APPS) {
-      if (app.existing) oaPaintExisting(app);
+      if (app.existing && !section.fallback) oaPaintExisting(app);
     }
     if (!section.section.querySelector(':scope > [data-fsw-mcp-bar]')) {
       section.section.append(oaBuildBar());
@@ -9484,7 +10370,11 @@
     if (!/^\/skills(\/|$)/.test(location.pathname)) return null;
     if (!sk.catalog.length || !window.__TAURI_INTERNALS__) return null;
     const root = document.querySelector('main main') || document.querySelector('main');
-    return root ? root.querySelector('nav[data-slot="gooey-nav"]') : null;
+    const nav = root ? root.querySelector('nav[data-slot="gooey-nav"]') : null;
+    if (!nav) return null;
+    const active = nav.querySelector('[aria-current="page"], [aria-selected="true"], [data-active="true"], button[data-state="active"]');
+    if (active && /partag|shared/i.test(active.textContent || '')) return null;
+    return nav;
   }
 
   function skPlace() {
@@ -9575,13 +10465,49 @@
     return bytes;
   }
 
+  // Extensions texte/code souvent refusées par l'upload du chat : envoyées à la volée en .txt (text/plain).
+  const DROP_TEXT_EXTS = new Set([
+    'html', 'htm', 'xhtml', 'css', 'scss', 'sass', 'less',
+    'js', 'mjs', 'cjs', 'ts', 'tsx', 'jsx', 'vue', 'svelte',
+    'py', 'rs', 'go', 'java', 'kt', 'swift', 'c', 'cc', 'cpp', 'h', 'hpp', 'cs', 'php', 'rb', 'lua',
+    'sh', 'bash', 'zsh', 'ps1', 'bat', 'cmd',
+    'xml', 'yaml', 'yml', 'toml', 'ini', 'cfg', 'conf', 'env', 'sql', 'vba', 'bas', 'ino',
+  ]);
+
+  function dropCompat(source) {
+    const list = source && source.files ? source.files : source;
+    const files = Array.from(list || []);
+    if (!files.length || typeof DataTransfer !== 'function') return { dt: source, converted: 0 };
+    let converted = 0;
+    const next = new DataTransfer();
+    for (const file of files) {
+      const name = file.name || '';
+      const dot = name.lastIndexOf('.');
+      const ext = dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
+      if (ext && DROP_TEXT_EXTS.has(ext)) {
+        const safeName = name.slice(0, dot) + '_' + ext + '.txt';
+        const header = '# Fichier : ' + name + '\n\n';
+        next.items.add(new File([header, file], safeName, { type: 'text/plain', lastModified: file.lastModified }));
+        converted++;
+      } else {
+        next.items.add(file);
+      }
+    }
+    return converted ? { dt: next, converted } : { dt: source, converted: 0 };
+  }
+
   // Confie les fichiers à la zone de saisie de l'application : même chemin que le bouton « + ».
   function dropAttach(target, dt) {
+    const compat = dropCompat(dt);
+    dt = compat.dt;
     const input = dropInput(target);
     if (input) {
       try {
         input.files = dt.files;
         input.dispatchEvent(new Event('change', { bubbles: true }));
+        if (compat.converted) {
+          toast(t('Fichier adapté en .txt pour le chat.', 'File adapted to .txt for chat.'));
+        }
         return true;
       } catch {
         // Essaie le lâcher simulé ci-dessous.
@@ -9601,6 +10527,9 @@
       }
     }
     target.dispatchEvent(event);
+    if (compat.converted) {
+      toast(t('Fichier adapté en .txt pour le chat.', 'File adapted to .txt for chat.'));
+    }
     return true;
   }
 
@@ -9751,6 +10680,25 @@
     });
     window.addEventListener('drop', dropHandle);
     window.addEventListener('dragend', dropHide);
+    // Intercepte aussi les fichiers choisis via le bouton « + » (<input type="file">).
+    document.addEventListener('change', (e) => {
+      if (drop.replaying) return;
+      const input = e.target;
+      if (!input || input.tagName !== 'INPUT' || input.type !== 'file' || !input.files || !input.files.length) return;
+      const compat = dropCompat(input.files);
+      if (!compat.converted) return;
+      e.stopImmediatePropagation();
+      drop.replaying = true;
+      try {
+        input.files = compat.dt.files;
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        toast(t('Fichier adapté en .txt pour le chat.', 'File adapted to .txt for chat.'));
+      } catch (err) {
+        report(err);
+      } finally {
+        drop.replaying = false;
+      }
+    }, true);
   }
 
   // --- Montage ---------------------------------------------------------------------------------
@@ -9784,6 +10732,44 @@
     avatarWatch();
     mcpCfgWatch();
     dropWatch();
+    document.addEventListener('click', (event) => {
+      const sideBtn = event.target.closest?.('[data-sidebar="sidebar"] button, [data-sidebar="sidebar"] a');
+      if (sideBtn && sideBtn.id !== 'fsw-mode-colocs' && sideBtn.id !== 'fsw-mode-plan') {
+        const label = sideBtn.textContent.trim();
+        const isNewChat = /^(?:\+\s*)?(?:nouvelle discussion|new chat|new conversation)$/i.test(label);
+        if (colocsOpen() || planOpen()) {
+          leaveColocs();
+          leavePlan();
+          requestAnimationFrame(() => refresh());
+        }
+        if (isNewChat) {
+          // Ferme toute fenêtre modale (Paramètres / Compagnon) pour ramener proprement à l'accueil.
+          for (const dlg of document.querySelectorAll('[role="dialog"]')) {
+            const closeBtn = dlg.querySelector('button[aria-label*="Fermer" i], button[aria-label*="Close" i], button:has(svg.lucide-x)');
+            if (closeBtn) closeBtn.click();
+          }
+          requestAnimationFrame(() => {
+            refresh();
+            applyHome();
+          });
+        }
+      }
+      const navButton = event.target.closest?.('[role="dialog"] nav button');
+      if (navButton && !navButton.hasAttribute('data-fsw-mcp-settings')) {
+        const dialog = navButton.closest('[role="dialog"]');
+        dialog.querySelector('[data-fsw-mcp-settings-page]')?.remove();
+        dialog.querySelector('[data-fsw-mcp-settings][aria-pressed="true"]')?.setAttribute('aria-pressed', 'false');
+      }
+      const item = event.target.closest?.('[role="menuitem"]');
+      const menu = item?.closest('[role="menu"]');
+      const trigger = document.getElementById(menu?.getAttribute('aria-labelledby') || '');
+      if (!trigger?.closest('[data-sidebar="sidebar"]')) return;
+      if (!/^(?:plus|more)$/i.test(trigger.textContent.trim())) return;
+      if (/^(?:personnaliser|customi[sz]e)\s*(?:…|\.\.\.)?$/i.test(item.textContent.trim())) {
+        ui.sidebarCustomizeUntil = Date.now() + 2000;
+        requestAnimationFrame(syncSidebarCustomization);
+      }
+    }, true);
     try {
       window.fsWorkCompanion?.start({
         t,
@@ -9840,6 +10826,16 @@
       applyHome();
       placeToasts();
     });
+    window.addEventListener('fsw-quota:warn', (e) => {
+      const pct = Math.round(Number(e?.detail?.pct) || 85);
+      const reset = e?.detail?.reset ? ` · ${e.detail.reset}` : '';
+      toast(
+        t(
+          `Quota élevé (${pct}%)${reset} — passe sur un modèle plus léger pour économiser ton crédit.`,
+          `High quota (${pct}%)${reset} — switch to a lighter model to save credits.`
+        )
+      );
+    });
 
     refresh();
     if (isWork()) {
@@ -9853,13 +10849,56 @@
     // remplace l'ancienne boucle d'animation permanente (60 passages par seconde) : chaque
     // passage sort tout de suite si rien n'a changé, et rien ne tourne quand la fenêtre est
     // masquée en arrière-plan.
+    let lastPath = location.pathname;
+    const onRouteChange = () => {
+      const nowPath = location.pathname;
+      if (nowPath === lastPath) return;
+      lastPath = nowPath;
+      refresh();
+      skPlace();
+      placeBrowse();
+      requestAnimationFrame(() => {
+        refresh();
+        applyHome();
+        skPlace();
+        placeBrowse();
+      });
+    };
+    if (window.__fspBus) {
+      window.__fspBus.onRoute(onRouteChange);
+      window.__fspBus.onDom(() => {
+        syncComposerModes();
+        syncAccessBar();
+        syncSidebarModes();
+      });
+    } else {
+      for (const method of ['pushState', 'replaceState']) {
+        const orig = history[method];
+        if (typeof orig === 'function' && !orig.__fspWrapped) {
+          const wrapped = function (...args) {
+            const out = orig.apply(this, args);
+            onRouteChange();
+            return out;
+          };
+          wrapped.__fspWrapped = true;
+          history[method] = wrapped;
+        }
+      }
+      window.addEventListener('popstate', onRouteChange);
+    }
+
     let ticking = false;
     const tick = () => {
       if (ticking || document.hidden) return;
       ticking = true;
       try {
+        if (location.pathname !== lastPath) onRouteChange();
         applyLeft();
         applyHome();
+        syncAccessBar();
+        syncComposerModes();
+        syncSidebarModes();
+        syncMcpSettingsEntry();
         if (isWork()) {
           if (!ui.composerBar.isConnected) syncComposer();
           visit();

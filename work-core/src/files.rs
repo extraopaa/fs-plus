@@ -7,16 +7,23 @@ use std::io::Read;
 
 /// Nombre maximal de fichiers listés.
 const MAX_FILES: usize = 5000;
-/// Dossiers ignorés : dépendances, résultats de compilation, environnements.
-const SKIPPED: [&str; 8] = [
+/// Dossiers ignorés : dépendances, résultats de compilation, environnements et caches.
+const SKIPPED: [&str; 15] = [
     "node_modules",
     "target",
     "dist",
     "build",
+    "out",
+    "coverage",
     "__pycache__",
+    "__snapshots__",
     "venv",
     ".venv",
     "env",
+    "Library",
+    "Temp",
+    "obj",
+    "bin",
 ];
 
 impl Engine {

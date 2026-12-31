@@ -222,7 +222,7 @@
   const stepOf = (live) => {
     if (!live || live.finished) return '';
     if (live.status === 'tool' && live.active.length) return live.active.map(toolLine).join('   ·   ');
-    if (live.pending) return toolLine(live.pending) + '…';
+    if (live.pending) return toolLine(live.pending).replace(/…?$/, '…');
     if (live.text) return '';
     return live.think ? 'Réflexion…' : 'Analyse de la demande…';
   };
@@ -612,8 +612,13 @@
 #fsw-follow-live { box-sizing: border-box; font: inherit; }
 #fsw-follow-live .fsw-live-box { box-sizing: border-box; display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 10px 12px; border: 1px solid var(--border, rgba(148,163,184,.25)); border-radius: 12px; background: var(--card, #0f172ae6); color: var(--foreground, #f4f7fa); box-shadow: 0 10px 30px rgba(0,0,0,.28); backdrop-filter: blur(12px); }
 #fsw-follow-live[data-mode="dock"] { display: flex; flex: 0 0 auto; justify-content: center; width: 100%; padding: 0 8px 8px; }
-#fsw-follow-live[data-mode="dock"] .fsw-live-box { width: 100%; max-width: 56rem; }
-#fsw-follow-live[data-mode="pill"] { position: fixed; right: 18px; bottom: 18px; z-index: 70; max-width: min(360px, calc(100vw - 36px)); cursor: pointer; }
+#fsw-follow-live[data-mode="dock"] .fsw-live-box { width: 100%; max-width: 56rem; padding: 2px 36px; border: 0; border-radius: 0; background: none; box-shadow: none; backdrop-filter: none; }
+#fsw-follow-live[data-mode="dock"] .fsw-live-head { color: var(--muted-foreground, #b1bac9); }
+#fsw-follow-live[data-mode="dock"] .fsw-live-title { min-width: 0; overflow: hidden; font-weight: 400; text-overflow: ellipsis; }
+#fsw-follow-live[data-mode="dock"] .fsw-live-time { flex: none; opacity: .7; }
+#fsw-follow-live[data-mode="dock"] .fsw-live-text { order: -1; font-size: 14px; line-height: 1.6; }
+#fsw-follow-live[data-mode="pill"] { position: fixed; top: 60px; right: 18px; z-index: 24; max-width: min(320px, calc(100vw - 36px)); cursor: pointer; }
+html[data-fsp-dock] #fsw-follow-live[data-mode="pill"] { right: calc(var(--fsw-dock-w, 400px) + 28px); }
 #fsw-follow-live[data-mode="pill"] .fsw-live-box:hover { border-color: var(--primary, #c7d2fe); }
 #fsw-follow-live .fsw-live-head { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; min-width: 0; font-size: 12.5px; line-height: 1.2; }
 #fsw-follow-live .fsw-live-spin { flex: none; width: 13px; height: 13px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; opacity: .75; animation: fsw-follow-spin .9s linear infinite; }
@@ -750,17 +755,21 @@
       el.dataset.id = live.id;
       el.title = mode === 'pill' ? 'Ouvrir la conversation' : '';
       const done = live.finished;
-      const head = headingOf(live);
+      const step = stepOf(live);
+      // Dans la conversation : une seule ligne avec l'étape en cours, sans répéter son titre.
+      const inline = mode === 'dock';
+      const head = (inline && !done && step) || headingOf(live);
       if (parts.title.textContent !== head) parts.title.textContent = head;
       const clock = formatDuration((done && live.doneAt ? live.doneAt : now) - live.startedAt);
       if (parts.time.textContent !== clock) parts.time.textContent = clock;
       const name = live.title || '';
       if (parts.name.textContent !== name) parts.name.textContent = name;
-      if (parts.name.hidden !== !live.title) parts.name.hidden = !live.title;
+      const hideName = inline || !live.title;
+      if (parts.name.hidden !== hideName) parts.name.hidden = hideName;
       if (parts.spin.hidden !== done) parts.spin.hidden = done;
-      const step = stepOf(live);
       if (parts.step.textContent !== step) parts.step.textContent = step;
-      if (parts.step.hidden !== !step) parts.step.hidden = !step;
+      const hideStep = inline || !step;
+      if (parts.step.hidden !== hideStep) parts.step.hidden = hideStep;
       const showText = mode === 'dock' && Boolean(live.text);
       if (parts.text.hidden !== !showText) parts.text.hidden = !showText;
       if (showText && (lastText !== live.text || parts.text.dataset.id !== live.id)) {

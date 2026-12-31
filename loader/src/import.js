@@ -738,39 +738,49 @@
     });
   }
 
-  for (const name of ['pushState', 'replaceState']) {
-    try {
-      const original = history[name];
-      if (typeof original !== 'function') continue;
-      history[name] = function () {
-        const result = original.apply(this, arguments);
-        try {
-          queueMicrotask(checkRoute);
-        } catch {
-          setTimeout(checkRoute, 0);
-        }
-        return result;
-      };
-    } catch {}
+  if (window.__fspBus) {
+    window.__fspBus.onRoute(checkRoute);
+  } else {
+    for (const name of ['pushState', 'replaceState']) {
+      try {
+        const original = history[name];
+        if (typeof original !== 'function') continue;
+        history[name] = function () {
+          const result = original.apply(this, arguments);
+          try {
+            queueMicrotask(checkRoute);
+          } catch {
+            setTimeout(checkRoute, 0);
+          }
+          return result;
+        };
+      } catch {}
+    }
+    window.addEventListener('popstate', checkRoute);
   }
-  window.addEventListener('popstate', checkRoute);
-  setInterval(checkRoute, 500);
+  setInterval(() => {
+    if (!document.hidden) checkRoute();
+  }, 1500);
 
   // --- Surveillance de la fenêtre d'import -----------------------------------------------------
 
   let scanTimer = 0;
   function scheduleScan() {
-    if (scanTimer) return;
+    if (scanTimer || document.hidden) return;
     scanTimer = setTimeout(() => {
       scanTimer = 0;
-      scan();
+      if (!document.hidden) scan();
     }, 60);
   }
 
   function watch() {
     try {
-      const observer = new MutationObserver(scheduleScan);
-      observer.observe(document.documentElement, { childList: true, subtree: true });
+      if (window.__fspBus) {
+        window.__fspBus.onDom(scheduleScan);
+      } else {
+        const observer = new MutationObserver(scheduleScan);
+        observer.observe(document.documentElement, { childList: true, subtree: true });
+      }
     } catch (error) {
       report(error);
     }

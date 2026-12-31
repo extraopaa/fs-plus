@@ -111,7 +111,7 @@ fn status() -> &'static str {
 /// `recherche|version|état|nouvelle version|empreinte|canal alpha|notes`, pour la page.
 pub fn describe() -> String {
     let (new, hash, notes) = offer()
-        .map(|o| (o.version, o.hash, o.notes))
+        .map(|o| (o.version, o.hash, o.notes.replace('|', "¦")))
         .unwrap_or_default();
     format!(
         "{}|{VERSION}|{}|{new}|{hash}|{}|{notes}",

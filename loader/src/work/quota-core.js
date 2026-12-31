@@ -278,7 +278,106 @@
     };
   };
 
+  // --- Fenêtre « contexte » de l'application (jetons de la conversation) -------------------------
+
+  const NUMBER = '\\d+(?:[ \\u00a0\\u202f.,]\\d+)*(?:[ \\u00a0\\u202f]?[kKMG](?![a-zà-ÿ]))?';
+
+  /// « 52,6 k » → 52600, « 1 M » → 1000000, « 1 048 576 » → 1048576. NaN si illisible.
+  const parseAmount = (text) => {
+    const m = /^([\d\s.,]+?)\s*([kKMG])?$/.exec(String(text ?? '').trim());
+    if (!m) return NaN;
+    if (!m[2]) return Number(m[1].replace(/[\s.,]/g, ''));
+    const value = Number(m[1].replace(/\s/g, '').replace(',', '.'));
+    return Math.round(value * { k: 1e3, m: 1e6, g: 1e9 }[m[2].toLowerCase()]);
+  };
+
+  const formatAmount = (n, lang) => {
+    const nf = (v, digits) => new Intl.NumberFormat(isEn(lang) ? 'en-US' : 'fr-FR', { maximumFractionDigits: digits }).format(v);
+    if (n >= 1e6) return `${nf(n / 1e6, 1)} M`;
+    if (n >= 1e3) return `${nf(n / 1e3, n >= 1e5 ? 0 : 1)} k`;
+    return nf(n, 0);
+  };
+
+  /// Lit le texte de la fenêtre de l'application (une ligne par élément). Null si elle n'est pas
+  /// reconnue en entier : l'affichage d'origine reste alors en place.
+  const parseContext = (text) => {
+    const src = String(text ?? '');
+    const pair = (before, after = '') => {
+      const m = new RegExp(`${before}(${NUMBER})\\s*\\/\\s*(${NUMBER})${after}`, 'i').exec(src);
+      return m ? [parseAmount(m[1]), parseAmount(m[2])] : null;
+    };
+    const row = (label) => {
+      const m = new RegExp(`^\\s*(?:${label})\\s*(${NUMBER})\\s*$`, 'im').exec(src);
+      return m ? parseAmount(m[1]) : null;
+    };
+    const tokens = pair('', '\\s*(?:jetons|tokens)');
+    const chars = pair('(?:Caractères du message|Message characters|Characters in message)\\s*');
+    const rows = {
+      system: row('Prompt système|System prompt'),
+      tools: row("Définitions d['’]outils|Tool definitions"),
+      rules: row('Règles|Rules'),
+      skills: row('Skills'),
+      mcp: row('MCP[^\\n\\d]*'),
+      chat: row('Conversation'),
+    };
+    if (!tokens || !(tokens[1] > 0) || Object.values(rows).some((v) => !Number.isFinite(v))) return null;
+    const limit = new RegExp(`compact[^\\n]*?(${NUMBER})\\s*(?:jetons|tokens)`, 'i').exec(src);
+    const compactAt = limit ? parseAmount(limit[1]) : null;
+    return { used: tokens[0], max: tokens[1], chars, rows, compactAt: compactAt > 0 ? compactAt : null };
+  };
+
+  /// Textes simples de la fenêtre : total, quatre groupes, marge avant le résumé automatique.
+  const contextView = (ctx, lang) => {
+    if (!ctx) return null;
+    const en = isEn(lang);
+    const amount = (n) => formatAmount(n, lang);
+    const percent = clampPercent((ctx.used / ctx.max) * 100);
+    const group = (key, label, hint, value) => ({
+      key,
+      label,
+      hint,
+      value,
+      text: amount(value),
+      percent: clampPercent((value / ctx.max) * 100),
+    });
+    const r = ctx.rows;
+    const left = ctx.compactAt ? ctx.compactAt - ctx.used : 0;
+    return {
+      title: en ? 'Conversation memory' : 'Mémoire de la conversation',
+      percent,
+      percentText: `${Math.round(percent)} %`,
+      totalText: en ? `${amount(ctx.used)} of ${amount(ctx.max)} tokens` : `${amount(ctx.used)} sur ${amount(ctx.max)} jetons`,
+      level: level(ctx.compactAt ? (ctx.used / ctx.compactAt) * 100 : percent),
+      groups: [
+        group('chat', en ? 'Your conversation' : 'Ta conversation', en ? 'messages, files, actions' : 'messages, fichiers, actions', r.chat),
+        group('system', en ? 'AI instructions' : "Consignes de l'IA", en ? 'system prompt, rules' : 'prompt système, règles', r.system + r.rules),
+        group('tools', en ? 'Tools' : 'Outils', en ? 'definitions, MCP' : 'définitions, MCP', r.tools + r.mcp),
+        group('skills', 'Skills', en ? 'saved instructions' : 'instructions enregistrées', r.skills),
+      ],
+      compactPercent: ctx.compactAt ? clampPercent((ctx.compactAt / ctx.max) * 100) : null,
+      compactText: !ctx.compactAt
+        ? ''
+        : left > 0
+   ? en
+     ? `${amount(left)} tokens left before older messages are summarized automatically.`
+            : `Encore ${amount(left)} jetons avant que les anciens messages soient résumés automatiquement.`
+   : en
+            ? 'Older messages will be summarized automatically.'
+     : 'Les anciens messages vont être résumés automatiquement.',
+      charsText:
+        ctx.chars && ctx.chars[0] > 0
+          ? en
+     ? `Message being written: ${amount(ctx.chars[0])} of ${amount(ctx.chars[1])} characters`
+            : `Message en cours : ${amount(ctx.chars[0])} sur ${amount(ctx.chars[1])} caractères`
+          : '',
+    };
+  };
+
   window.fsWorkQuotaCore = {
+    parseAmount,
+    formatAmount,
+    parseContext,
+    contextView,
     API,
     CACHE_KEY,
     bucketLabel,

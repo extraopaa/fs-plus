@@ -344,17 +344,26 @@ unsafe fn ready(controller: ICoreWebView2Controller) -> windows::core::Result<()
     view.add_NavigationCompleted(
         &NavigationCompletedEventHandler::create(Box::new(|_, args| {
             let mut fine = BOOL(0);
+            let mut status = COREWEBVIEW2_WEB_ERROR_STATUS_UNKNOWN;
             if let Some(args) = args {
                 args.IsSuccess(&mut fine)?;
+                let _ = args.WebErrorStatus(&mut status);
+            }
+            // Une redirection ou nouvelle navigation annule la précédente : ne pas afficher d'erreur.
+            if !fine.as_bool() && status == COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED {
+                return Ok(());
             }
             let state = describe(false);
+            if !fine.as_bool() {
+                crate::log::line(&format!("navigateur Work : échec navigation ({status:?})"));
+            }
             for id in BROWSER.with(|b| std::mem::take(&mut b.borrow_mut().loading)) {
                 answer(
                     &id,
                     if fine.as_bool() {
                         Ok(state.clone())
                     } else {
-                        Err("The page could not be loaded.".into())
+                        Err(format!("Impossible de charger la page (code WebView2 : {}).", status.0))
                     },
                 );
             }

@@ -90,14 +90,14 @@ html[data-fs-mac] #lg-controls [data-action=close] {
 
 /* Barres de defilement fines : les proprietes standard les desactivent. */
 * { scrollbar-width: auto !important; scrollbar-color: auto !important; }
-::-webkit-scrollbar { width: 9px; height: 9px; }
+::-webkit-scrollbar { width: 7px; height: 7px; }
 ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
 ::-webkit-scrollbar-thumb {
   border: 2px solid transparent;
   border-radius: 9px;
-  background: color-mix(in srgb, var(--foreground) 24%, transparent) padding-box;
+  background: color-mix(in srgb, var(--foreground) 10%, transparent) padding-box;
 }
-::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--foreground) 42%, transparent); }
+::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--foreground) 28%, transparent); }
 ::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
 
 /* Reglages du verre, dans Apparence */
@@ -124,8 +124,8 @@ html[data-fs-mac] #lg-controls [data-action=close] {
   box-shadow: 0 1px 3px rgba(0, 0, 0, .35);
   transition: transform .18s;
 }
-.lg-switch[aria-checked=true] { background: #006cff; }
-.lg-switch[aria-checked=true]::after { transform: translateX(18px); }
+.lg-switch[aria-checked=true] { background: var(--primary, #006cff); }
+.lg-switch[aria-checked=true]::after { transform: translateX(18px); background: var(--primary-foreground, #fff); }
 #lg-options { margin-top: 16px; }
 #lg-options[hidden] { display: none; }
 .lg-kinds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
@@ -164,7 +164,7 @@ html[data-fs-mac] #lg-controls [data-action=close] {
 .lg-slider { display: grid; gap: 6px; font-size: 13px; }
 .lg-slider span { display: flex; justify-content: space-between; gap: 12px; }
 .lg-slider output { color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
-.lg-slider input { width: 100%; accent-color: #006cff; cursor: pointer; }
+.lg-slider input { width: 100%; accent-color: var(--primary, #006cff); cursor: pointer; }
 .lg-button {
   margin-top: 18px;
   padding: 7px 14px;
@@ -290,6 +290,8 @@ html[data-maximized] #lg-top { display: none; }
 .fs-ctrl-label { display: block; font-size: 13.5px; font-weight: 600; }
 .fs-ctrl-hint { margin: 2px 0 0; font-size: 12px; line-height: 1.45; color: var(--muted-foreground); }
 .fs-ctrl-switch { margin-left: auto; }
+.fs-ctrl-switch[aria-checked=true] { background: var(--primary); }
+.fs-ctrl-switch[aria-checked=true]::after { background: var(--primary-foreground); }
 .fs-ctrl-stop-row {
   display: none;
   align-items: center;
@@ -397,6 +399,41 @@ html[data-maximized] #lg-top { display: none; }
   .fs-ctrl, .fs-ctrl-dot { animation: none !important; }
   .fs-ctrl-hero { transition: none; }
 }
+/* Évite que le dernier onglet de la sidebar Paramètres (Développeur) soit rogné par le bloc profil. */
+[role=dialog] nav { padding-bottom: 18px; }
+/* Zone tampon invisible autour des menus flottants (ex. « Plus ») pour éviter qu'ils se ferment dès qu'on dépasse de 1 px. */
+[role=menu]:not([data-fsw-scroll]),
+[data-radix-popper-content-wrapper]:has([role=menu]) {
+  overflow: visible !important;
+}
+[role=menu]::before,
+[data-radix-popper-content-wrapper]:has([role=menu])::before {
+  content: "";
+  position: absolute;
+  inset: -18px -18px -18px -28px;
+  z-index: -1;
+  pointer-events: auto;
+}
+
+/* Anti-flash : aspect verre immédiat sur les menus, popups et dialogues avant le passage du module WASM. */
+html[data-lg-on] :is([role=menu], [role=listbox], [data-slot=popover-content], [data-slot=model-picker-panel]):not([data-lg]):not(#fsw-colocs *, #fsw-plan *):not(:is([role=dialog], [role=alertdialog], [role=menu], [role=listbox], [data-slot=popover-content], [data-slot=model-picker-panel]) *) {
+  background-color: color-mix(in srgb, var(--popover) 78%, transparent) !important;
+  border-color: transparent !important;
+  -webkit-backdrop-filter: blur(18px) saturate(1.3);
+  backdrop-filter: blur(18px) saturate(1.3);
+  box-shadow:
+    var(--lg-edge, inset 0 0 0 1px rgba(255, 255, 255, .10)),
+    0 1px 14px rgba(0, 0, 0, var(--lg-shadow, .3)) !important;
+}
+html[data-lg-on] :is([role=dialog], [role=alertdialog]):not([data-lg]):not(:is([role=dialog], [role=alertdialog], [role=menu], [role=listbox], [data-slot=popover-content], [data-slot=model-picker-panel]) *) {
+  background-color: color-mix(in srgb, var(--popover) 90%, transparent) !important;
+  border-color: transparent !important;
+  -webkit-backdrop-filter: blur(18px) saturate(1.3);
+  backdrop-filter: blur(18px) saturate(1.3);
+  box-shadow:
+    var(--lg-edge, inset 0 0 0 1px rgba(255, 255, 255, .10)),
+    0 1px 14px rgba(0, 0, 0, var(--lg-shadow, .3)) !important;
+}
 
 /* Bandeau d'arret du controle du PC, dans la page (macOS). */
 #fs-control-banner {
@@ -410,13 +447,13 @@ html[data-maximized] #lg-top { display: none; }
   gap: 10px;
   padding: 8px 10px 8px 14px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, .14);
-  background: rgba(24, 24, 27, .88);
+  border: 1px solid var(--border, rgba(255, 255, 255, .14));
+  background: color-mix(in srgb, var(--card, #18181b) 90%, transparent);
   -webkit-backdrop-filter: blur(24px) saturate(1.4);
   backdrop-filter: blur(24px) saturate(1.4);
-  color: #f5f5f7;
+  color: var(--foreground, #f5f5f7);
   font: 13px/1.2 -apple-system, system-ui, sans-serif;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .08);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .28), inset 0 1px 0 rgba(255, 255, 255, .08);
   pointer-events: auto;
   white-space: nowrap;
 }
@@ -445,12 +482,12 @@ html[data-maximized] #lg-top { display: none; }
   padding: 6px 14px;
   border: 0;
   border-radius: 999px;
-  background: #fff;
-  color: #111;
+  background: var(--primary, #fff);
+  color: var(--primary-foreground, #111);
   font: inherit;
   font-weight: 600;
   cursor: pointer;
-  transition: background .15s ease, transform .1s ease;
+  transition: background .15s ease, color .15s ease, transform .1s ease;
 }
 #fs-control-stop:hover { background: #ffe4e6; color: #be123c; }
 #fs-control-stop:active { background: #fecdd3; color: #9f1239; transform: translateY(1px); }

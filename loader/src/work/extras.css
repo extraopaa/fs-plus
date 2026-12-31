@@ -40,11 +40,11 @@
   flex-direction: column;
   overflow: hidden;
   border-radius: 16px;
-  border: 1px solid rgba(255, 255, 255, .13);
-  background: #12141b;
-  color: #f3f4f7;
+  border: 1px solid var(--border, rgba(255, 255, 255, .13));
+  background: var(--popover, #12141b);
+  color: var(--popover-foreground, #f3f4f7);
   box-shadow: 0 24px 70px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 255, 255, .05);
-  font-family: -apple-system, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  font-family: inherit;
   font-size: 13px;
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
@@ -76,14 +76,14 @@
   align-items: center;
   gap: 10px;
   padding: 12px 14px;
-  border-bottom: 1px solid rgba(255, 255, 255, .08);
+  border-bottom: 1px solid var(--border, rgba(255, 255, 255, .08));
 }
 
 .fsw-ex-palette-ico {
   width: 17px;
   height: 17px;
   flex: none;
-  color: #9ca3af;
+  color: var(--muted-foreground, #9ca3af);
 }
 
 .fsw-ex-palette-input {
@@ -95,21 +95,21 @@
   outline: none;
   background: transparent;
   font-size: 15px;
-  color: #f3f4f7;
+  color: var(--popover-foreground, #f3f4f7);
 }
 
 .fsw-ex-palette-input::placeholder {
-  color: #7c8392;
+  color: var(--muted-foreground, #7c8392);
 }
 
 .fsw-ex-kbd {
   flex: none;
   padding: 2px 7px;
   border-radius: 6px;
-  border: 1px solid rgba(255, 255, 255, .12);
-  background: rgba(255, 255, 255, .05);
-  color: #9ca3af;
-  font-size: 10.5px;
+  border: 1px solid var(--border, rgba(255, 255, 255, .12));
+  background: color-mix(in srgb, var(--foreground, #fff) 6%, transparent);
+  color: var(--muted-foreground, #9ca3af);
+  font-size: 11px;
   font-family: inherit;
 }
 
@@ -134,19 +134,19 @@
   border: 0;
   border-radius: 10px;
   background: transparent;
-  color: #e5e7eb;
+  color: var(--popover-foreground, #e5e7eb);
   text-align: left;
   transition: background-color .1s ease, color .1s ease;
 }
 
 .fsw-ex-palette-item:hover,
 .fsw-ex-palette-item[data-active=true] {
-  background: rgba(255, 255, 255, .08);
-  color: #fff;
+  background: var(--accent, rgba(255, 255, 255, .08));
+  color: var(--accent-foreground, var(--foreground, #fff));
 }
 
 .fsw-ex-palette-item[data-active=true] {
-  box-shadow: inset 2px 0 0 #60a5fa;
+  box-shadow: inset 2px 0 0 var(--primary, #60a5fa);
 }
 
 .fsw-ex-item-main {

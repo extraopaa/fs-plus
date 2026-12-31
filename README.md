@@ -107,6 +107,7 @@ supprime **FS Plus** et le dossier `~/Library/Application Support/FS Plus`.
   [page-mascot](https://github.com/nilbuild/page-mascot) de Kamran Ahmed (MIT). Pets hérités
   (apupepe, claude-pixel, codix, dario, goblin-lp, luoxiaohei2d, mini-elon, mini-sama) : voir
   `pets-v2/README.md` dans l'application. FS Plus n'héberge ni ne redistribue ces images.
+- **Icônes de l'interface** : [Lucide](https://lucide.dev) (licence ISC, voir `vendor/lucide/LICENSE`).
 
 ## Licence
 

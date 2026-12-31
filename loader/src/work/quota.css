@@ -2,6 +2,7 @@
    Styles concaténés après extras.css. Tout est préfixé .fsw-quota. */
 
 .fsw-quota {
+  --fsw-q-color: color-mix(in srgb, #ff2b2b var(--fsw-q-pct, 0%), var(--foreground, #ffffff));
   display: inline-flex;
   align-items: center;
   flex: none;
@@ -10,13 +11,13 @@
   padding: 0 9px;
   border-radius: 999px;
   font-size: 12px;
-  color: var(--muted-foreground, #b0b5bf);
+  color: var(--fsw-q-color);
   background: transparent;
-  transition: background-color .12s, color .12s;
+  transition: background-color .12s, color .25s ease;
 }
 
 .fsw-quota:hover {
-  color: var(--foreground, #f3f4f7);
+  color: var(--fsw-q-color);
   background: var(--accent, #ffffff14);
 }
 
@@ -43,17 +44,9 @@
 }
 
 .fsw-quota-arc {
-  stroke: #34d399;
+  stroke: var(--fsw-q-color, var(--foreground, #ffffff));
   stroke-linecap: round;
-  transition: stroke-dashoffset .35s ease, stroke .2s ease;
-}
-
-.fsw-quota[data-level=warn] .fsw-quota-arc {
-  stroke: #f59e0b;
-}
-
-.fsw-quota[data-level=danger] .fsw-quota-arc {
-  stroke: #ef4444;
+  transition: stroke-dashoffset .35s ease, stroke .25s ease;
 }
 
 .fsw-quota-text {
@@ -71,15 +64,253 @@
 .fsw-quota-value {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+  color: var(--fsw-q-color, var(--foreground, #f3f4f7));
+}
+
+/* À côté du modèle : une petite jauge seule, le pourcentage apparaît dès 70 % utilisés. */
+.fsw-quota-gauge {
+  display: none;
+}
+
+.fsw-quota-gauge svg {
+  display: block;
+  width: 15px;
+  height: 15px;
+}
+
+.fsw-quota[data-place=model] {
+  gap: 4px;
+  height: 26px;
+  min-width: 26px;
+  padding: 0 5px;
+  justify-content: center;
+  border: 0;
+  cursor: pointer;
+}
+
+.fsw-quota[data-place=model] .fsw-quota-gauge {
+  display: inline-flex;
+}
+
+.fsw-quota[data-place=model] :is(.fsw-quota-ring, .fsw-quota-label),
+.fsw-quota[data-place=model][data-level=ok] .fsw-quota-text {
+  display: none;
+}
+
+.fsw-quota-gauge {
+  color: var(--fsw-q-color, var(--foreground, #ffffff));
+  transition: color .25s ease;
+}
+
+.fsw-quota[data-warn=true] {
+  background: color-mix(in srgb, #ff2b2b 13%, transparent);
+}
+
+/* Petit preview au survol */
+.fsw-quota-preview[hidden] {
+  display: none !important;
+}
+
+.fsw-quota-preview {
+  --fsw-q-color: color-mix(in srgb, #ff2b2b var(--fsw-q-pct, 0%), var(--foreground, #ffffff));
+  position: fixed;
+  z-index: 255;
+  min-width: 176px;
+  max-width: 240px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  pointer-events: none;
+  color: var(--foreground, #f3f4f7);
+  background: color-mix(in srgb, var(--popover, #18181b) 94%, transparent);
+  -webkit-backdrop-filter: blur(14px) saturate(1.25);
+  backdrop-filter: blur(14px) saturate(1.25);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, .35), inset 0 0 0 1px color-mix(in srgb, var(--foreground, #fff) 12%, transparent);
+  font-family: -apple-system, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  font-size: 11.5px;
+  line-height: 1.35;
+  display: grid;
+  gap: 5px;
+  animation: fsw-quota-in .12s ease;
+}
+
+.fsw-quota-preview-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.fsw-quota-preview-title {
+  font-weight: 500;
+  color: var(--muted-foreground, #a1a1aa);
+}
+
+.fsw-quota-preview-val {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--fsw-q-color);
+}
+
+.fsw-quota-preview-bar {
+  height: 4px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--foreground, #fff) 14%, transparent);
+}
+
+.fsw-quota-preview-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--fsw-q-color);
+  transition: width .25s ease, background-color .25s ease;
+}
+
+.fsw-quota-preview-sub {
+  font-size: 10.5px;
+  color: var(--muted-foreground, #a1a1aa);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fsw-quota-alert {
+  margin: 8px 0 0;
+  padding: 7px 9px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, #f59e0b 32%, transparent);
+  background: color-mix(in srgb, #f59e0b 10%, transparent);
+  color: var(--foreground, #f3f4f7);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.fsw-quota[data-place=model]:focus-visible {
+  outline: 2px solid var(--ring, #3b8cff);
+  outline-offset: -2px;
+}
+
+/* --- Fenêtre « contexte » de l'application ---------------------------------------------------- */
+
+[data-fsw-ctx] > :not(.fsw-ctx) {
+  display: none !important;
+}
+
+.fsw-ctx {
+  --fsw-ctx-chat: #fb923c;
+  --fsw-ctx-system: #60a5fa;
+  --fsw-ctx-tools: #c084fc;
+  --fsw-ctx-skills: #4ade80;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: min(260px, calc(100vw - 48px));
+  font-size: 12.5px;
+  line-height: 1.45;
   color: var(--foreground, #f3f4f7);
 }
 
-.fsw-quota[data-level=warn] .fsw-quota-value {
+.fsw-ctx p {
+  margin: 0;
+}
+
+.fsw-ctx-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.fsw-ctx-head b {
+  font-weight: 600;
+}
+
+.fsw-ctx-percent {
+  font-size: 18px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.fsw-ctx-head[data-level=warn] .fsw-ctx-percent {
   color: #f59e0b;
 }
 
-.fsw-quota[data-level=danger] .fsw-quota-value {
+.fsw-ctx-head[data-level=danger] .fsw-ctx-percent {
   color: #ef4444;
+}
+
+.fsw-ctx .fsw-ctx-total,
+.fsw-ctx .fsw-ctx-note,
+.fsw-ctx-label small {
+  font-size: 11.5px;
+  color: var(--muted-foreground, #a1a1aa);
+}
+
+.fsw-ctx-bar {
+  position: relative;
+  display: flex;
+  height: 8px;
+  margin: 8px 0 12px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--foreground, #fff) 13%, transparent);
+}
+
+.fsw-ctx-part {
+  flex: none;
+}
+
+.fsw-ctx-mark {
+  position: absolute;
+  inset-block: 0;
+  width: 2px;
+  background: var(--foreground, #fff);
+  opacity: .7;
+}
+
+.fsw-ctx [data-key=chat] { background: var(--fsw-ctx-chat); }
+.fsw-ctx [data-key=system] { background: var(--fsw-ctx-system); }
+.fsw-ctx [data-key=tools] { background: var(--fsw-ctx-tools); }
+.fsw-ctx [data-key=skills] { background: var(--fsw-ctx-skills); }
+
+.fsw-ctx-list {
+  display: grid;
+  gap: 7px;
+}
+
+.fsw-ctx-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.fsw-ctx-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.fsw-ctx-label {
+  flex: 1;
+  min-width: 0;
+}
+
+.fsw-ctx-label small {
+  margin-left: 6px;
+}
+
+.fsw-ctx-value {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.fsw-ctx .fsw-ctx-note {
+  margin-top: 10px;
+}
+
+.fsw-ctx .fsw-ctx-note + .fsw-ctx-note {
+  margin-top: 4px;
 }
 
 /* --- Panneau déroulant ------------------------------------------------------------------------ */

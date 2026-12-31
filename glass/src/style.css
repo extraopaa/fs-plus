@@ -5,11 +5,18 @@ body {
   background: color-mix(in srgb, var(--background) 38%, transparent) !important;
 }
 /* Grandes surfaces : elles laissent voir le verre. */
-.bg-background:not(.fixed, .absolute, .border, [role=dialog], [role=alertdialog]),
+.bg-background:not(.fixed, .absolute, .sticky, .border, [role=dialog], [role=alertdialog]),
 .bg-sidebar { background-color: transparent !important; }
 [class*="bg-background/9"].sticky {
   background-color: color-mix(in srgb, var(--background) 45%, transparent) !important;
   backdrop-filter: blur(18px) saturate(1.4) !important;
+}
+/* En-têtes sticky dans les dialogues (Paramètres) : fond opaque pour éviter les superpositions au défilement. */
+[role=dialog] .sticky,
+[role=alertdialog] .sticky {
+  background-color: var(--popover, var(--background)) !important;
+  backdrop-filter: none !important;
+  z-index: 20;
 }
 
 /* Les messages défilent sous la zone de saisie. */
@@ -30,59 +37,25 @@ body {
   background-color: color-mix(in srgb, var(--foreground) 15%, transparent) !important;
 }
 
-/* Panneaux de verre */
-[data-lg][data-lg][data-lg][data-lg], [data-sidebar=sidebar] {
-  border-color: rgba(255, 255, 255, .16) !important;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, .30),
-    inset 0 0 0 .5px rgba(255, 255, 255, .12),
-    inset 0 0 16px rgba(255, 255, 255, .05),
-    0 10px 30px rgba(0, 0, 0, .22) !important;
+/* Panneaux de verre : une seule source de vérité sans règles dupliquées. */
+:root {
+  --lg-edge:
+    inset 0 0 0 1px rgba(255, 255, 255, calc(.10 * var(--lg-light))),
+    inset 0 1px 1px rgba(255, 255, 255, calc(.14 * var(--lg-light))),
+    inset 0 0 5px rgba(255, 255, 255, calc(.06 * var(--lg-light)));
 }
-[data-lg=composer][data-lg][data-lg][data-lg] {
-  background-color: color-mix(in srgb, var(--card) 42%, transparent) !important;
-  border-radius: 24px !important;
-}
-[data-lg=floating][data-lg][data-lg][data-lg] {
-  background-color: color-mix(in srgb, var(--popover) 66%, transparent) !important;
-}
-[data-sidebar=sidebar] {
-  background-color: color-mix(in srgb, var(--foreground) 6%, transparent) !important;
+.group\/sidebar-wrapper { --sidebar-width-icon: 64px !important; }
+[data-side], [data-side] > .fixed { border-color: transparent !important; }
+[data-sidebar=menu-button] { border-radius: 9px !important; }
+
+[data-sidebar=sidebar], [data-collapsible=icon] [data-sidebar=sidebar] {
   margin: 8px;
   width: calc(100% - 16px) !important;
   height: calc(100% - 16px) !important;
   border-radius: 18px !important;
   overflow: hidden;
-}
-[data-collapsible=icon] [data-sidebar=sidebar] {
-  margin: 8px 0;
-  width: 100% !important;
-}
-[data-side], [data-side] > .fixed { border-color: transparent !important; }
-[data-sidebar=menu-button] { border-radius: 9px !important; }
-
-/* Hierarchie : barre laterale en verre, contenu calme et plus opaque. */
-main.bg-background.bg-background {
-  background-color: color-mix(in srgb, var(--background) 86%, transparent) !important;
-}
-.group\/sidebar-wrapper { --sidebar-width-icon: 64px !important; }
-[data-sidebar=sidebar], [data-collapsible=icon] [data-sidebar=sidebar] {
-  margin: 8px;
-  width: calc(100% - 16px) !important;
   background-color: color-mix(in srgb, var(--foreground) 7%, transparent) !important;
 }
-[data-sidebar=sidebar], [data-lg][data-lg][data-lg][data-lg] {
-  border-color: color-mix(in srgb, var(--foreground) 10%, transparent) !important;
-  box-shadow:
-    inset 0 0 0 .5px rgba(255, 255, 255, .10),
-    inset 0 1px 0 rgba(255, 255, 255, .08),
-    0 6px 20px rgba(0, 0, 0, .16) !important;
-}
-
-/* Accueil centre */
-.app-shell .max-w-3xl:has(> nav) > .text-xl { text-align: center; }
-
-/* Regular Glass : verre clair, sans flou ni teinte marquee, reflet de bord fin. */
 [data-sidebar=sidebar], [data-lg][data-lg][data-lg][data-lg] {
   border-color: transparent !important;
   box-shadow:
@@ -90,36 +63,28 @@ main.bg-background.bg-background {
     0 1px 14px rgba(0, 0, 0, var(--lg-shadow)) !important;
 }
 [data-lg=composer][data-lg][data-lg][data-lg] {
-  background-color: rgba(255, 255, 255, .03) !important;
-  border-radius: 40px !important;
+  background-color: color-mix(in srgb, var(--card) 42%, transparent) !important;
+  border-radius: 26px !important;
 }
-/* Menus et fenetres : leger voile, sinon deux textes nets se superposent. */
+/* Menus et fenetres : voile suffisant pour éviter la superposition de textes. */
 [data-lg=floating][data-lg][data-lg][data-lg] {
-  background-color: color-mix(in srgb, var(--popover) 50%, transparent) !important;
+  background-color: color-mix(in srgb, var(--popover) 78%, transparent) !important;
 }
 [data-lg=floating][role=dialog][data-lg][data-lg], [data-lg=floating][role=alertdialog][data-lg][data-lg] {
-  background-color: color-mix(in srgb, var(--popover) 66%, transparent) !important;
+  background-color: color-mix(in srgb, var(--popover) 90%, transparent) !important;
 }
 
-/* Toute l'app en verre : memes bords, meme relief, memes rayons partout. */
-:root {
-  --lg-edge:
-    inset 0 0 0 1px rgba(255, 255, 255, calc(.10 * var(--lg-light))),
-    inset 0 1px 1px rgba(255, 255, 255, calc(.14 * var(--lg-light))),
-    inset 0 0 5px rgba(255, 255, 255, calc(.06 * var(--lg-light)));
-}
+/* Accueil centre */
+.app-shell .max-w-3xl:has(> nav) > .text-xl { text-align: center; }
 
-/* Contenu : panneau flottant, avec une lueur douce que le verre peut devier. */
+/* Contenu : panneau flottant propre et suffisamment opaque pour rester lisible. */
 main.bg-background.bg-background {
   margin: 8px 8px 8px 0;
   height: calc(100svh - 16px);
   min-height: 0;
   overflow: hidden;
   border-radius: 18px;
-  background:
-    radial-gradient(70% 55% at 85% 0%, rgba(64, 120, 255, .16), transparent 70%),
-    radial-gradient(60% 50% at 10% 100%, rgba(140, 90, 255, .13), transparent 70%),
-    color-mix(in srgb, var(--background) 58%, transparent) !important;
+  background: color-mix(in srgb, var(--background) 86%, transparent) !important;
   box-shadow: var(--lg-edge), 0 1px 14px rgba(0, 0, 0, var(--lg-shadow));
 }
 main .h-svh, main .h-dvh, main .h-screen { height: calc(100svh - 16px) !important; }
@@ -223,7 +188,7 @@ html[data-lg-live] .lg-plate canvas { display: none; }
   background-color: color-mix(in srgb, var(--foreground) 8%, transparent);
   cursor: pointer;
 }
-.lg-auto select option { color: #111; background: #fff; }
+.lg-auto select option { color: var(--popover-foreground, var(--foreground)); background: var(--popover, var(--background)); }
 
 /* Onglet Contrôle du PC : le contenu de la section en cours est caché pendant qu'il est ouvert. */
 [data-fs-hidden] { display: none !important; }

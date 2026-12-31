@@ -81,6 +81,8 @@
   let popUpdated = null;
   let popSettings = null;
   let refreshBtn = null;
+  let preview = null;
+  let previewTimer = 0;
   let tick = null;
 
   function parseCache() {
@@ -210,19 +212,59 @@
 
     const text = el('span', 'fsw-quota-text');
     text.append(el('span', 'fsw-quota-label', t('Quota', 'Quota')), el('span', 'fsw-quota-value', '—'));
-    b.append(ring, text);
+    const gauge = el('span', 'fsw-quota-gauge');
+    gauge.append(icon('gauge'));
+    b.append(ring, gauge, text);
     b.addEventListener('click', (e) => {
       e.preventDefault();
+      hidePreview();
       togglePop();
     });
+    b.addEventListener('mouseenter', schedulePreview);
+    b.addEventListener('mouseleave', hidePreview);
+    b.addEventListener('focus', schedulePreview);
+    b.addEventListener('blur', hidePreview);
     return b;
   }
 
+  let model = null;
+
+  /// Bouton du modèle dans la zone de saisie (même repère que syncComposerModes dans app.js).
+  function findModel() {
+    if (model && model.isConnected && model.closest('.app-composer-bar, .app-composer, main')) return model;
+    model =
+      [...document.querySelectorAll('.app-composer-bar button, .app-composer button, main button')].find((b) =>
+        [b.getAttribute('aria-label'), b.title].some((label) => /^(?:modèles?|models?)\s*:/i.test(label ?? ''))
+      ) || null;
+    return model;
+  }
+
+  const isNonChatPage = () =>
+    /^\/(skills|media|storage|library|mediatheque|open-source|opensource|projects|projets|search|recherche|import|suggestions)(\/|$)/i.test(
+      location.pathname || ''
+    );
+
+  /// Petite jauge à droite du nom du modèle ; barre du haut seulement sur les pages sans zone de saisie.
   function ensureMounted() {
+    const anchor = findModel();
+    if (anchor) {
+      if (!btn) btn = buildPill();
+      if (anchor.nextElementSibling !== btn) {
+        btn.dataset.place = 'model';
+        anchor.after(btn);
+        renderPill();
+      }
+      return true;
+    }
+    if (!isNonChatPage()) {
+      if (btn && btn.isConnected && btn.dataset.place === 'top') btn.remove();
+      return false;
+    }
     if (btn && btn.isConnected) return true;
     const topbar = document.getElementById('fsw-topbar');
     if (!topbar) return false;
     if (!btn) btn = buildPill();
+    btn.dataset.place = 'top';
     const winter = document.getElementById('fsw-winter-toggle');
     if (winter && winter.parentNode === topbar) {
       topbar.insertBefore(btn, winter);
@@ -245,21 +287,108 @@
     const status = state.usage ? C.quotaStatus(state.usage, lang) : null;
     const view = state.usage ? C.buildView(state.usage, state.credits, Date.now(), lang) : null;
     if (status) {
+      const pct = C.clampPercent(status.percent);
       btn.dataset.state = 'ready';
-      btn.dataset.level = status.level || 'ok';
+      btn.dataset.level = status.level || (pct >= 90 ? 'danger' : pct >= 80 ? 'warn' : 'ok');
+      btn.dataset.warn = pct >= 80 ? 'true' : 'false';
+      btn.style.setProperty('--fsw-q-pct', `${Math.round(pct)}%`);
       if (value) value.textContent = status.text || '—';
-      if (arc) arc.style.strokeDashoffset = String(RING_C * (1 - C.clampPercent(status.percent) / 100));
-      btn.title =
+      if (arc) arc.style.strokeDashoffset = String(RING_C * (1 - pct / 100));
+      const aria =
         view && view.chatTitle
           ? `${view.chatTitle} : ${view.chatPercentText}${view.chatReset ? ' · ' + view.chatReset : ''}`
           : t("Quota d'usage", 'Usage quota');
+      btn.removeAttribute('title');
+      btn.setAttribute('aria-label', aria);
+      if (pct >= 85) {
+        const warnKey = `${view?.chatReset || 'now'}:${Math.floor(pct / 5) * 5}`;
+        if (state.warnedKey !== warnKey) {
+          state.warnedKey = warnKey;
+          window.dispatchEvent(new CustomEvent('fsw-quota:warn', { detail: { pct: Math.round(pct), percent: Math.round(pct), reset: view?.chatReset || '' } }));
+        }
+      }
     } else {
       btn.dataset.level = 'ok';
+      btn.dataset.warn = 'false';
       btn.dataset.state = state.error ? 'error' : state.loaded ? 'empty' : 'loading';
+      btn.style.setProperty('--fsw-q-pct', '0%');
       if (value) value.textContent = '—';
       if (arc) arc.style.strokeDashoffset = String(RING_C);
-      btn.title = state.error ? t('Quota indisponible', 'Quota unavailable') : t("Quota d'usage", 'Usage quota');
+      btn.removeAttribute('title');
+      btn.setAttribute('aria-label', state.error ? t('Quota indisponible', 'Quota unavailable') : t("Quota d'usage", 'Usage quota'));
     }
+    if (preview && !preview.hidden) renderPreview();
+  }
+
+  // --- Petit aperçu au survol (le clic ouvre le grand panneau) ----------------------------------
+
+  function ensurePreview() {
+    if (preview && preview.isConnected) return preview;
+    preview = el('div', 'fsw-quota-preview');
+    preview.id = 'fsw-quota-preview';
+    preview.setAttribute('role', 'tooltip');
+    preview.hidden = true;
+    document.body.append(preview);
+    return preview;
+  }
+
+  function renderPreview() {
+    ensurePreview();
+    const lang = currentLang();
+    const status = state.usage ? C.quotaStatus(state.usage, lang) : null;
+    const view = state.usage ? C.buildView(state.usage, state.credits, Date.now(), lang) : null;
+    preview.textContent = '';
+    if (!status) {
+      preview.append(el('span', 'fsw-quota-preview-sub', state.error ? t('Quota indisponible', 'Quota unavailable') : t('Chargement du quota…', 'Loading quota…')));
+      return;
+    }
+    const pct = C.clampPercent(status.percent);
+    const left = Math.max(0, Math.round(100 - pct));
+    preview.style.setProperty('--fsw-q-pct', `${Math.round(pct)}%`);
+    const top = el('div', 'fsw-quota-preview-top');
+    top.append(
+      el('span', 'fsw-quota-preview-title', t('Quota restant', 'Quota left')),
+      el('strong', 'fsw-quota-preview-val', `${left} %`),
+    );
+    const track = el('div', 'fsw-quota-preview-bar');
+    const fill = el('span', 'fsw-quota-preview-fill');
+    fill.style.width = `${left}%`;
+    track.append(fill);
+    const subParts = [];
+    if (view?.chatReset) subParts.push(view.chatReset);
+    subParts.push(t('Cliquer pour le détail', 'Click for details'));
+    preview.append(top, track, el('div', 'fsw-quota-preview-sub', subParts.join(' · ')));
+  }
+
+  function positionPreview() {
+    if (!preview || !btn || preview.hidden) return;
+    const r = btn.getBoundingClientRect();
+    const above = r.top > window.innerHeight / 2;
+    preview.style.top = above ? 'auto' : Math.round(r.bottom + 6) + 'px';
+    preview.style.bottom = above ? Math.round(window.innerHeight - r.top + 6) + 'px' : 'auto';
+    const width = preview.offsetWidth || 190;
+    const left = Math.max(8, Math.min(r.left + r.width / 2 - width / 2, window.innerWidth - width - 8));
+    preview.style.left = Math.round(left) + 'px';
+  }
+
+  function showPreview() {
+    if (!btn || state.open) return;
+    ensurePreview();
+    renderPreview();
+    preview.hidden = false;
+    positionPreview();
+  }
+
+  function schedulePreview() {
+    if (state.open) return;
+    clearTimeout(previewTimer);
+    previewTimer = setTimeout(showPreview, 110);
+  }
+
+  function hidePreview() {
+    clearTimeout(previewTimer);
+    previewTimer = 0;
+    if (preview) preview.hidden = true;
   }
 
   // --- Panneau déroulant ------------------------------------------------------------------------
@@ -378,6 +507,10 @@
         row.append(el('span', 'fsw-quota-used', view.chatPercentText));
         if (view.chatReset) row.append(el('span', 'fsw-quota-reset', view.chatReset));
         block.append(row, bar(view.chatPercent, view.chatLevel));
+        if (C.clampPercent(view.chatPercent) >= 80) {
+          const alert = el('p', 'fsw-quota-alert', t(`Quota élevé (${Math.round(view.chatPercent)} %) — passe sur un modèle plus léger pour économiser ton quota${view.chatReset ? ' (' + view.chatReset + ')' : ''}.`, `High usage (${Math.round(view.chatPercent)}%) — switch to a lighter model to stretch your quota${view.chatReset ? ' (' + view.chatReset + ')' : ''}.`));
+          block.append(alert);
+        }
         if (view.chatEstimated && view.chatEstimatedText) block.append(el('p', 'fsw-quota-note', view.chatEstimatedText));
         if (view.notice) block.append(el('p', 'fsw-quota-notice', view.notice));
         parts.push(block);
@@ -408,7 +541,11 @@
   function positionPop() {
     if (!pop || !btn || pop.hidden) return;
     const r = btn.getBoundingClientRect();
-    pop.style.top = Math.round(r.bottom + 8) + 'px';
+    // Bouton dans la moitié basse (zone de saisie) : le panneau s'ouvre vers le haut.
+    const above = r.top > window.innerHeight / 2;
+    pop.style.top = above ? 'auto' : Math.round(r.bottom + 8) + 'px';
+    pop.style.bottom = above ? Math.round(window.innerHeight - r.top + 8) + 'px' : 'auto';
+    pop.style.maxHeight = Math.max(160, Math.round(above ? r.top - 16 : window.innerHeight - r.bottom - 16)) + 'px';
     const width = pop.offsetWidth || 340;
     const left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8));
     pop.style.left = Math.round(left) + 'px';
@@ -416,6 +553,7 @@
 
   function openPop() {
     if (!btn || state.open) return;
+    hidePreview();
     ensurePop();
     state.open = true;
     pop.hidden = false;
@@ -533,6 +671,113 @@
     }, 250);
   }
 
+  // --- Fenêtre « contexte » de l'application : même contenu, présenté plus simplement ------------
+
+  const isContext = (node) => {
+    const text = node.textContent || '';
+    return text.length < 3000 && /Caractères du message|Message characters|Characters in message/i.test(text) && /jetons|tokens/i.test(text);
+  };
+
+  /// Texte d'origine, une ligne par élément, sans notre propre bloc.
+  function contextText(panel) {
+    const lines = [];
+    let last = null;
+    const walker = document.createTreeWalker(panel, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const parent = node.parentElement;
+      if (!parent || parent.closest('.fsw-ctx')) continue;
+      if (parent === last) lines[lines.length - 1] += node.data;
+      else lines.push(node.data);
+      last = parent;
+    }
+    return lines.map((line) => line.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n');
+  }
+
+  function drawContext(panel, box) {
+    const view = C.contextView(C.parseContext(contextText(panel)), currentLang());
+    // Contenu non reconnu : la fenêtre d'origine reste affichée telle quelle.
+    if (!view) {
+      panel.removeAttribute('data-fsw-ctx');
+      box.remove();
+      return;
+    }
+    const head = el('div', 'fsw-ctx-head');
+    head.append(el('b', '', view.title), el('span', 'fsw-ctx-percent', view.percentText));
+    head.dataset.level = view.level;
+    const track = el('div', 'fsw-ctx-bar');
+    for (const g of view.groups) {
+      const part = el('span', 'fsw-ctx-part');
+      part.dataset.key = g.key;
+      part.style.width = `${g.percent}%`;
+      track.append(part);
+    }
+    if (view.compactPercent !== null) {
+      const mark = el('i', 'fsw-ctx-mark');
+      mark.style.left = `${view.compactPercent}%`;
+      track.append(mark);
+    }
+    const list = el('div', 'fsw-ctx-list');
+    for (const g of view.groups) {
+      const row = el('div', 'fsw-ctx-row');
+      const dot = el('i', 'fsw-ctx-dot');
+      dot.dataset.key = g.key;
+      const label = el('span', 'fsw-ctx-label', g.label);
+      label.append(el('small', '', g.hint));
+      row.append(dot, label, el('span', 'fsw-ctx-value', g.text));
+      list.append(row);
+    }
+    const parts = [head, el('p', 'fsw-ctx-total', view.totalText), track, list];
+    if (view.compactText) parts.push(el('p', 'fsw-ctx-note', view.compactText));
+    if (view.charsText) parts.push(el('p', 'fsw-ctx-note', view.charsText));
+    box.replaceChildren(...parts);
+    if (box.parentElement !== panel) panel.append(box);
+    panel.setAttribute('data-fsw-ctx', '');
+  }
+
+  function adoptContext(node) {
+    if (!isContext(node)) return;
+    let panel = node;
+    for (let next = panel; next; next = [...panel.children].find(isContext)) panel = next;
+    if (panel.hasAttribute('data-fsw-ctx') || panel.closest('[data-testid^="message-"]')) return;
+    const box = el('div', 'fsw-ctx');
+    drawContext(panel, box);
+    if (!box.isConnected) return;
+    // Les chiffres changent pendant une réponse : on relit la fenêtre d'origine, masquée.
+    let queued = false;
+    const watch = new MutationObserver((records) => {
+      if (!panel.isConnected) return watch.disconnect();
+      if (queued || records.every((r) => box.contains(r.target) || [...r.addedNodes, ...r.removedNodes].includes(box))) return;
+      queued = true;
+      requestAnimationFrame(() => {
+        queued = false;
+        if (panel.isConnected) drawContext(panel, box);
+      });
+    });
+    watch.observe(panel, { childList: true, characterData: true, subtree: true });
+  }
+
+  function onMutations(records) {
+    for (const record of records) {
+      for (const node of record.addedNodes) {
+        if (node.nodeType !== 1 || !node.isConnected || node.closest('.fsw-ctx')) continue;
+ try {
+          adoptContext(node);
+        } catch {
+          // La fenêtre d'origine reste utilisable.
+ }
+      }
+    }
+    if (mountQueued) return;
+    mountQueued = true;
+    const run = () => {
+      mountQueued = false;
+      ensureMounted();
+    };
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(run);
+    else setTimeout(run, 0);
+  }
+  let mountQueued = false;
+
   // --- Démarrage --------------------------------------------------------------------------------
 
   function init() {
@@ -544,7 +789,7 @@
     }, 400);
     setTimeout(() => clearInterval(mountTimer), 15000);
     try {
-      const observer = new MutationObserver(() => ensureMounted());
+      const observer = new MutationObserver(onMutations);
       observer.observe(document.documentElement, { childList: true, subtree: true });
     } catch {
       // Observation facultative.

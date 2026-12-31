@@ -433,7 +433,7 @@ pub fn mount(doc: &Document) -> Result<(), JsValue> {
         return Ok(());
     };
     let french = settings::french(doc);
-    let label = if french { "Contrôle du PC" } else { "PC control" };
+    let label = if french { "Contrôle PC" } else { "PC control" };
     ensure_tabs(doc, label)?;
     if ACTIVE.get() {
         let lang = if french { "1" } else { "0" };
