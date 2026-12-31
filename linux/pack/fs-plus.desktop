@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=FS Plus
+Comment=Addon Liquid Glass, Work et Multi-Agents pour FranceStudent IA
+Exec=__BIN__ %U
+Terminal=false
+Categories=Utility;Development;
+StartupNotify=true

@@ -1,0 +1,48 @@
+#!/bin/sh
+# Lanceur FS Plus pour FranceStudent IA sur Linux (via LD_PRELOAD).
+set -eu
+
+SELF_DIR="$(cd "$(dirname "$0")" && pwd)"
+LIB="${FSPLUS_LIB:-$HOME/.local/lib/fs-plus/libfsplus.so}"
+if [ ! -f "$LIB" ] && [ -f "$SELF_DIR/libfsplus.so" ]; then
+  LIB="$SELF_DIR/libfsplus.so"
+fi
+
+if [ ! -f "$LIB" ]; then
+  echo "FS Plus : libfsplus.so introuvable. Lance ./install.sh d'abord." >&2
+  exit 1
+fi
+
+APP="${FSPLUS_APP:-}"
+if [ -z "$APP" ]; then
+  for candidate in \
+    "$(command -v francestudent-gpt 2>/dev/null || true)" \
+    "$(command -v francestudent-ia 2>/dev/null || true)" \
+    "/usr/bin/francestudent-gpt" \
+    "/usr/local/bin/francestudent-gpt" \
+    "/opt/FranceStudent IA/francestudent-gpt" \
+    "$HOME/Applications/FranceStudent IA.AppImage" \
+    "$HOME/.local/bin/francestudent-gpt"; do
+    if [ -n "$candidate" ] && [ -x "$candidate" ]; then
+      APP="$candidate"
+      break
+    fi
+  done
+fi
+
+if [ -z "$APP" ]; then
+  echo "FS Plus : FranceStudent IA introuvable. Installe l'application officielle ou definis FSPLUS_APP=/chemin/vers/binaire." >&2
+  exit 1
+fi
+
+if [ "${FS_PLUS_OFF:-0}" = "1" ]; then
+  exec "$APP" "$@"
+fi
+
+if [ -n "${LD_PRELOAD:-}" ]; then
+  export LD_PRELOAD="$LIB:$LD_PRELOAD"
+else
+  export LD_PRELOAD="$LIB"
+fi
+
+exec "$APP" "$@"

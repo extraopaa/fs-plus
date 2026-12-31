@@ -1,0 +1,63 @@
+name: Linux
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+    paths:
+      - "linux/**"
+      - "glass/**"
+      - "work-core/**"
+      - "loader/src/page.js"
+      - "loader/src/pc.js"
+      - "loader/src/follow.js"
+      - "loader/src/actions.js"
+      - "loader/src/mcp.js"
+      - "loader/src/import.js"
+      - "loader/src/work/**"
+      - "tools/work.test.mjs"
+      - "tools/convert.mjs"
+      - ".github/workflows/linux.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: wasm-bindgen 0.2.100
+        run: cargo install --locked wasm-bindgen-cli --version 0.2.100
+
+      - name: Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Build
+        run: |
+          chmod +x linux/build.sh
+          linux/build.sh
+
+      - name: Tests
+        run: |
+          cargo test --manifest-path work-core/Cargo.toml
+          node --test tools/work.test.mjs
+          cargo test --manifest-path linux/Cargo.toml
+
+      - name: Envoyer les fichiers
+        uses: actions/upload-artifact@v4
+        with:
+          name: FS-Plus-Linux
+          path: |
+            dist/linux/FS-Plus-Linux-x86_64.tar.gz
+            dist/libfsplus.so
+          if-no-files-found: error

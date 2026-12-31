@@ -8,9 +8,11 @@
 </p>
 
 <p align="center">
-  <a href="../../releases/download/v1.0.13/FS-Plus-Setup.exe"><strong>⬇ Télécharger pour Windows</strong></a>
+  <a href="../../releases/download/v1.1.0/FS-Plus-Setup.exe"><strong>⬇ Télécharger pour Windows</strong></a>
   &nbsp;&nbsp;·&nbsp;&nbsp;
-  <a href="../../releases/download/v1.0.13/FS-Plus-macOS.dmg"><strong>⬇ Télécharger pour macOS</strong></a>
+  <a href="../../releases/download/v1.1.0/FS-Plus-macOS.dmg"><strong>⬇ Télécharger pour macOS</strong></a>
+  &nbsp;&nbsp;·&nbsp;&nbsp;
+  <a href="../../releases/download/v1.1.0/FS-Plus-Linux-x86_64.tar.gz"><strong>⬇ Télécharger pour Linux</strong></a>
 </p>
 <p align="center">
   <a href="../../releases">Versions</a> ·
@@ -26,7 +28,7 @@
 fonctions à l’application déjà installée, sans modifier son fichier ni inclure son code.
 
 > [!NOTE]
-> FS Plus **1.0.13** a été testé avec FranceStudent IA 0.3.2 sur Windows 11 et macOS. Le projet est indépendant de France Student.
+> FS Plus **1.1.0** a été testé avec FranceStudent IA 0.3.2 sur Windows 11, macOS et Linux. Le projet est indépendant de France Student.
 
 ## Un espace qui te ressemble
 
@@ -49,7 +51,7 @@ fonctions à l’application déjà installée, sans modifier son fichier ni inc
 ### Sur Windows
 
 1. Télécharge et installe d'abord [**FranceStudent IA pour Windows**](https://ia.francestudent.org/api/desktop/latest/windows). Si tu as encore **FranceStudent GPT**, son ancien nom, mets-la à jour.
-2. Télécharge [**FS-Plus-Setup.exe**](../../releases/download/v1.0.13/FS-Plus-Setup.exe) et lance-le.
+2. Télécharge [**FS-Plus-Setup.exe**](../../releases/download/v1.1.0/FS-Plus-Setup.exe) et lance-le.
 3. Ferme l'application, puis rouvre-la.
 
 Les réglages sont dans **Paramètres > Apparence**.
@@ -59,8 +61,10 @@ Les réglages sont dans **Paramètres > Apparence**.
 ### Sur macOS
 
 1. Télécharge et installe d'abord [**FranceStudent IA pour macOS**](https://ia.francestudent.org/api/desktop/latest/macos), puis ferme-la.
-2. Télécharge [**FS-Plus-macOS.dmg**](../../releases/download/v1.0.13/FS-Plus-macOS.dmg), ouvre-le et glisse **FS Plus** dans Applications.
-3. Au premier lancement, fais un clic droit sur **FS Plus** puis **Ouvrir** (l'application n'est pas notariée). Si macOS refuse : **Réglages Système > Confidentialité et sécurité > Ouvrir quand même**.
+2. Télécharge [**FS-Plus-macOS.dmg**](../../releases/download/v1.1.0/FS-Plus-macOS.dmg), ouvre-le et glisse **FS Plus** dans Applications.
+3. Au premier lancement, si macOS bloque avec **« Élément « FS Plus.app » non ouvert »** (l'application n'étant pas notariée par Apple) :
+   - Clique sur **Terminé**, puis ouvre **Réglages Système > Confidentialité et sécurité** (en bas, section Sécurité) et clique sur **Ouvrir quand même**.
+   - Ou en une commande dans le Terminal : `xattr -dr com.apple.quarantine "/Applications/FS Plus.app"`.
 4. Ouvre ensuite **FS Plus** : il lance une copie de FranceStudent IA avec l'addon, sans modifier l'application installée. Si FranceStudent IA est déjà ouverte, FS Plus la ferme puis ouvre la copie.
 
 Sur Mac, FS Plus ajoute Liquid Glass (avec le verre en direct), le contrôle du PC, les MCP locaux, le mode Work (sans
@@ -73,6 +77,12 @@ verre en direct) et **Accessibilité** (souris, clavier, Échap deux fois). Sur 
 déplace encore la souris réelle (pas de pointeur propre à l'IA) : le bandeau **Arrêter** s'affiche en
 haut de la fenêtre. Pour désinstaller :
 supprime **FS Plus** et le dossier `~/Library/Application Support/FS Plus`.
+
+### Sur Linux
+
+1. Installe d'abord **FranceStudent IA pour Linux** (`.deb` ou `.AppImage`).
+2. Télécharge [**FS-Plus-Linux-x86_64.tar.gz**](../../releases/download/v1.1.0/FS-Plus-Linux-x86_64.tar.gz), extrais l'archive puis lance `./install.sh`.
+3. Ouvre **FS Plus** depuis ton menu d'applications ou via `~/.local/bin/fs-plus`. Pour désinstaller : `./uninstall.sh`.
 
 ## Prendre en main FS Plus
 

@@ -11,12 +11,17 @@ body {
   background-color: color-mix(in srgb, var(--background) 45%, transparent) !important;
   backdrop-filter: blur(18px) saturate(1.4) !important;
 }
-/* En-têtes sticky dans les dialogues (Paramètres) : fond opaque pour éviter les superpositions au défilement. */
+/* En-têtes sticky dans les dialogues (Paramètres) : fond opaque et dégagement pour la croix de fermeture. */
 [role=dialog] .sticky,
 [role=alertdialog] .sticky {
   background-color: var(--popover, var(--background)) !important;
   backdrop-filter: none !important;
   z-index: 20;
+  padding-right: 44px;
+}
+[role=dialog] > button[class*="absolute"],
+[role=dialog] [data-slot="dialog-close"] {
+  z-index: 30;
 }
 
 /* Les messages défilent sous la zone de saisie. */

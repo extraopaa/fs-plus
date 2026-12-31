@@ -13,10 +13,15 @@ Installer
 ---------
 1. Installe d'abord FranceStudent IA, puis ferme-la.
 2. Ouvre ce disque et glisse « FS Plus » dans le dossier Applications.
-3. Au premier lancement, clic droit sur « FS Plus » puis « Ouvrir ».
-   Si macOS refuse : Reglages Systeme > Confidentialite et securite > Ouvrir quand meme.
+3. Au premier lancement, si macOS affiche « Element "FS Plus.app" non ouvert » :
+   - Clique sur « Termine ».
+   - Ouvre Reglages Systeme > Confidentialite et securite.
+   - Descends jusqu'a la section Securite et clique sur « Ouvrir quand meme »
+     a cote de « FS Plus.app a ete bloque ».
+   Ou bien dans le Terminal (en 1 commande) :
+     xattr -dr com.apple.quarantine "/Applications/FS Plus.app"
 
-FS Plus n'est pas notarie : macOS demande cette confirmation une seule fois.
+FS Plus n'est pas notarie par Apple : macOS demande cette confirmation une seule fois.
 
 Autorisations macOS
 -------------------

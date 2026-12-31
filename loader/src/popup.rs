@@ -17,9 +17,21 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
-/// Seule la page vide des fenêtres de connexion est reprise (jamais un lien ordinaire).
+/// Seule la page vide des fenêtres de connexion est reprise en WebView2.
 fn login_window(url: &str) -> bool {
     url.is_empty() || url.starts_with("about:")
+}
+
+/// Liens externes (`target="_blank"` ou `window.open("https://...")`) à ouvrir dans le navigateur.
+fn external_link(url: &str) -> bool {
+    let lower = url.to_ascii_lowercase();
+    if lower.starts_with("mailto:") {
+        return true;
+    }
+    if !(lower.starts_with("https://") || lower.starts_with("http://")) {
+        return false;
+    }
+    !lower.contains("://tauri.localhost") && !lower.contains("://ipc.localhost")
 }
 
 thread_local! {
@@ -27,7 +39,7 @@ thread_local! {
     static POPUPS: RefCell<HashMap<isize, ICoreWebView2Controller>> = RefCell::new(HashMap::new());
 }
 
-/// Appelé depuis `window.rs` sur le fil de la fenêtre, pour chaque `window.open`.
+/// Appelé depuis `window.rs` sur le fil de la fenêtre, pour chaque `window.open` ou lien externe.
 pub fn request(args: &ICoreWebView2NewWindowRequestedEventArgs) {
     unsafe {
         let mut uri = PWSTR::null();
@@ -36,6 +48,13 @@ pub fn request(args: &ICoreWebView2NewWindowRequestedEventArgs) {
         } else {
             String::new()
         };
+        if external_link(&url) {
+            let _ = args.SetHandled(true);
+            if let Err(error) = crate::oauth::open_browser(&url) {
+                crate::log::line(&format!("lien externe : {error}"));
+            }
+            return;
+        }
         if !login_window(&url) {
             return;
         }

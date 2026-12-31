@@ -88,6 +88,20 @@ html[data-fs-mac] #lg-controls [data-action=close] {
   background-color: color-mix(in srgb, var(--foreground) 10%, transparent) !important;
 }
 
+/* Bandeau d'annonce en haut (ex. Discord) : réserve la place des boutons de fenêtre (#lg-controls)
+   pour éviter deux croix côte à côte en haut à droite. */
+[data-fsp-top-banner] {
+  padding-right: 196px !important;
+  box-sizing: border-box !important;
+}
+[data-fsp-top-banner] > button:last-child,
+[data-fsp-top-banner] button[aria-label*="fermer" i],
+[data-fsp-top-banner] button[aria-label*="close" i],
+[data-fsp-top-banner] button[aria-label*="masquer" i],
+[data-fsp-top-banner] button[aria-label*="dismiss" i] {
+  right: 196px !important;
+}
+
 /* Barres de defilement fines : les proprietes standard les desactivent. */
 * { scrollbar-width: auto !important; scrollbar-color: auto !important; }
 ::-webkit-scrollbar { width: 7px; height: 7px; }

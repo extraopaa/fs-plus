@@ -52,18 +52,41 @@ chmod +x "$APP/Contents/MacOS/fsplus"
 cp "$OUT/fsplus.dylib" "$APP/Contents/Resources/fsplus.dylib"
 cp "$OUT/launcher/launcher" "$APP/Contents/Resources/launcher"
 chmod +x "$APP/Contents/Resources/launcher"
-if ! codesign --force --sign - "$APP" 2>/dev/null; then
-  echo "note : FS Plus.app reste non signee (ouverture par clic droit > Ouvrir)"
+
+# Signature (Developer ID + notarisation si les variables Apple sont definies, sinon ad-hoc).
+xattr -cr "$APP" 2>/dev/null || true
+if [ -n "${APPLE_SIGN_IDENTITY:-}" ]; then
+  codesign --force --options runtime --timestamp --sign "$APPLE_SIGN_IDENTITY" "$APP/Contents/Resources/fsplus.dylib"
+  codesign --force --options runtime --timestamp --sign "$APPLE_SIGN_IDENTITY" "$APP/Contents/Resources/launcher"
+  codesign --force --deep --options runtime --timestamp --sign "$APPLE_SIGN_IDENTITY" "$APP"
+else
+  if ! codesign --force --deep --sign - "$APP" 2>/dev/null; then
+    echo "note : FS Plus.app reste en signature ad-hoc (sans certificat Apple Developer ID)"
+  fi
 fi
 
 # 5. Image disque.
 STAGE="$OUT/dmg"
-rm -rf "$STAGE" "$OUT/FS-Plus-macOS.dmg"
+DMG="$OUT/FS-Plus-macOS.dmg"
+rm -rf "$STAGE" "$DMG"
 mkdir -p "$STAGE"
 cp -R "$APP" "$STAGE/"
 cp mac/pack/README.txt "$STAGE/LISEZ-MOI.txt"
 ln -s /Applications "$STAGE/Applications"
-hdiutil create -volname "FS Plus" -srcfolder "$STAGE" -ov -format UDZO "$OUT/FS-Plus-macOS.dmg"
+xattr -cr "$STAGE" 2>/dev/null || true
+hdiutil create -volname "FS Plus" -srcfolder "$STAGE" -ov -format UDZO "$DMG"
 rm -rf "$STAGE"
+
+if [ -n "${APPLE_SIGN_IDENTITY:-}" ]; then
+  codesign --force --timestamp --sign "$APPLE_SIGN_IDENTITY" "$DMG"
+  if [ -n "${APPLE_ID:-}" ] && [ -n "${APPLE_TEAM_ID:-}" ] && [ -n "${APPLE_APP_PASSWORD:-}" ]; then
+    xcrun notarytool submit "$DMG" \
+      --apple-id "$APPLE_ID" \
+      --team-id "$APPLE_TEAM_ID" \
+      --password "$APPLE_APP_PASSWORD" \
+      --wait
+    xcrun stapler staple "$DMG"
+  fi
+fi
 
 echo "version $VERSION prete : dist/fsplus.dylib et dist/mac/FS-Plus-macOS.dmg"

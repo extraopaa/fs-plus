@@ -640,6 +640,13 @@
     const agentCaret = U.icon('chevron', 'fsw-caret');
     agent.append(agentIcon, agentLabel, agentCaret);
 
+    const modelPill = U.button('', 'fsw-chip fsw-model-pill', () => setDock(true, 'agents'));
+    modelPill.id = 'fsw-model-pill';
+    modelPill.hidden = true;
+    const modelDot = U.el('i', 'fsw-model-pill-dot');
+    const modelPillText = U.el('span', 'fsw-chip-label');
+    modelPill.append(modelDot, modelPillText);
+
     const tabs = U.el('div', 'fsw-tabs');
     tabs.id = 'fsw-tabs';
     tabs.setAttribute('role', 'tablist');
@@ -665,8 +672,8 @@
     dockBtn.id = 'fsw-dock-toggle';
     dockBtn.setAttribute('aria-controls', 'fsw-dock');
 
-    bar.append(sw, winterBtn, ...(compBtn ? [compBtn] : []), exportBtn, project, agent, tabs, gitChip, status, stop, dockBtn);
-    return { bar, chatBtn, workBtn, colocsBtn, planBtn, winter: winterBtn, comp: compBtn, export: exportBtn, project, projectLabel, agent, agentIcon, agentLabel, tabs, git: gitChip, gitLabel, status, statusDot, statusText, stop, dockBtn };
+    bar.append(sw, winterBtn, ...(compBtn ? [compBtn] : []), exportBtn, project, agent, modelPill, tabs, gitChip, status, stop, dockBtn);
+    return { bar, chatBtn, workBtn, colocsBtn, planBtn, winter: winterBtn, comp: compBtn, export: exportBtn, project, projectLabel, agent, agentIcon, agentLabel, modelPill, modelPillText, tabs, git: gitChip, gitLabel, status, statusDot, statusText, stop, dockBtn };
   }
 
   function drawTabs() {
@@ -742,7 +749,7 @@
 
   /// Onglets visibles du panneau, dans l'ordre, pour les raccourcis Alt+1 … Alt+N.
   function dockTabOrder() {
-    return tabDefs().filter((def) => def.id !== 'agents' || state.mode === 'equipe');
+    return tabDefs();
   }
 
   /// Infobulles des onglets avec leur raccourci (Alt+1, Alt+2…).
@@ -2224,6 +2231,7 @@
     { id: 'changes', icon: 'changes', hintFr: 'Voir les fichiers modifiés', hintEn: 'See modified files', run: () => setDock(true, 'changes') },
     { id: 'files', icon: 'files', hintFr: 'Voir les fichiers du projet', hintEn: 'See project files', run: () => setDock(true, 'files') },
     { id: 'actions', icon: 'actions', hintFr: "Voir les actions de l'IA", hintEn: 'See AI actions', run: () => setDock(true, 'actions') },
+    { id: 'agents', icon: 'users', hintFr: 'Suivre les sous-agents en direct (Équipe)', hintEn: 'Watch live sub-agents (Team)', run: () => { if (state.mode !== 'equipe') setMode('equipe'); setDock(true, 'agents'); } },
     { id: 'terminal', icon: 'terminal', hintFr: 'Ouvrir le terminal du projet', hintEn: 'Open project terminal', run: () => setDock(true, 'terminal') },
     { id: 'browse', icon: 'browse', hintFr: 'Ouvrir le navigateur intégré', hintEn: 'Open built-in browser', mac: false, run: () => setDock(true, 'browse') },
     { id: 'annuler', icon: 'undo', hintFr: 'Annuler la dernière modification', hintEn: 'Undo the last edit', run: () => undoLast() },
@@ -2643,7 +2651,7 @@
     applyDockWidth();
     applyDockState();
     const agentsTab = ui.dock.tabs.querySelector('.fsw-dtab[data-tab=agents]');
-    if (agentsTab) agentsTab.hidden = state.mode !== 'equipe';
+    if (agentsTab) agentsTab.hidden = false;
 
     const work = isWork() && !colocs && !plan && !nonChat;
     ui.top.chatBtn.setAttribute('aria-pressed', String(!work && !colocs && !plan));
@@ -2658,6 +2666,32 @@
     ui.top.project.hidden = !work;
     ui.top.agent.hidden = !work;
     ui.top.tabs.hidden = !work;
+    if (ui.top.modelPill) {
+      ui.top.modelPill.hidden = !work;
+      const activeAgents = team.list.filter((a) => a.status === 'running');
+      if (activeAgents.length) {
+        const uniq = [...new Set(activeAgents.map((a) => a.modelLabel).filter(Boolean))];
+        const primaryTier = activeAgents.some((a) => a.modelTier === 'opus') ? 'opus' : activeAgents.some((a) => a.modelTier === 'sonnet') ? 'sonnet' : 'haiku';
+        ui.top.modelPill.dataset.tier = primaryTier;
+        ui.top.modelPill.dataset.busy = 'true';
+        ui.top.modelPillText.textContent = `${activeAgents.length} agent${activeAgents.length > 1 ? 's' : ''}${uniq.length ? ' · ' + uniq.join(' + ') : ''}`;
+        ui.top.modelPill.title = t('Sous-agents actifs en parallèle — cliquer pour ouvrir Agents', 'Parallel sub-agents running — click to open Agents');
+      } else if (isAutoRoute()) {
+        const lr = team.lastRouted;
+        const famName = L.FAMILY_LABELS?.[getModelFamily()] || 'Auto';
+        ui.top.modelPill.dataset.tier = lr?.tier || 'sonnet';
+        ui.top.modelPill.dataset.busy = 'false';
+        ui.top.modelPillText.textContent = lr ? `Auto · ${lr.label}` : `Auto · ${famName}`;
+        ui.top.modelPill.title = lr
+          ? t(`Routage auto (${famName}) : ${lr.full} (${lr.reason}) — cliquer pour gérer les agents`, `Auto-routing (${famName}): ${lr.full} (${lr.reason}) — click to manage agents`)
+          : t(`Routage auto (${famName}) actif — cliquer pour ouvrir Agents`, `Auto-routing (${famName}) on — click to open Agents`);
+      } else {
+        ui.top.modelPill.dataset.tier = 'off';
+        ui.top.modelPill.dataset.busy = 'false';
+        ui.top.modelPillText.textContent = t('Modèle fixe', 'Fixed model');
+        ui.top.modelPill.title = t('Routage auto désactivé — cliquer pour activer dans Agents', 'Auto-routing off — click to enable in Agents');
+      }
+    }
     ui.top.projectLabel.textContent = state.project ? state.project.name : t('Choisir un dossier', 'Choose folder');
     ui.top.project.title = state.project ? state.project.path : t("Dossier de travail de l'IA", 'AI working folder');
     const team = state.mode === 'equipe' && state.role !== 'orchestrateur' ? ` · ${L.ROLES[state.role]?.label ?? state.role}` : '';
@@ -2722,7 +2756,7 @@
     if (window.fsWorkColocs?.isOpen?.()) window.fsWorkColocs.close?.({ silent: true });
     if (window.fsWorkPlan?.isOpen?.()) window.fsWorkPlan.close?.({ silent: true });
     state.mode = value;
-    if (value !== 'equipe') {
+    if (value === 'off') {
       stopTeam();
       if (state.dockTab === 'agents') state.dockTab = 'activity';
     }
@@ -3225,22 +3259,58 @@
 
   function prepareChat(options, target) {
     const body = JSON.parse(options.body);
-    if (Number.isFinite(body?.agentId)) team.lastAgentId = body.agentId;
-    if (Array.isArray(body.toolResults) && body.toolResults.length) return options;
+    const origAgentId = Number.isFinite(body?.agentId) ? body.agentId : 0;
+    if (origAgentId) team.lastAgentId = origAgentId;
+    // Continuation d'outils dans le même tour : garde le modèle routé pour cohérence.
+    if (Array.isArray(body.toolResults) && body.toolResults.length) {
+      if (isWork() && isAutoRoute() && team.turnAgentId && body.agentId !== team.turnAgentId) {
+        body.agentId = team.turnAgentId;
+        return { ...options, body: JSON.stringify(body), __fspOrigAgentId: origAgentId };
+      }
+      return options;
+    }
     const fieldName = target.field;
     if (typeof body[fieldName] !== 'string' || !body[fieldName]) return options;
+    const rawText = body[fieldName];
     // Nouveau message de la personne : la tâche reprend, le rôle repart de l'orchestrateur.
     if (teamRunning() > 0) stopTeam();
     state.stopped = false;
     state.role = 'orchestrateur';
     state.toolsMissing = L.toolsMissingFor(state.mode, body);
     if (isWork()) refreshProject(false);
+    let modified = false;
+    let routedOrigId = 0;
+    if (isWork() && isAutoRoute() && L.pickTaskModel) {
+      const picked = L.pickTaskModel(rawText, state.mode, state.role, getModelFamily());
+      if (picked && picked.id) {
+        routedOrigId = origAgentId;
+        body.agentId = picked.id;
+        team.turnAgentId = picked.id;
+        team.lastRouted = { ...picked, task: L.clip(rawText.replace(/\s+/g, ' ').trim(), 80), at: Date.now() };
+        modified = true;
+      }
+    } else {
+      team.turnAgentId = 0;
+      const known = L.modelById?.(origAgentId);
+      if (known) team.lastRouted = { ...known, reason: t('Choix manuel', 'Manual pick'), task: L.clip(rawText.replace(/\s+/g, ' ').trim(), 80), at: Date.now() };
+    }
     refresh();
+    if (state.dockOpen && state.dockTab === 'agents') renderTeam();
     const previous = told.get(target.key) ?? 'off';
-    if (!L.shouldInject(state.mode, previous, state.toolsMissing)) return options;
-    told.set(target.key, state.mode);
-    body[fieldName] += L.NOTES[state.mode];
-    return { ...options, body: JSON.stringify(body) };
+    if (L.shouldInject(state.mode, previous, state.toolsMissing)) {
+      told.set(target.key, state.mode);
+      body[fieldName] += L.NOTES[state.mode];
+      modified = true;
+    }
+    const isApproval = /^(ok|oui|go|vas-?y|lance|approuv|valid|parfait|continue|ex[ée]cute|fais-?le|yes|proceed)\b/i.test(rawText.trim());
+    if (isWork() && isPlanFirst() && state.mode !== 'plan' && !isApproval && fieldName === 'initialContent' && L.PLAN_FIRST_NOTE) {
+      body[fieldName] += L.PLAN_FIRST_NOTE;
+      modified = true;
+    }
+    if (!modified) return options;
+    const out = { ...options, body: JSON.stringify(body) };
+    if (routedOrigId) out.__fspOrigAgentId = routedOrigId;
+    return out;
   }
 
   // --- Activité : chrono de travail et fil en direct --------------------------------------------
@@ -3387,9 +3457,23 @@
       chatPending = Math.max(0, chatPending - 1);
       wakeActivity();
     };
+    const origAgentId = options?.__fspOrigAgentId || 0;
+    const cleanOpts = origAgentId ? { ...options } : options;
+    if (cleanOpts && '__fspOrigAgentId' in cleanOpts) delete cleanOpts.__fspOrigAgentId;
     let answer;
     try {
-      answer = prevFetch.call(window, input, options);
+      answer = prevFetch.call(window, input, cleanOpts).then((res) => {
+        // Si le modèle auto-routé est refusé (400/403/429), retente proprement avec le modèle d'origine.
+        if (!res.ok && origAgentId && [400, 403, 429].includes(res.status) && body) {
+          team.turnAgentId = origAgentId;
+          const fallbackBody = { ...body, agentId: origAgentId };
+          const known = L.modelById?.(origAgentId);
+          if (known) team.lastRouted = { ...known, reason: t('Repli automatique', 'Auto fallback'), at: Date.now() };
+          refresh();
+          return prevFetch.call(window, input, { ...cleanOpts, body: JSON.stringify(fallbackBody) });
+        }
+        return res;
+      });
     } catch (e) {
       settle();
       throw e;
@@ -3441,7 +3525,20 @@
         }
       }
     }
-    return prevFetch.apply(window, arguments);
+    const resPromise = prevFetch.apply(window, arguments);
+    if (typeof url === 'string' && url.includes('api.francestudent.org') && /\/(agents|models)(\?|$)/i.test(url)) {
+      resPromise.then((res) => {
+        if (!res?.ok) return;
+        res.clone().json().then((payload) => {
+          const list = Array.isArray(payload) ? payload : (Array.isArray(payload?.agents) ? payload.agents : Array.isArray(payload?.models) ? payload.models : Array.isArray(payload?.data) ? payload.data : null);
+          if (list && L.registerModels?.(list) > 0) {
+            if (state.dockOpen && state.dockTab === 'agents') renderTeam();
+            refresh();
+          }
+        }).catch(() => {});
+      }).catch(() => {});
+    }
+    return resPromise;
   };
 
   // --- Multi-agent : sous-agents de l'équipe ---------------------------------------------------
@@ -3450,7 +3547,7 @@
   // modèle passent par l'API de l'application (jeton de la session) ; la conversation temporaire
   // de chaque sous-agent est supprimée dès qu'il a fini.
 
-  const team = { list: [], serial: 0, lastAgentId: 0, timer: 0, ticker: 0 };
+  const team = { list: [], serial: 0, lastAgentId: 0, turnAgentId: 0, lastRouted: null, draftRole: 'auto', draftTask: '', plan: null, timer: 0, ticker: 0 };
   const openReports = new Set();
   let subToolCall = false;
 
@@ -3495,29 +3592,381 @@
     }, 150);
   }
 
-  /// Onglet Agents : cartes des sous-agents (état, tâche, activité, rapport).
+  const AUTO_ROUTE_KEY = 'fsplus.work.autoRoute';
+  const MODEL_FAMILY_KEY = 'fsplus.work.modelFamily';
+  const PLAN_FIRST_KEY = 'fsplus.work.planFirst';
+  const isAutoRoute = () => {
+    try {
+      return localStorage.getItem(AUTO_ROUTE_KEY) !== '0';
+    } catch {
+      return true;
+    }
+  };
+  const isPlanFirst = () => {
+    try {
+      return localStorage.getItem(PLAN_FIRST_KEY) !== '0';
+    } catch {
+      return true;
+    }
+  };
+  const setPlanFirst = (on) => {
+    try {
+      localStorage.setItem(PLAN_FIRST_KEY, on ? '1' : '0');
+    } catch {
+      // Stockage ignoré.
+    }
+    renderTeam();
+    refresh();
+    toast(
+      on
+        ? t("Plan d'abord activé : l'IA propose un plan avant de modifier les fichiers.", 'Plan-first enabled: AI proposes a plan before modifying files.')
+        : t("Plan d'abord désactivé : exécution directe.", 'Plan-first disabled: direct execution.'),
+      'ok',
+    );
+  };
+  const getModelFamily = () => {
+    try {
+      const v = localStorage.getItem(MODEL_FAMILY_KEY) || 'auto';
+      return ['auto', 'claude', 'chatgpt', 'mistral'].includes(v) ? v : 'auto';
+    } catch {
+      return 'auto';
+    }
+  };
+  const setModelFamily = (fam) => {
+    const next = ['auto', 'claude', 'chatgpt', 'mistral'].includes(fam) ? fam : 'auto';
+    try {
+      localStorage.setItem(MODEL_FAMILY_KEY, next);
+    } catch {
+      // Stockage ignoré.
+    }
+    renderTeam();
+    refresh();
+    const lbl = L.FAMILY_LABELS?.[next] || next;
+    toast(t(`Famille de modèles : ${lbl}.`, `Model family: ${lbl}.`), 'ok');
+  };
+  let modelsDiscoveredOnce = false;
+  async function discoverLiveModels() {
+    if (modelsDiscoveredOnce) return;
+    modelsDiscoveredOnce = true;
+    try {
+      const token = await subToken();
+      for (const path of ['/agents', '/models']) {
+        const res = await prevFetch.call(window, `${FS_API}${path}`, { headers: { authorization: `Bearer ${token}`, accept: 'application/json' } });
+        if (!res.ok) continue;
+        const payload = await res.json().catch(() => null);
+        const list = Array.isArray(payload) ? payload : (Array.isArray(payload?.agents) ? payload.agents : Array.isArray(payload?.models) ? payload.models : Array.isArray(payload?.data) ? payload.data : null);
+        if (list && list.length) {
+          if (L.registerModels?.(list) > 0) {
+            if (state.dockOpen && state.dockTab === 'agents') renderTeam();
+            refresh();
+          }
+          break;
+        }
+      }
+    } catch {
+      // Découverte silencieuse : le catalogue intégré reste actif.
+    }
+  }
+  const setAutoRoute = (on) => {
+    try {
+      localStorage.setItem(AUTO_ROUTE_KEY, on ? '1' : '0');
+    } catch {
+      // Stockage ignoré.
+    }
+    renderTeam();
+    refresh();
+    toast(
+      on
+        ? t('Routage auto activé (Claude, ChatGPT, Mistral et futurs modèles).', 'Auto-routing on (Claude, ChatGPT, Mistral & future models).')
+        : t('Routage auto désactivé : utilise le modèle actuel.', 'Auto-routing off: uses current model.'),
+      'ok',
+    );
+  };
+
+  /// Onglet Agents : tableau de bord en direct des sous-agents parallèles et modèles Claude.
   function renderTeam() {
     const view = ui?.views.agents;
     if (!view) return;
+    const hadFocus = document.activeElement?.classList?.contains('fsw-team-input');
+    const selStart = hadFocus ? document.activeElement.selectionStart : null;
     const total = team.list.length;
     const running = teamRunning();
+    const finished = team.list.filter((a) => a.status === 'done').length;
+    const autoOn = isAutoRoute();
     const head = U.el('div', 'fsw-view-head');
-    head.append(U.el('b', '', t(`Sous-agents (${total})`, `Sub-agents (${total})`)));
+    head.append(U.el('b', '', total ? t(`Équipe (${finished}/${total})`, `Team (${finished}/${total})`) : t('Équipe multi-agents', 'Multi-agent team')));
     if (running) head.append(U.el('em', 'fsw-chip-mini', t(`${running} en cours`, `${running} running`)));
+    const toolbar = U.el('div', 'fsw-team-toolbar');
+    const routeBtn = U.button('', 'fsw-team-route', () => setAutoRoute(!autoOn));
+    routeBtn.dataset.on = String(autoOn);
+    routeBtn.title = t('Routage intelligent : score la complexité et choisit le meilleur modèle (Claude, ChatGPT, Mistral ou futurs modèles)', 'Smart routing: scores complexity and picks the best model (Claude, ChatGPT, Mistral, or future models)');
+    routeBtn.append(U.icon('sparkles'), U.el('span', '', autoOn ? t('Routage intelligent', 'Smart routing') : t('Routage coupé', 'Routing off')));
+    toolbar.append(routeBtn);
+    const planOn = isPlanFirst();
+    const planFirstBtn = U.button('', 'fsw-team-route', () => setPlanFirst(!planOn));
+    planFirstBtn.dataset.on = String(planOn);
+    planFirstBtn.title = t("Demande à l'IA de proposer un plan structuré avant d'agir dans le chat Work", 'Ask the AI to propose a structured plan before editing files in Work chat');
+    planFirstBtn.append(U.el('span', '', planOn ? t("Plan d'abord", 'Plan first') : t('Direct (sans plan)', 'Direct (no plan)')));
+    toolbar.append(planFirstBtn);
+    if (state.mode !== 'equipe') {
+      const eqBtn = U.button(t('Mode Équipe', 'Team mode'), 'fsw-btn fsw-btn-primary', () => {
+        setMode('equipe');
+        toast(t('Mode Équipe activé : Claude peut orchestrer plusieurs agents en parallèle.', 'Team mode on: Claude can orchestrate parallel sub-agents.'), 'ok');
+      });
+      toolbar.append(eqBtn);
+    }
+    if (running) {
+      const stopAll = U.button(t('Tout arrêter', 'Stop all'), 'fsw-btn fsw-undo', () => {
+        team.list.filter((a) => a.status === 'running').forEach((a) => stopAgent(a));
+      });
+      toolbar.append(stopAll);
+    } else if (total) {
+      const clearBtn = U.button(t('Effacer', 'Clear'), 'fsw-btn fsw-undo', () => {
+        team.list = team.list.filter((a) => a.status === 'running');
+        renderTeam();
+        refresh();
+      });
+      toolbar.append(clearBtn);
+    }
     const frag = document.createDocumentFragment();
-    frag.append(head);
+    frag.append(head, toolbar);
+
+    discoverLiveModels();
+    const fam = getModelFamily();
+    const famRow = U.el('div', 'fsw-team-families');
+    for (const [key, lbl] of [
+      ['auto', t('Tous', 'All')],
+      ['claude', 'Claude'],
+      ['chatgpt', 'ChatGPT'],
+      ['mistral', 'Mistral'],
+    ]) {
+      const fb = U.button(lbl, 'fsw-team-fam', () => setModelFamily(key));
+      fb.dataset.on = String(fam === key);
+      fb.setAttribute('aria-pressed', String(fam === key));
+      famRow.append(fb);
+    }
+    const extra = L.discoveredCount?.() || 0;
+    if (extra > 0) famRow.append(U.el('span', 'fsw-chip-mini', t(`+${extra} nouveaux`, `+${extra} new`)));
+    frag.append(famRow);
+
+    const roster = L.tierRoster ? L.tierRoster(fam) : L.CLAUDE_MODELS;
+    const matrix = U.el('div', 'fsw-team-matrix');
+    const activeTiers = new Set(team.list.filter((a) => a.status === 'running').map((a) => a.modelTier));
+    if (team.lastRouted?.tier) activeTiers.add(team.lastRouted.tier);
+    for (const [tier, roleHint] of [
+      ['haiku', t('Doc · Rapide', 'Docs · Fast')],
+      ['sonnet', t('Recherche · Tests', 'Research · Tests')],
+      ['opus', t('Code · Review', 'Code · Review')],
+    ]) {
+      const m = roster[tier] || L.CLAUDE_MODELS[tier];
+      const cell = U.el('div', 'fsw-team-tier');
+      cell.dataset.tier = tier;
+      cell.dataset.active = String(activeTiers.has(tier));
+      cell.title = m.full || m.label;
+      cell.append(U.el('b', '', m.label), U.el('span', '', roleHint));
+      matrix.append(cell);
+    }
+    frag.append(matrix);
+    if (team.lastRouted) {
+      const lr = team.lastRouted;
+      const routedRow = U.el('div', 'fsw-team-routed');
+      const badge = U.el('span', 'fsw-model-badge', lr.full || lr.label);
+      badge.dataset.tier = lr.tier || 'sonnet';
+      routedRow.append(
+        U.el('span', 'fsw-muted', t('Dernier choix :', 'Last routed:')),
+        badge,
+        U.el('span', 'fsw-muted', lr.reason ? `· ${lr.reason}` : ''),
+      );
+      frag.append(routedRow);
+    }
+
+    const launch = U.el('form', 'fsw-team-launch');
+    const roleSel = U.el('select', 'fsw-team-select');
+    roleSel.setAttribute('aria-label', t('Rôle du sous-agent', 'Sub-agent role'));
+    for (const [val, lbl] of [
+      ['auto', t('Auto', 'Auto')],
+      ['codeur', t('Codeur', 'Coder')],
+      ['recherche', t('Recherche', 'Research')],
+      ['doc', t('Doc', 'Docs')],
+      ['testeur', t('Testeur', 'Tester')],
+      ['reviewer', t('Reviewer', 'Reviewer')],
+      ['plan', t('Plan', 'Plan')],
+    ]) {
+      const opt = U.el('option', '', lbl);
+      opt.value = val;
+      if (val === team.draftRole) opt.selected = true;
+      roleSel.append(opt);
+    }
+    const taskInput = U.el('input', 'fsw-team-input');
+    taskInput.type = 'text';
+    taskInput.value = team.draftTask || '';
+    taskInput.placeholder = t('Lancer un agent en parallèle (ex. écrire les tests…)', 'Launch a parallel agent (e.g. write tests…)');
+    const planBtn = U.button(t('Planifier', 'Plan'), 'fsw-btn', () => {
+      const txt = taskInput.value.trim();
+      if (!txt) {
+        toast(t('Décris ton objectif pour générer un plan.', 'Describe your goal to generate a plan.'), 'info');
+        taskInput.focus();
+        return;
+      }
+      team.draftTask = '';
+      taskInput.value = '';
+      generateTeamPlan(txt);
+    });
+    planBtn.type = 'button';
+    planBtn.title = t('Génère un plan structuré à valider avant de lancer les agents', 'Generate a structured plan to review before launching agents');
+    const goBtn = U.button(t('Lancer', 'Run'), 'fsw-btn fsw-btn-primary', null);
+    goBtn.type = 'submit';
+    const preview = U.el('div', 'fsw-team-preview');
+    const updatePreview = () => {
+      const txt = taskInput.value.trim();
+      const r = roleSel.value;
+      const picked = autoOn && L.pickSubModel ? L.pickSubModel(r, txt, '', fam) : null;
+      preview.replaceChildren();
+      if (!picked) {
+        preview.append(U.el('span', 'fsw-muted', t('Modèle actuel de la conversation', 'Current chat model')));
+        return;
+      }
+      const b = U.el('span', 'fsw-model-badge', picked.full || picked.label);
+      b.dataset.tier = picked.tier;
+      const roleLabel = L.SUB_ROLES[picked.role]?.label || picked.role || '';
+      const scoreTxt = typeof picked.complexity === 'number' ? ` · ${picked.complexity}/100` : '';
+      preview.append(
+        U.el('span', 'fsw-muted', t('Routage :', 'Routed:')),
+        b,
+        U.el('span', 'fsw-muted', `${roleLabel ? roleLabel + ' · ' : ''}${picked.reason || ''}${scoreTxt}`),
+      );
+    };
+    roleSel.addEventListener('change', () => {
+      team.draftRole = roleSel.value;
+      updatePreview();
+    });
+    taskInput.addEventListener('input', () => {
+      team.draftTask = taskInput.value;
+      updatePreview();
+    });
+    launch.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const txt = taskInput.value.trim();
+      if (!txt) {
+        toast(t('Décris la tâche à confier au sous-agent.', 'Describe the task for the sub-agent.'), 'info');
+        taskInput.focus();
+        return;
+      }
+      if (teamRunning() >= L.SUB_MAX) {
+        toast(t(`Maximum ${L.SUB_MAX} sous-agents en parallèle.`, `Maximum ${L.SUB_MAX} parallel sub-agents.`), 'error');
+        return;
+      }
+      const resolvedRole = roleSel.value === 'auto' ? (L.inferSubRole?.(txt) || 'recherche') : roleSel.value;
+      team.draftTask = '';
+      taskInput.value = '';
+      const spawned = startAgent(resolvedRole, txt);
+      toast(t(`${spawned.label} lancé sur ${spawned.modelLabel || 'Claude'}.`, `${spawned.label} started on ${spawned.modelLabel || 'Claude'}.`), 'ok');
+    });
+    const launchRow = U.el('div', 'fsw-team-launch-row');
+    launchRow.append(roleSel, taskInput, planBtn, goBtn);
+    updatePreview();
+    launch.append(launchRow, preview);
+    frag.append(launch);
+
+    if (team.plan) {
+      const p = team.plan;
+      const card = U.el('div', 'fsw-plan-card');
+      const pHead = U.el('div', 'fsw-plan-head');
+      pHead.append(
+        U.el('b', '', t("Plan d'exécution", 'Execution plan')),
+        U.el('span', 'fsw-chip-mini', p.modelLabel || 'Auto'),
+      );
+      const closePlan = U.button('×', 'fsw-btn fsw-undo', () => {
+        team.plan = null;
+        renderTeam();
+      });
+      closePlan.setAttribute('aria-label', t('Fermer le plan', 'Close plan'));
+      pHead.append(closePlan);
+      card.append(pHead, U.el('div', 'fsw-plan-goal', p.goal));
+      if (p.status === 'planning') {
+        card.append(U.el('div', 'fsw-plan-summary', t('Analyse de la demande et découpage en étapes…', 'Analyzing request and building steps…')));
+      } else {
+        if (p.summary) card.append(U.el('div', 'fsw-plan-summary', p.summary));
+        const stepsBox = U.el('div', 'fsw-plan-steps');
+        const tierOrder = ['haiku', 'sonnet', 'opus'];
+        for (const step of p.steps) {
+          const row = U.el('div', 'fsw-plan-step');
+          row.dataset.disabled = String(!step.enabled);
+          const chk = U.el('input', 'fsw-plan-check');
+          chk.type = 'checkbox';
+          chk.checked = Boolean(step.enabled);
+          chk.addEventListener('change', () => {
+            step.enabled = chk.checked;
+            renderTeam();
+          });
+          const body = U.el('div', 'fsw-plan-step-body');
+          const top = U.el('div', 'fsw-plan-step-top');
+          top.append(U.el('b', '', step.title));
+          const curModel = L.bestModelFor ? L.bestModelFor(step.tier || 'sonnet', fam) : L.CLAUDE_MODELS.sonnet;
+          const tierBtn = U.button(curModel.label, 'fsw-model-badge fsw-plan-tier-btn', () => {
+            const idx = tierOrder.indexOf(step.tier || 'sonnet');
+            step.tier = tierOrder[(idx + 1) % tierOrder.length];
+            renderTeam();
+          });
+          tierBtn.type = 'button';
+          tierBtn.dataset.tier = step.tier || 'sonnet';
+          tierBtn.title = t('Cliquer pour changer le niveau de modèle (Rapide / Équilibré / Puissant)', 'Click to cycle model tier (Fast / Balanced / Strong)');
+          top.append(tierBtn);
+          body.append(top);
+          if (step.task && step.task !== step.title) body.append(U.el('span', 'fsw-muted', step.task));
+          if (step.files?.length) body.append(U.el('code', '', step.files.join(', ')));
+          row.append(chk, body);
+          stepsBox.append(row);
+        }
+        card.append(stepsBox);
+        const enabledCount = p.steps.filter((s) => s.enabled).length;
+        const actions = U.el('div', 'fsw-plan-actions');
+        const approveBtn = U.button(
+          t(`Approuver et lancer (${enabledCount})`, `Approve & run (${enabledCount})`),
+          'fsw-btn fsw-btn-primary',
+          () => approveTeamPlan(),
+        );
+        approveBtn.disabled = enabledCount === 0;
+        const cancelBtn = U.button(t('Annuler', 'Cancel'), 'fsw-btn fsw-undo', () => {
+          team.plan = null;
+          renderTeam();
+        });
+        actions.append(approveBtn, cancelBtn);
+        card.append(actions);
+      }
+      frag.append(card);
+    }
+
+    if (total) {
+      const pct = Math.round((finished / total) * 100);
+      const prog = U.el('div', 'fsw-team-progress');
+      prog.dataset.busy = String(running > 0);
+      const meta = U.el('div', 'fsw-team-progress-meta');
+      const counts = { opus: 0, sonnet: 0, haiku: 0 };
+      for (const a of team.list) if (a.modelTier && Object.hasOwn(counts, a.modelTier)) counts[a.modelTier]++;
+      const mix = [counts.opus ? `${counts.opus} Opus` : '', counts.sonnet ? `${counts.sonnet} Sonnet` : '', counts.haiku ? `${counts.haiku} Haiku` : ''].filter(Boolean).join(' · ');
+      meta.append(
+        U.el('span', '', running ? t(`Construction en cours — ${pct} %`, `Building — ${pct}%`) : t(`Progression : ${pct} %`, `Progress: ${pct}%`)),
+        U.el('span', 'fsw-muted', mix || t(`${total} agent${total > 1 ? 's' : ''}`, `${total} agent${total > 1 ? 's' : ''}`)),
+      );
+      const bar = U.el('div', 'fsw-team-progress-bar');
+      const fill = U.el('span', 'fsw-team-progress-fill');
+      fill.style.width = `${Math.max(running && pct === 0 ? 8 : pct, 0)}%`;
+      bar.append(fill);
+      prog.append(meta, bar);
+      frag.append(prog);
+    }
     if (!total) {
       frag.append(
-        U.empty(
-          'users',
-          t('Aucun sous-agent', 'No sub-agents yet'),
+        U.note(
           t(
-            "En mode Équipe, l'orchestrateur peut lancer plusieurs sous-agents en parallèle avec fswork agent <rôle> <tâche>. Leurs rapports arrivent ici.",
-            'In Équipe mode, the orchestrator can start several sub-agents in parallel with fswork agent <role> <task>. Their reports appear here.',
+            'Lance un ou plusieurs agents ci-dessus, ou passe en mode Équipe dans le chat pour que Claude découpe et orchestre le projet automatiquement.',
+            'Launch one or more agents above, or switch to Équipe mode in chat so Claude splits and orchestrates the project automatically.',
           ),
         ),
       );
       view.replaceChildren(frag);
+      if (hadFocus) { taskInput.focus(); if (selStart !== null) taskInput.setSelectionRange(selStart, selStart); }
       return;
     }
     const list = U.el('div', 'fsw-actions-list');
@@ -3529,40 +3978,51 @@
       const icon = agent.status === 'done' ? 'check' : agent.status === 'failed' ? 'alert' : agent.status === 'stopped' ? 'stop' : 'dot';
       const kind = agent.status === 'done' ? 'done' : agent.status === 'failed' ? 'failed' : agent.status === 'stopped' ? 'blocked' : 'running';
       line.append(U.icon(icon, `fsw-step-icon fsw-icon-${kind}`), U.el('b', '', agent.label));
+      if (agent.modelLabel) {
+        const badge = U.el('span', 'fsw-model-badge', agent.modelLabel);
+        badge.dataset.tier = agent.modelTier || 'sonnet';
+        if (agent.modelReason) badge.title = agent.modelReason;
+        line.append(badge);
+      }
       line.append(U.el('em', 'fsw-chip-mini', teamStatusLabel(agent.status)));
       const span = (agent.endedAt || Date.now()) - agent.startedAt;
-      line.append(U.el('small', 'fsw-muted', L.formatDuration(span)));
+      const stepsTxt = agent.stepsCount ? ` · ${agent.stepsCount}` : '';
+      line.append(U.el('small', 'fsw-muted', `${L.formatDuration(span)}${stepsTxt}`));
       const body = U.el('div', 'fsw-step-body');
       body.append(U.el('p', 'fsw-team-task', agent.task));
+      if (agent.modelReason) body.append(U.el('div', 'fsw-team-reason', `${agent.modelFull || agent.modelLabel || 'Claude'} · ${agent.modelReason}`));
       if (agent.status === 'running') {
         if (agent.activity) body.append(U.el('div', 'fsw-team-live', L.clip(agent.activity, 200)));
+        if (agent.lastSteps?.length) {
+          const trail = U.el('div', 'fsw-team-trail');
+          for (const item of agent.lastSteps.slice(-3)) trail.append(U.el('span', '', L.clip(item, 90)));
+          body.append(trail);
+        }
         body.append(U.button(t('Arrêter', 'Stop'), 'fsw-btn fsw-undo', () => stopAgent(agent)));
-      } else if (agent.report) {
-        const det = U.el('details', 'fsw-team-report');
-        if (openReports.has(agent.id)) det.open = true;
-        det.append(U.el('summary', '', t('Rapport', 'Report')));
-        det.append(U.el('pre', 'fsw-output', L.clip(agent.report, 4000)));
-        det.addEventListener('toggle', () => {
-          if (det.open) openReports.add(agent.id);
-          else openReports.delete(agent.id);
-        });
-        body.append(det);
-      } else if (agent.error) {
-        body.append(U.note(agent.error, true));
+      } else {
+        if (agent.report) {
+          const det = U.el('details', 'fsw-team-report');
+          if (openReports.has(agent.id)) det.open = true;
+          det.append(U.el('summary', '', t('Rapport', 'Report')));
+          det.append(U.el('pre', 'fsw-output', L.clip(agent.report, 4000)));
+          det.addEventListener('toggle', () => {
+            if (det.open) openReports.add(agent.id);
+            else openReports.delete(agent.id);
+          });
+          body.append(det);
+        } else if (agent.error) {
+          body.append(U.note(agent.error, true));
+        }
+        const retryRow = U.el('div', 'fsw-team-actions');
+        retryRow.append(U.button(t('Relancer', 'Re-run'), 'fsw-btn', () => startAgent(agent.role, agent.task, agent.modelTier)));
+        body.append(retryRow);
       }
       box.append(line, body);
       list.append(box);
     }
     frag.append(list);
-    frag.append(
-      U.note(
-        t(
-          'Chaque sous-agent a son propre contexte et les droits de son rôle. Sa conversation temporaire est supprimée une fois terminé.',
-          "Each sub-agent has its own context and its role's permissions. Its temporary chat is deleted when it ends.",
-        ),
-      ),
-    );
     view.replaceChildren(frag);
+    if (hadFocus) { taskInput.focus(); if (selStart !== null) taskInput.setSelectionRange(selStart, selStart); }
   }
 
   // --- Activité : fil en direct (actions de l'IA et sous-agents) --------------------------------
@@ -4048,9 +4508,9 @@
   const agentFetch = (agent, url, headers, body) =>
     prevFetch.call(window, url, { method: 'POST', headers, body: JSON.stringify(body), signal: agent.abort.signal });
 
-  /// Boucle d'un sous-agent : demandes au modèle, exécution de ses outils, rapport final.
+  /// Boucle d'un sous-agent : demandes au modèle (avec repli automatique si un modèle échoue), outils, rapport final.
   async function runAgent(agent) {
-    const model = subAgentId();
+    let model = agent.modelId || subAgentId();
     const tools = L.subTools(agent.role);
     const headers = await subHeaders(true);
     let request = {
@@ -4073,7 +4533,26 @@
       }
       agent.activity = round === 0 ? t('Lecture de la tâche…', 'Reading the task…') : t('Réflexion…', 'Thinking…');
       teamChanged();
-      const result = await readAgentStream(agent, await agentFetch(agent, request.url, headers, request.body));
+      let res = await agentFetch(agent, request.url, headers, request.body);
+      if (!res.ok && round === 0 && [400, 403, 429].includes(res.status)) {
+        const fallbacks = [L.CLAUDE_MODELS.sonnet.id, subAgentId()].filter((id, idx, arr) => id && id !== model && arr.indexOf(id) === idx);
+        for (const fb of fallbacks) {
+          model = fb;
+          const info = L.modelById?.(fb);
+          agent.modelId = fb;
+          if (info) {
+            agent.modelLabel = info.label;
+            agent.modelFull = info.full;
+            agent.modelTier = info.tier;
+            agent.modelReason = t('Repli automatique', 'Auto fallback');
+          }
+          request.body.agentId = fb;
+          teamChanged(true);
+          res = await agentFetch(agent, request.url, headers, request.body);
+          if (res.ok) break;
+        }
+      }
+      const result = await readAgentStream(agent, res);
       const message = result.message ?? {};
       const calls = Array.isArray(message.toolCalls) ? message.toolCalls : [];
       const content = typeof message.content === 'string' ? message.content : '';
@@ -4091,7 +4570,10 @@
         const name = String(call.name ?? 'inconnu');
         const args = call.arguments && typeof call.arguments === 'object' ? call.arguments : {};
         const target = args.command ?? args.path ?? args.query ?? '';
-        agent.activity = activitySingleLabel({ name, target: String(target).replace(/\s+/g, ' ').trim() });
+        const label = activitySingleLabel({ name, target: String(target).replace(/\s+/g, ' ').trim() });
+        agent.activity = label;
+        agent.stepsCount = (agent.stepsCount || 0) + 1;
+        agent.lastSteps = [...(agent.lastSteps || []), label].slice(-6);
         teamChanged();
         const outcome = await agentTool(agent, name, args);
         const entry = { callId: call.callId, output: L.clip(String(outcome?.output ?? ''), 20000) };
@@ -4129,15 +4611,125 @@
     return agent.cleaning;
   }
 
-  function startAgent(role, task) {
+  async function generateTeamPlan(goal) {
+    const cleanGoal = String(goal ?? '').trim();
+    if (!cleanGoal) return;
+    const fam = getModelFamily();
+    const planner = L.bestModelFor ? L.bestModelFor('sonnet', fam) : L.CLAUDE_MODELS.sonnet;
+    team.plan = {
+      goal: cleanGoal,
+      summary: '',
+      steps: [],
+      status: 'planning',
+      error: '',
+      modelLabel: planner.full || planner.label,
+    };
+    teamChanged(true);
+    const planAgent = {
+      chatId: crypto.randomUUID(),
+      abort: new AbortController(),
+      stopRequested: false,
+      activity: '',
+    };
+    try {
+      const token = await subToken();
+      const headers = {
+        authorization: `Bearer ${token}`,
+        accept: 'text/event-stream, application/json',
+        'content-type': 'application/json',
+      };
+      const prompt = L.planPrompt ? L.planPrompt(cleanGoal, state.projectPath || '') : cleanGoal;
+      let res = await agentFetch(planAgent, `${FS_API}/chats`, headers, {
+        id: planAgent.chatId,
+        initialContent: prompt,
+        enableCanvas: false,
+        enableWebSearch: false,
+        agentId: planner.id,
+      });
+      if (!res.ok && [400, 403, 429].includes(res.status)) {
+        const fb = L.CLAUDE_MODELS.sonnet.id;
+        if (fb && fb !== planner.id) {
+          res = await agentFetch(planAgent, `${FS_API}/chats`, headers, {
+            id: planAgent.chatId,
+            initialContent: prompt,
+            enableCanvas: false,
+            enableWebSearch: false,
+            agentId: fb,
+          });
+        }
+      }
+      const result = await readAgentStream(planAgent, res);
+      const raw = (result.message?.content || result.text || '').trim();
+      const parsed = L.parsePlanJson ? L.parsePlanJson(raw, cleanGoal, fam) : { goal: cleanGoal, summary: '', steps: [] };
+      team.plan = {
+        goal: parsed.goal || cleanGoal,
+        summary: parsed.summary || '',
+        steps: (parsed.steps || []).map((s) => ({ ...s, enabled: true })),
+        status: 'ready',
+        error: '',
+        modelLabel: planner.full || planner.label,
+      };
+    } catch (e) {
+      const parsed = L.parsePlanJson ? L.parsePlanJson('', cleanGoal, fam) : { goal: cleanGoal, summary: '', steps: [] };
+      team.plan = {
+        goal: parsed.goal || cleanGoal,
+        summary: parsed.summary || t('Plan généré localement (mode secours).', 'Locally generated fallback plan.'),
+        steps: (parsed.steps || []).map((s) => ({ ...s, enabled: true })),
+        status: 'ready',
+        error: String(e?.message ?? ''),
+        modelLabel: t('Plan local', 'Local plan'),
+      };
+    } finally {
+      await cleanupAgentChat(planAgent);
+      teamChanged(true);
+    }
+  }
+
+  function approveTeamPlan() {
+    if (!team.plan || team.plan.status !== 'ready') return;
+    const chosen = team.plan.steps.filter((s) => s.enabled);
+    if (!chosen.length) {
+      toast(t('Coche au moins une étape à lancer.', 'Check at least one step to run.'), 'info');
+      return;
+    }
+    const available = Math.max(0, L.SUB_MAX - teamRunning());
+    if (!available) {
+      toast(t(`Maximum ${L.SUB_MAX} sous-agents en parallèle.`, `Maximum ${L.SUB_MAX} parallel sub-agents.`), 'error');
+      return;
+    }
+    const toRun = chosen.slice(0, available);
+    const skipped = chosen.length - toRun.length;
+    team.plan = null;
+    for (const step of toRun) {
+      const filesHint = step.files?.length ? `\nFichiers ciblés : ${step.files.join(', ')}` : '';
+      startAgent(step.role || 'recherche', `${step.title} — ${step.task}${filesHint}`, step.tier || '');
+    }
+    toast(
+      skipped
+        ? t(`${toRun.length} agents lancés en parallèle (${skipped} en attente de place).`, `${toRun.length} agents launched in parallel (${skipped} skipped due to slot limit).`)
+        : t(`Plan approuvé : ${toRun.length} agent${toRun.length > 1 ? 's' : ''} lancé${toRun.length > 1 ? 's' : ''} en parallèle.`, `Plan approved: ${toRun.length} agent${toRun.length > 1 ? 's' : ''} launched in parallel.`),
+      'ok',
+    );
+  }
+
+  function startAgent(role, task, modelTier = '') {
     const id = ++team.serial;
+    const picked = isAutoRoute() && L.pickSubModel ? L.pickSubModel(role, task, modelTier, getModelFamily()) : null;
+    const fallbackModel = !picked ? L.modelById?.(subAgentId()) : null;
     const agent = {
       id,
       role,
       label: L.subLabel(role, id),
+      modelId: picked?.id || fallbackModel?.id || 0,
+      modelLabel: picked?.label || fallbackModel?.label || '',
+      modelFull: picked?.full || fallbackModel?.full || '',
+      modelTier: picked?.tier || fallbackModel?.tier || '',
+      modelReason: picked?.reason || (fallbackModel ? t('Modèle actif', 'Active model') : ''),
       task: String(task ?? '').trim(),
       status: 'running',
       activity: '',
+      stepsCount: 0,
+      lastSteps: [],
       report: '',
       error: '',
       chatId: crypto.randomUUID(),
@@ -4146,6 +4738,7 @@
       startedAt: Date.now(),
       endedAt: 0,
     };
+    if (!state.dockOpen || state.dockTab === 'activity') setDock(true, 'agents');
     let settle;
     agent.done = new Promise((resolve) => {
       settle = resolve;
@@ -4340,9 +4933,10 @@
       if (teamRunning() >= L.SUB_MAX) {
         return refuse(step, `Too many sub-agents are running (${L.SUB_MAX} max). Wait for one with: fswork agent wait all`);
       }
-      const agent = startAgent(parsed.role, parsed.task);
-      finish(step, 'done', `#${agent.id} ${agent.label}`);
-      return reply(L.agentStarted(agent.id, parsed.role), false);
+      const agent = startAgent(parsed.role, parsed.task, parsed.modelTier);
+      const modelTag = agent.modelLabel ? ` [${agent.modelLabel}]` : '';
+      finish(step, 'done', `#${agent.id} ${agent.label}${modelTag}`);
+      return reply(`${L.agentStarted(agent.id, parsed.role)}${modelTag ? '\nModel: ' + agent.modelLabel : ''}`, false);
     }
     const pick = pickAgents(parsed.target);
     if (pick.error) return refuse(step, pick.error);
@@ -6604,9 +7198,19 @@
         inst.type = 'button';
         inst.title = preset.installCmd;
         inst.addEventListener('click', () => {
+          for (const dlg of document.querySelectorAll('[role="dialog"]')) {
+            const closeBtn = dlg.querySelector('button[aria-label*="Fermer" i], button[aria-label*="Close" i], button:has(svg.lucide-x)');
+            if (closeBtn) closeBtn.click();
+          }
+          if (!isWork()) activateWork();
           setDock(true, 'terminal');
-          runCommand(preset.installCmd);
-          toast(t('Installation de OfficeCLI lancée dans le Terminal.', 'OfficeCLI install started in Terminal.'), 'ok');
+          if (state.project) {
+            startRun(preset.installCmd);
+            toast(t('Installation de OfficeCLI lancée dans le Terminal.', 'OfficeCLI install started in Terminal.'), 'ok');
+          } else {
+            copyText(preset.installCmd);
+            toast(t('Choisis un dossier de travail puis lance la commande copiée dans le Terminal.', 'Pick a working folder, then run the copied command in Terminal.'), 'info');
+          }
         });
         const copy = U.el('button', 'fsw-mcp-mini', t('Copier', 'Copy'));
         copy.type = 'button';
@@ -10727,8 +11331,32 @@
     mounted = true;
     document.documentElement.setAttribute('data-fsp-top', '');
     applyDockWidth();
+    function syncTopBanners() {
+      const vw = window.innerWidth || 0;
+      if (vw < 360) return;
+      const marked = new Set();
+      const candidates = document.querySelectorAll('body > div, body > aside, .app-shell > div, .app-shell > aside, [role="banner"]');
+      for (const el of candidates) {
+        if (!el || el.id === 'lg-controls' || el.id === 'lg-top' || el.id === 'fsw-root') continue;
+        if (el.closest('[role="dialog"], [role="alertdialog"], .fsw-dock, .fsw-menu')) continue;
+        const rect = el.getBoundingClientRect();
+        if (rect.height < 24 || rect.height > 68 || rect.top > 14) continue;
+        if (rect.width < vw * 0.55 || rect.right < vw - 196) continue;
+        const hasDismiss = Boolean(
+          el.querySelector('button[aria-label*="fermer" i], button[aria-label*="close" i], button[aria-label*="masquer" i], button[aria-label*="dismiss" i], button:has(svg.lucide-x)')
+        );
+        if (!hasDismiss) continue;
+        el.setAttribute('data-fsp-top-banner', '1');
+        marked.add(el);
+      }
+      for (const old of document.querySelectorAll('[data-fsp-top-banner]')) {
+        if (!marked.has(old)) old.removeAttribute('data-fsp-top-banner');
+      }
+    }
     applyLeft();
     applyHome();
+    syncTopBanners();
+    setInterval(syncTopBanners, 1500);
     avatarWatch();
     mcpCfgWatch();
     dropWatch();
@@ -10824,6 +11452,7 @@
       closeMenu();
       applyLeft();
       applyHome();
+      syncTopBanners();
       placeToasts();
     });
     window.addEventListener('fsw-quota:warn', (e) => {

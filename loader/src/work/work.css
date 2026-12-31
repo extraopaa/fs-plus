@@ -4945,7 +4945,7 @@ html[data-lg-on] .fsw-toast {
   background: var(--primary-foreground, #19191b);
 }
 
-[data-fsw-sidebar-customize] button[role="switch"]:not(.lg-switch) {
+:is([data-fsw-sidebar-customize], [role="dialog"]) button[role="switch"]:not(.lg-switch):not(.fsw-settings-switch) {
   position: relative;
 }
 
@@ -5142,10 +5142,10 @@ html[data-lg-on] .fsw-toast {
 }
 .fsw-tpl-row b { font-size: 12.5px; }
 .fsw-tpl-row p { margin: 2px 0 0; font-size: 11.5px; color: var(--muted-foreground, #a1a1aa); }
-[data-fsw-sidebar-customize] button[role="switch"]:not(.lg-switch) > :is([data-slot="switch-thumb"], span[data-state]) {
+:is([data-fsw-sidebar-customize], [role="dialog"]) button[role="switch"]:not(.lg-switch):not(.fsw-settings-switch) > :is([data-slot="switch-thumb"], span[data-state], span) {
   visibility: hidden;
 }
-[data-fsw-sidebar-customize] button[role="switch"]:not(.lg-switch)::after {
+:is([data-fsw-sidebar-customize], [role="dialog"]) button[role="switch"]:not(.lg-switch):not(.fsw-settings-switch)::after {
   content: "";
   position: absolute;
   pointer-events: none;
@@ -5156,11 +5156,12 @@ html[data-lg-on] .fsw-toast {
   top: 50%;
   transform: translateY(-50%);
   background: var(--foreground, #eee);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .35);
 }
-[data-fsw-sidebar-customize] button[role="switch"][aria-checked=true]:not(.lg-switch)::after {
+:is([data-fsw-sidebar-customize], [role="dialog"]) button[role="switch"]:is([aria-checked=true], [data-state=checked]):not(.lg-switch):not(.fsw-settings-switch)::after {
   inset-inline-start: auto;
   inset-inline-end: 3px;
-  background: var(--primary-foreground, #19191b);
+  background: var(--primary-foreground, #18181b);
 }
 
 .fsw-settings-badge {
@@ -5179,6 +5180,279 @@ html[data-lg-on] .fsw-toast {
   line-height: 1;
   white-space: nowrap;
 }
+
+/* --- Multi-agents Claude : routage auto et suivi en direct --- */
+.fsw-team-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 10px;
+  flex-wrap: wrap;
+}
+.fsw-team-route {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--foreground, #fff) 14%, transparent);
+  background: color-mix(in srgb, var(--foreground, #fff) 5%, transparent);
+  color: var(--muted-foreground, #a1a1aa);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color .14s, color .14s, border-color .14s;
+}
+.fsw-team-route svg { width: 13px; height: 13px; flex: none; }
+.fsw-team-route[data-on=true] {
+  color: var(--foreground, #f4f4f5);
+  border-color: color-mix(in srgb, #60a5fa 40%, transparent);
+  background: color-mix(in srgb, #3b8cff 14%, transparent);
+}
+.fsw-team-route[data-on=true] svg { color: #60a5fa; }
+
+.fsw-team-progress {
+  margin: 0 0 10px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--foreground, #fff) 10%, transparent);
+  background: color-mix(in srgb, var(--foreground, #fff) 3%, transparent);
+  display: grid;
+  gap: 6px;
+}
+.fsw-team-progress-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.fsw-team-progress-bar {
+  height: 5px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--foreground, #fff) 12%, transparent);
+}
+.fsw-team-progress-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #34d399, #60a5fa, #a78bfa);
+  transition: width .35s ease;
+}
+.fsw-team-progress[data-busy=true] .fsw-team-progress-fill {
+  animation: fsw-pulse 1.6s ease-in-out infinite;
+}
+
+.fsw-model-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+.fsw-model-badge[data-tier=opus] {
+  color: #c4b5fd;
+  background: color-mix(in srgb, #8b5cf6 16%, transparent);
+  border-color: color-mix(in srgb, #8b5cf6 32%, transparent);
+}
+.fsw-model-badge[data-tier=sonnet] {
+  color: #93c5fd;
+  background: color-mix(in srgb, #3b82f6 16%, transparent);
+  border-color: color-mix(in srgb, #3b82f6 32%, transparent);
+}
+.fsw-model-badge[data-tier=haiku] {
+  color: #6ee7b7;
+  background: color-mix(in srgb, #10b981 16%, transparent);
+  border-color: color-mix(in srgb, #10b981 32%, transparent);
+}
+
+.fsw-team-trail {
+  display: grid;
+  gap: 2px;
+  margin: 4px 0 6px;
+  padding-left: 8px;
+  border-left: 2px solid color-mix(in srgb, var(--foreground, #fff) 14%, transparent);
+  font-size: 11px;
+  color: var(--muted-foreground, #a1a1aa);
+}
+.fsw-team-trail span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Voyant modèle Claude actif dans la barre Work */
+.fsw-model-pill {
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 500;
+}
+.fsw-model-pill-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+  background: #93c5fd;
+}
+.fsw-model-pill[data-tier=opus] .fsw-model-pill-dot { background: #a78bfa; box-shadow: 0 0 0 3px rgba(139, 92, 246, .22); }
+.fsw-model-pill[data-tier=sonnet] .fsw-model-pill-dot { background: #60a5fa; box-shadow: 0 0 0 3px rgba(59, 130, 246, .22); }
+.fsw-model-pill[data-tier=haiku] .fsw-model-pill-dot { background: #34d399; box-shadow: 0 0 0 3px rgba(16, 185, 129, .22); }
+.fsw-model-pill[data-tier=off] .fsw-model-pill-dot { background: color-mix(in srgb, var(--foreground, #fff) 35%, transparent); box-shadow: none; }
+.fsw-model-pill[data-busy=true] .fsw-model-pill-dot { animation: fsw-pulse 1.2s ease-in-out infinite; }
+
+/* Matrice des 3 modèles + sélecteur de famille (Tous / Claude / ChatGPT / Mistral) */
+.fsw-team-families {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 0 0 8px;
+}
+.fsw-team-fam {
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--foreground, #fff) 12%, transparent);
+  background: color-mix(in srgb, var(--foreground, #fff) 4%, transparent);
+  color: var(--muted-foreground, #a1a1aa);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color .14s, color .14s, border-color .14s;
+}
+.fsw-team-fam:hover { color: var(--foreground, #f4f4f5); }
+.fsw-team-fam[data-on=true] {
+  color: var(--foreground, #f4f4f5);
+  border-color: color-mix(in srgb, #60a5fa 48%, transparent);
+  background: color-mix(in srgb, #3b8cff 18%, transparent);
+  font-weight: 600;
+}
+.fsw-team-matrix {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0 0 8px;
+}
+.fsw-team-tier {
+  padding: 6px 8px;
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--foreground, #fff) 10%, transparent);
+  background: color-mix(in srgb, var(--foreground, #fff) 3%, transparent);
+  display: grid;
+  gap: 1px;
+  transition: border-color .15s, background-color .15s;
+}
+.fsw-team-tier b { font-size: 11px; font-weight: 600; }
+.fsw-team-tier span { font-size: 10px; color: var(--muted-foreground, #a1a1aa); }
+.fsw-team-tier[data-tier=haiku][data-active=true] { border-color: color-mix(in srgb, #10b981 48%, transparent); background: color-mix(in srgb, #10b981 12%, transparent); }
+.fsw-team-tier[data-tier=sonnet][data-active=true] { border-color: color-mix(in srgb, #3b82f6 48%, transparent); background: color-mix(in srgb, #3b82f6 12%, transparent); }
+.fsw-team-tier[data-tier=opus][data-active=true] { border-color: color-mix(in srgb, #8b5cf6 48%, transparent); background: color-mix(in srgb, #8b5cf6 12%, transparent); }
+
+.fsw-team-routed {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 10px;
+  font-size: 11px;
+}
+.fsw-team-launch {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 10px;
+  padding: 8px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--foreground, #fff) 10%, transparent);
+  background: color-mix(in srgb, var(--foreground, #fff) 3%, transparent);
+}
+.fsw-team-launch-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.fsw-team-select {
+  height: 28px;
+  padding: 0 6px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--foreground, #fff) 14%, transparent);
+  background: color-mix(in srgb, var(--background, #111) 75%, transparent);
+  color: var(--foreground, #f4f4f5);
+  font-size: 11.5px;
+  flex: none;
+}
+.fsw-team-input {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--foreground, #fff) 14%, transparent);
+  background: color-mix(in srgb, var(--background, #111) 70%, transparent);
+  color: var(--foreground, #f4f4f5);
+  font-size: 11.5px;
+}
+.fsw-team-preview {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  font-size: 11px;
+}
+.fsw-team-reason {
+  font-size: 10.5px;
+  color: var(--muted-foreground, #a1a1aa);
+  margin: -2px 0 4px;
+}
+.fsw-team-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+/* Carte Plan d'exécution (style ChatGPT) avant lancement des agents */
+.fsw-plan-card {
+  margin: 0 0 10px;
+  padding: 10px 11px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, #60a5fa 34%, transparent);
+  background: color-mix(in srgb, #3b8cff 7%, transparent);
+  display: grid;
+  gap: 7px;
+}
+.fsw-plan-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+.fsw-plan-head svg { width: 14px; height: 14px; color: #60a5fa; flex: none; }
+.fsw-plan-goal { font-size: 12px; font-weight: 600; line-height: 1.35; }
+.fsw-plan-summary { margin: 0; font-size: 11px; color: var(--muted-foreground, #a1a1aa); line-height: 1.4; }
+.fsw-plan-steps { display: grid; gap: 6px; }
+.fsw-plan-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 6px 8px;
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--foreground, #fff) 10%, transparent);
+  background: color-mix(in srgb, var(--background, #111) 55%, transparent);
+}
+.fsw-plan-step[data-off=true] { opacity: .48; }
+.fsw-plan-check { margin-top: 2px; accent-color: #3b8cff; cursor: pointer; flex: none; }
+.fsw-plan-step-body { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.fsw-plan-step-top { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; font-size: 11.5px; }
+.fsw-plan-tier-btn { cursor: pointer; }
+.fsw-plan-tier-btn:hover { filter: brightness(1.15); }
+.fsw-plan-actions { display: flex; align-items: center; gap: 6px; margin-top: 2px; }
 
 .fsw-side-custom > .fsw-settings-badge { display: inline-block; margin: 0 0 4px 8px; }
 [data-settings-scroll]:has(> [data-fsw-mcp-settings-page]) > :not(:first-child, [data-fsw-mcp-settings-page]) {

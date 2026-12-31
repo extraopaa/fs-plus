@@ -72,6 +72,7 @@ if [ "$fresh" = 1 ] || ! /usr/bin/cmp -s "$LAUNCHER" "$WORK/Contents/MacOS/franc
   changed=1
 fi
 if [ "$changed" = 1 ]; then
+  /usr/bin/xattr -cr "$WORK" >/dev/null 2>&1 || true
   /usr/bin/codesign --force --sign - "$WORK/Contents/MacOS/francestudent-gpt.real" >/dev/null 2>&1 || true
   /usr/bin/codesign --force --sign - "$WORK/Contents/MacOS/francestudent-gpt" >/dev/null 2>&1 || true
   /usr/bin/codesign --force --sign - "$WORK" >/dev/null 2>&1 || true
@@ -81,6 +82,7 @@ fi
 if [ ! -f "$DYLIB" ] || [ "$BUNDLED" -nt "$DYLIB" ]; then
   cp "$BUNDLED" "$DYLIB.tmp"
   mv -f "$DYLIB.tmp" "$DYLIB"
+  /usr/bin/xattr -cr "$DYLIB" >/dev/null 2>&1 || true
   /usr/bin/codesign --force --sign - "$DYLIB" >/dev/null 2>&1 || true
 fi
 
