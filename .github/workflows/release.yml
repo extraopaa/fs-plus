@@ -40,6 +40,36 @@ jobs:
           .\build.ps1
           Copy-Item loader\target\release\msimg32.dll dist\msimg32.dll -Force
 
+      - name: Contrôle PE (aucun import WebView2Loader.dll)
+        shell: pwsh
+        run: |
+          $py = @'
+          import struct, sys
+          d = open("dist/msimg32.dll", "rb").read()
+          opt = struct.unpack_from("<I", d, 0x3c)[0] + 24
+          num_sec = struct.unpack_from("<H", d, opt - 18)[0]
+          opt_sz = struct.unpack_from("<H", d, opt - 4)[0]
+          dd_rva = struct.unpack_from("<I", d, opt + 120)[0]
+          secs = [struct.unpack_from("<IIII", d, opt + opt_sz + i*40 + 8) for i in range(num_sec)]
+          def rva2off(rva):
+              for vs, va, rs, ra in secs:
+                  if va <= rva < va + max(vs, rs): return ra + (rva - va)
+              return None
+          off = rva2off(dd_rva)
+          imps = []
+          while off:
+              name_rva = struct.unpack_from("<I", d, off + 12)[0]
+              if not name_rva: break
+              no = rva2off(name_rva)
+              imps.append(d[no:d.index(b"\x00", no)].decode("ascii", "ignore"))
+              off += 20
+          print("PE_IMPORTS:", sorted(set(imps)))
+          bad = [i for i in imps if "webview2loader" in i.lower()]
+          if bad: sys.exit("IMPORT DYNAMIQUE INTERDIT: " + ", ".join(bad))
+          print("OK: aucun import WebView2Loader.dll")
+          '@
+          $py | python -
+
       - name: Tests JS
         shell: pwsh
         run: node --test tools/work.test.mjs tools/update.test.mjs
