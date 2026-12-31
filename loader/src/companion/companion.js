@@ -421,10 +421,10 @@
     if (e.button !== 0 || dragId !== null) return;
     closeMenu();
     dragId = e.pointerId;
-    downX = e.clientX;
-    downY = e.clientY;
-    lastX = e.clientX;
-    lastY = e.clientY;
+    downX = e.screenX;
+    downY = e.screenY;
+    lastX = e.screenX;
+    lastY = e.screenY;
     dragMoved = false;
     try {
       petEl.setPointerCapture(e.pointerId);
@@ -436,7 +436,7 @@
 
   petEl.addEventListener('pointermove', (e) => {
     if (dragId !== e.pointerId) return;
-    if (!dragMoved && Math.hypot(e.clientX - downX, e.clientY - downY) > 4) {
+    if (!dragMoved && Math.hypot(e.screenX - downX, e.screenY - downY) > 4) {
       dragMoved = true;
       dragging = true;
       petEl.classList.add('is-dragging');
@@ -448,10 +448,10 @@
     }
     if (dragMoved) {
       const dpr = window.devicePixelRatio || 1;
-      const dx = Math.round((e.clientX - lastX) * dpr);
-      const dy = Math.round((e.clientY - lastY) * dpr);
-      lastX = e.clientX;
-      lastY = e.clientY;
+      const dx = Math.round((e.screenX - lastX) * dpr);
+      const dy = Math.round((e.screenY - lastY) * dpr);
+      lastX = e.screenX;
+      lastY = e.screenY;
       if (dx !== 0 || dy !== 0) post({ t: 'drag', dx, dy });
     }
   });

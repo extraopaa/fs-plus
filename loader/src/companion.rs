@@ -84,8 +84,11 @@ fn update_settings<T>(change: impl FnOnce(&mut Settings) -> T) -> T {
     change(state)
 }
 
+static WANTED_SHOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 thread_local! {
     static UI: RefCell<Option<Ui>> = const { RefCell::new(None) };
+    static CREATING: RefCell<Option<HWND>> = const { RefCell::new(None) };
 }
 
 struct Ui {
@@ -551,6 +554,14 @@ unsafe fn default_pos(w: i32, h: i32) -> (i32, i32) {
 }
 
 fn hide_window() {
+    WANTED_SHOWN.store(false, Relaxed);
+    CREATING.with(|cell| {
+        if let Some(hwnd) = *cell.borrow() {
+            unsafe {
+                let _ = ShowWindow(hwnd, SW_HIDE);
+            }
+        }
+    });
     UI.with(|cell| {
         if let Some(ui) = cell.borrow_mut().as_mut() {
             ui.shown = false;
@@ -573,8 +584,9 @@ fn reset_position() {
     });
 }
 
-/// Montre le compagnon : crée la fenêtre et la page WebView2 au premier appel.
+/// Montre le compagnon : crée la fenêtre et la page WebView2 au premier appel (sans jamais dupliquer).
 fn show_window() -> std::result::Result<(), String> {
+    WANTED_SHOWN.store(true, Relaxed);
     if UI.with(|cell| cell.borrow().as_ref().map(|ui| ui.hwnd)).is_some() {
         UI.with(|cell| {
             if let Some(ui) = cell.borrow_mut().as_mut() {
@@ -589,6 +601,9 @@ fn show_window() -> std::result::Result<(), String> {
         push_config();
         let s = settings();
         ensure_sheets(&s.pet);
+        return Ok(());
+    }
+    if CREATING.with(|cell| cell.borrow().is_some()) {
         return Ok(());
     }
     unsafe { create_window() }
@@ -651,6 +666,9 @@ unsafe fn create_window() -> std::result::Result<(), String> {
 
     // La fenêtre reste « visible » pour WebView2 (région d'un pixel, rien à l'écran) dès sa
     // création : sinon Chromium met la page en pause (document.hidden) et ne dessine rien.
+    CREATING.with(|cell| {
+        *cell.borrow_mut() = Some(window);
+    });
     let tiny = CreateRectRgn(0, 0, 1, 1);
     let _ = SetWindowRgn(window, Some(tiny), false);
     let _ = ShowWindow(window, SW_SHOWNOACTIVATE);
@@ -660,11 +678,17 @@ unsafe fn create_window() -> std::result::Result<(), String> {
     let height = height;
     let handler = CreateCoreWebView2ControllerCompletedHandler::create(Box::new(
         move |result, controller| {
+            let hwnd = HWND(handle as *mut core::ffi::c_void);
+            CREATING.with(|cell| {
+                if *cell.borrow() == Some(hwnd) {
+                    *cell.borrow_mut() = None;
+                }
+            });
             let Some(controller) = controller else {
                 crate::log::line(&format!("compagnon : page indisponible ({result:?})"));
+                let _ = DestroyWindow(hwnd);
                 return Ok(());
             };
-            let hwnd = HWND(handle as *mut core::ffi::c_void);
             let setup: Result<()> = (|| {
                 let view = controller.CoreWebView2()?;
                 let settings = view.Settings()?;
@@ -707,17 +731,26 @@ unsafe fn create_window() -> std::result::Result<(), String> {
                     })),
                     &mut token,
                 )?;
+                let want = WANTED_SHOWN.load(Relaxed);
                 UI.with(|cell| {
+                    if let Some(old) = cell.borrow_mut().take() {
+                        if old.hwnd != hwnd {
+                            let _ = DestroyWindow(old.hwnd);
+                        }
+                    }
                     *cell.borrow_mut() = Some(Ui {
                         hwnd,
                         _controller: controller.clone(),
                         webview: view.clone(),
                         ready: false,
-                        shown: true,
+                        shown: want,
                         width,
                         height,
                     });
                 });
+                if !want {
+                    let _ = ShowWindow(hwnd, SW_HIDE);
+                }
                 let html = HTML.replace("/*CSS*/", CSS).replace("/*JS*/", JS);
                 view.NavigateToString(&HSTRING::from(html))?;
                 Ok(())
@@ -732,8 +765,15 @@ unsafe fn create_window() -> std::result::Result<(), String> {
             Ok(())
         },
     ));
-    env.CreateCoreWebView2Controller(window, &handler)
-        .map_err(|e| format!("Page du compagnon impossible : {e}"))?;
+    if let Err(e) = env.CreateCoreWebView2Controller(window, &handler) {
+        CREATING.with(|cell| {
+            if *cell.borrow() == Some(window) {
+                *cell.borrow_mut() = None;
+            }
+        });
+        let _ = DestroyWindow(window);
+        return Err(format!("Page du compagnon impossible : {e}"));
+    }
     crate::log::line("compagnon : fenêtre créée");
     Ok(())
 }
@@ -748,6 +788,7 @@ unsafe extern "system" fn proc(
         // Fond transparent : la page WebView2 dessine elle-même (alpha 0 autour du personnage).
         WM_ERASEBKGND => LRESULT(1),
         WM_CLOSE => {
+            WANTED_SHOWN.store(false, Relaxed);
             let _ = ShowWindow(window, SW_HIDE);
             UI.with(|cell| {
                 if let Some(ui) = cell.borrow_mut().as_mut() {
@@ -757,8 +798,15 @@ unsafe extern "system" fn proc(
             LRESULT(0)
         }
         WM_DESTROY => {
+            CREATING.with(|cell| {
+                if *cell.borrow() == Some(window) {
+                    *cell.borrow_mut() = None;
+                }
+            });
             UI.with(|cell| {
-                *cell.borrow_mut() = None;
+                if cell.borrow().as_ref().map(|u| u.hwnd) == Some(window) {
+                    *cell.borrow_mut() = None;
+                }
             });
             LRESULT(0)
         }

@@ -292,17 +292,20 @@
     const effRole = role === 'auto' || !SUB_ROLES[role] ? inferSubRole(text) : role;
     const analyzed = analyzeTask(text, 'build', effRole, effFamily);
     const needTools = effFamily !== 'mistral';
-    if (effRole === 'doc' && analyzed.complexity < 65) {
-      const m = bestModelFor('haiku', effFamily, needTools);
+    if (effRole === 'doc') {
+      const tTier = analyzed.complexity >= 65 ? 'sonnet' : 'haiku';
+      const m = bestModelFor(tTier, effFamily, needTools);
       return { ...m, role: effRole, complexity: analyzed.complexity, reason: `Doc / léger · ${analyzed.complexity}/100` };
     }
-    if (effRole === 'reviewer' || (effRole === 'codeur' && analyzed.complexity >= 40)) {
+    if (effRole === 'codeur' || effRole === 'reviewer') {
       const m = bestModelFor('opus', effFamily, needTools);
       return { ...m, role: effRole, complexity: analyzed.complexity, reason: `${effRole === 'reviewer' ? 'Revue critique' : 'Code'} · ${analyzed.complexity}/100` };
     }
-    if (effRole === 'testeur' || effRole === 'plan') {
-      const m = bestModelFor('sonnet', effFamily, needTools);
-      return { ...m, role: effRole, complexity: analyzed.complexity, reason: `${effRole === 'testeur' ? 'Tests' : 'Plan'} · ${analyzed.complexity}/100` };
+    if (effRole === 'recherche' || effRole === 'testeur' || effRole === 'plan') {
+      const tTier = analyzed.complexity >= 72 ? 'opus' : 'sonnet';
+      const m = bestModelFor(tTier, effFamily, needTools);
+      const lbl = effRole === 'recherche' ? 'Recherche' : effRole === 'testeur' ? 'Tests' : 'Plan';
+      return { ...m, role: effRole, complexity: analyzed.complexity, reason: `${lbl} · ${analyzed.complexity}/100` };
     }
     return { ...analyzed, role: effRole };
   };
@@ -348,6 +351,9 @@
       const role = SUB_ROLES[s?.role] ? s.role : inferSubRole(s?.task || s?.title || '');
       const task = String(s?.task || s?.title || fallbackGoal || '').trim();
       const picked = pickSubModel(role, task, '', family);
+      const files = Array.isArray(s?.files)
+        ? s.files.map((x) => String(x || '').trim()).filter(Boolean)
+        : String(s?.files || '').split(/[,;]/).map((x) => x.trim()).filter(Boolean);
       return {
         id: idx + 1,
         enabled: true,
@@ -355,7 +361,7 @@
         role,
         task,
         parallel: Boolean(s?.parallel),
-        files: String(s?.files || '').trim(),
+        files,
         tier: picked.tier,
         modelLabel: picked.label,
         modelFull: picked.full,

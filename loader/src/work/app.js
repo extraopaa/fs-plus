@@ -640,13 +640,6 @@
     const agentCaret = U.icon('chevron', 'fsw-caret');
     agent.append(agentIcon, agentLabel, agentCaret);
 
-    const modelPill = U.button('', 'fsw-chip fsw-model-pill', () => setDock(true, 'agents'));
-    modelPill.id = 'fsw-model-pill';
-    modelPill.hidden = true;
-    const modelDot = U.el('i', 'fsw-model-pill-dot');
-    const modelPillText = U.el('span', 'fsw-chip-label');
-    modelPill.append(modelDot, modelPillText);
-
     const tabs = U.el('div', 'fsw-tabs');
     tabs.id = 'fsw-tabs';
     tabs.setAttribute('role', 'tablist');
@@ -672,8 +665,8 @@
     dockBtn.id = 'fsw-dock-toggle';
     dockBtn.setAttribute('aria-controls', 'fsw-dock');
 
-    bar.append(sw, winterBtn, ...(compBtn ? [compBtn] : []), exportBtn, project, agent, modelPill, tabs, gitChip, status, stop, dockBtn);
-    return { bar, chatBtn, workBtn, colocsBtn, planBtn, winter: winterBtn, comp: compBtn, export: exportBtn, project, projectLabel, agent, agentIcon, agentLabel, modelPill, modelPillText, tabs, git: gitChip, gitLabel, status, statusDot, statusText, stop, dockBtn };
+    bar.append(sw, winterBtn, ...(compBtn ? [compBtn] : []), exportBtn, project, agent, tabs, gitChip, status, stop, dockBtn);
+    return { bar, chatBtn, workBtn, colocsBtn, planBtn, winter: winterBtn, comp: compBtn, export: exportBtn, project, projectLabel, agent, agentIcon, agentLabel, tabs, git: gitChip, gitLabel, status, statusDot, statusText, stop, dockBtn };
   }
 
   function drawTabs() {
@@ -2650,8 +2643,10 @@
     else root.removeAttribute('data-fsp-plan');
     applyDockWidth();
     applyDockState();
+    const showAgents = state.mode === 'equipe' || team.list.length > 0;
     const agentsTab = ui.dock.tabs.querySelector('.fsw-dtab[data-tab=agents]');
-    if (agentsTab) agentsTab.hidden = false;
+    if (agentsTab) agentsTab.hidden = !showAgents;
+    if (!showAgents && state.dockTab === 'agents') state.dockTab = 'activity';
 
     const work = isWork() && !colocs && !plan && !nonChat;
     ui.top.chatBtn.setAttribute('aria-pressed', String(!work && !colocs && !plan));
@@ -2666,36 +2661,10 @@
     ui.top.project.hidden = !work;
     ui.top.agent.hidden = !work;
     ui.top.tabs.hidden = !work;
-    if (ui.top.modelPill) {
-      ui.top.modelPill.hidden = !work;
-      const activeAgents = team.list.filter((a) => a.status === 'running');
-      if (activeAgents.length) {
-        const uniq = [...new Set(activeAgents.map((a) => a.modelLabel).filter(Boolean))];
-        const primaryTier = activeAgents.some((a) => a.modelTier === 'opus') ? 'opus' : activeAgents.some((a) => a.modelTier === 'sonnet') ? 'sonnet' : 'haiku';
-        ui.top.modelPill.dataset.tier = primaryTier;
-        ui.top.modelPill.dataset.busy = 'true';
-        ui.top.modelPillText.textContent = `${activeAgents.length} agent${activeAgents.length > 1 ? 's' : ''}${uniq.length ? ' · ' + uniq.join(' + ') : ''}`;
-        ui.top.modelPill.title = t('Sous-agents actifs en parallèle — cliquer pour ouvrir Agents', 'Parallel sub-agents running — click to open Agents');
-      } else if (isAutoRoute()) {
-        const lr = team.lastRouted;
-        const famName = L.FAMILY_LABELS?.[getModelFamily()] || 'Auto';
-        ui.top.modelPill.dataset.tier = lr?.tier || 'sonnet';
-        ui.top.modelPill.dataset.busy = 'false';
-        ui.top.modelPillText.textContent = lr ? `Auto · ${lr.label}` : `Auto · ${famName}`;
-        ui.top.modelPill.title = lr
-          ? t(`Routage auto (${famName}) : ${lr.full} (${lr.reason}) — cliquer pour gérer les agents`, `Auto-routing (${famName}): ${lr.full} (${lr.reason}) — click to manage agents`)
-          : t(`Routage auto (${famName}) actif — cliquer pour ouvrir Agents`, `Auto-routing (${famName}) on — click to open Agents`);
-      } else {
-        ui.top.modelPill.dataset.tier = 'off';
-        ui.top.modelPill.dataset.busy = 'false';
-        ui.top.modelPillText.textContent = t('Modèle fixe', 'Fixed model');
-        ui.top.modelPill.title = t('Routage auto désactivé — cliquer pour activer dans Agents', 'Auto-routing off — click to enable in Agents');
-      }
-    }
     ui.top.projectLabel.textContent = state.project ? state.project.name : t('Choisir un dossier', 'Choose folder');
     ui.top.project.title = state.project ? state.project.path : t("Dossier de travail de l'IA", 'AI working folder');
-    const team = state.mode === 'equipe' && state.role !== 'orchestrateur' ? ` · ${L.ROLES[state.role]?.label ?? state.role}` : '';
-    const label = work ? `${agentName()}${team}` : '';
+    const teamSuffix = state.mode === 'equipe' && state.role !== 'orchestrateur' ? ` · ${L.ROLES[state.role]?.label ?? state.role}` : '';
+    const label = work ? `${agentName()}${teamSuffix}` : '';
     const nextAgentIcon = AGENT_ICONS[state.mode] ?? 'hammer';
     if (ui.top.agent.dataset.icon !== nextAgentIcon) {
       ui.top.agent.dataset.icon = nextAgentIcon;
@@ -3501,6 +3470,7 @@
 
   // --- Interception des appels de l'application ------------------------------------------------
 
+  const recentAdaptedFiles = new Map();
   const prevFetch = window.fetch;
   window.fetch = function (input, options) {
     // Appels des Colocs (API FranceStudent IA, outils) : hors des interceptions Work.
@@ -3525,7 +3495,36 @@
         }
       }
     }
+    let adaptedEntry = null;
+    if (options?.body instanceof FormData && recentAdaptedFiles.size) {
+      try {
+        for (const [, val] of options.body.entries()) {
+          if (val && typeof val === 'object' && val.name && recentAdaptedFiles.has(val.name)) {
+            adaptedEntry = recentAdaptedFiles.get(val.name);
+            break;
+          }
+        }
+      } catch {}
+    }
     const resPromise = prevFetch.apply(window, arguments);
+    if (adaptedEntry) {
+      const entry = adaptedEntry;
+      resPromise.then((res) => {
+        if (res && res.ok) {
+          recentAdaptedFiles.delete(entry.safeName);
+          return;
+        }
+        if (insertAdaptedIntoComposer(entry)) {
+          recentAdaptedFiles.delete(entry.safeName);
+          toast(t("Upload refusé par le serveur : contenu collé dans le message.", 'Upload rejected by server: content pasted into message.'), 'info');
+        }
+      }).catch(() => {
+        if (insertAdaptedIntoComposer(entry)) {
+          recentAdaptedFiles.delete(entry.safeName);
+          toast(t("Upload refusé par le serveur : contenu collé dans le message.", 'Upload rejected by server: content pasted into message.'), 'info');
+        }
+      });
+    }
     if (typeof url === 'string' && url.includes('api.francestudent.org') && /\/(agents|models)(\?|$)/i.test(url)) {
       resPromise.then((res) => {
         if (!res?.ok) return;
@@ -11078,42 +11077,87 @@
     'xml', 'yaml', 'yml', 'toml', 'ini', 'cfg', 'conf', 'env', 'sql', 'vba', 'bas', 'ino',
   ]);
 
-  function dropCompat(source) {
+  function dropNeedsCompat(source) {
+    const list = source && source.files ? source.files : source;
+    for (const file of Array.from(list || [])) {
+      const name = file?.name || '';
+      const dot = name.lastIndexOf('.');
+      const ext = dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
+      if (ext && DROP_TEXT_EXTS.has(ext)) return true;
+    }
+    return false;
+  }
+
+  function insertAdaptedIntoComposer(entry) {
+    if (!entry || !entry.text) return false;
+    const el = document.querySelector('textarea, [contenteditable="true"]');
+    if (!el) return false;
+    const maxLen = 60000;
+    const body = entry.text.length > maxLen ? entry.text.slice(0, maxLen) + '\n… (tronqué)' : entry.text;
+    const block = `\n\`\`\`${entry.ext || ''}\n// ${entry.name}\n${body}\n\`\`\`\n`;
+    if (el.tagName === 'TEXTAREA') {
+      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
+      const next = (el.value || '') + block;
+      if (setter) setter.call(el, next);
+      else el.value = next;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    } else {
+      el.focus();
+      el.textContent = (el.textContent || '') + block;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    return true;
+  }
+
+  async function dropCompatAsync(source) {
     const list = source && source.files ? source.files : source;
     const files = Array.from(list || []);
     if (!files.length || typeof DataTransfer !== 'function') return { dt: source, converted: 0 };
     let converted = 0;
     const next = new DataTransfer();
+    const enc = new TextEncoder();
     for (const file of files) {
       const name = file.name || '';
       const dot = name.lastIndexOf('.');
       const ext = dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
       if (ext && DROP_TEXT_EXTS.has(ext)) {
-        const safeName = name.slice(0, dot) + '_' + ext + '.txt';
-        const header = '# Fichier : ' + name + '\n\n';
-        next.items.add(new File([header, file], safeName, { type: 'text/plain', lastModified: file.lastModified }));
+        const stem = name.slice(0, dot).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9._-]+/g, '_').replace(/^_+|_+$/g, '') || 'fichier';
+        const safeName = `${stem}_${ext}.txt`;
+        const text = await file.text();
+        const fullText = `# Fichier : ${name}\n\n${text}`;
+        const bytes = enc.encode(fullText);
+        next.items.add(new File([bytes], safeName, { type: 'text/plain', lastModified: Date.now() }));
+        recentAdaptedFiles.set(safeName, { name, safeName, ext, text, at: Date.now() });
+        while (recentAdaptedFiles.size > 8) {
+          const first = recentAdaptedFiles.keys().next().value;
+          recentAdaptedFiles.delete(first);
+        }
         converted++;
       } else {
-        next.items.add(file);
+        const buf = await file.arrayBuffer();
+        next.items.add(new File([buf], name, { type: file.type || '', lastModified: file.lastModified || Date.now() }));
       }
     }
     return converted ? { dt: next, converted } : { dt: source, converted: 0 };
   }
 
   // Confie les fichiers à la zone de saisie de l'application : même chemin que le bouton « + ».
-  function dropAttach(target, dt) {
-    const compat = dropCompat(dt);
+  async function dropAttach(target, dt) {
+    const compat = await dropCompatAsync(dt);
     dt = compat.dt;
     const input = dropInput(target);
     if (input) {
       try {
+        drop.replaying = true;
         input.files = dt.files;
         input.dispatchEvent(new Event('change', { bubbles: true }));
+        drop.replaying = false;
         if (compat.converted) {
           toast(t('Fichier adapté en .txt pour le chat.', 'File adapted to .txt for chat.'));
         }
         return true;
       } catch {
+        drop.replaying = false;
         // Essaie le lâcher simulé ci-dessous.
       }
     }
@@ -11178,7 +11222,7 @@
       }
     }
     if (!dt.files.length) return;
-    if (!dropAttach(dropTarget() || target, dt)) {
+    if (!(await dropAttach(dropTarget() || target, dt))) {
       toast(t("L'ajout des fichiers a échoué.", 'Adding files failed.'), 'error');
     }
   }
@@ -11204,7 +11248,7 @@
     }
   }
 
-  function dropHandle(e) {
+  async function dropHandle(e) {
     if (!dropCarriesFiles(e)) return;
     const dt = e.dataTransfer;
     dropHide();
@@ -11223,7 +11267,7 @@
       toast(t('Ouvre une conversation pour ajouter des fichiers.', 'Open a conversation to add files.'), 'error');
       return;
     }
-    if (!dropAttach(target, result.dt)) {
+    if (!(await dropAttach(target, result.dt))) {
       toast(t("L'ajout des fichiers a échoué.", 'Adding files failed.'), 'error');
     }
   }
@@ -11289,19 +11333,22 @@
       if (drop.replaying) return;
       const input = e.target;
       if (!input || input.tagName !== 'INPUT' || input.type !== 'file' || !input.files || !input.files.length) return;
-      const compat = dropCompat(input.files);
-      if (!compat.converted) return;
+      const rawFiles = Array.from(input.files);
+      if (!dropNeedsCompat(rawFiles)) return;
       e.stopImmediatePropagation();
-      drop.replaying = true;
-      try {
-        input.files = compat.dt.files;
-        input.dispatchEvent(new Event('change', { bubbles: true }));
-        toast(t('Fichier adapté en .txt pour le chat.', 'File adapted to .txt for chat.'));
-      } catch (err) {
-        report(err);
-      } finally {
-        drop.replaying = false;
-      }
+      dropCompatAsync(rawFiles).then((compat) => {
+        if (!compat.converted) return;
+        drop.replaying = true;
+        try {
+          input.files = compat.dt.files;
+          input.dispatchEvent(new Event('change', { bubbles: true }));
+          toast(t('Fichier adapté en .txt pour le chat.', 'File adapted to .txt for chat.'));
+        } catch (err) {
+          report(err);
+        } finally {
+          drop.replaying = false;
+        }
+      }).catch((err) => report(err));
     }, true);
   }
 
