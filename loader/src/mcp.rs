@@ -56,9 +56,28 @@ pub fn run(message: &str) {
     };
     let command = command.to_owned();
     std::thread::spawn(move || {
-        let answer = std::panic::catch_unwind(|| execute(&command))
-            .unwrap_or_else(|_| work_core::mcp::Answer::failed("Internal error in this command."));
-        crate::log::line(&format!("mcp : {}", if answer.ok { "ok" } else { "échec" }));
+        let started = std::time::Instant::now();
+        crate::log::line("mcp : commande reçue");
+        // Un serveur MCP peut rester bloqué (processus figé, réseau, serveur qui ne répond
+        // plus) : la page ne doit jamais attendre sans fin. Au-delà de 10 min 30 s (le délai
+        // maximal d'un appel est 600 s), une réponse d'échec part vers la page et l'IA continue.
+        const MAX_WAIT: std::time::Duration = std::time::Duration::from_secs(630);
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let answer = std::panic::catch_unwind(|| execute(&command))
+                .unwrap_or_else(|_| work_core::mcp::Answer::failed("Internal error in this command."));
+            let _ = tx.send(answer);
+        });
+        let answer = rx.recv_timeout(MAX_WAIT).unwrap_or_else(|_| {
+            work_core::mcp::Answer::failed(
+                "The MCP command did not answer in time (10 minutes). Run fsmcp ping <server> or fsmcp restart <server>, then try again.",
+            )
+        });
+        crate::log::line(&format!(
+            "mcp : {} ({} ms)",
+            if answer.ok { "ok" } else { "échec" },
+            started.elapsed().as_millis()
+        ));
         let value = json!({
             "id": id,
             "ok": answer.ok,

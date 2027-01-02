@@ -1,6 +1,6 @@
 [package]
 name = "fs-plus"
-version = "1.1.13"
+version = "1.1.14"
 description = "Addon open source pour FranceStudent IA"
 edition = "2021"
 license = "MIT"
@@ -13,6 +13,11 @@ crate-type = ["cdylib"]
 [features]
 # Essais seulement : laisse une copie s'ouvrir à côté de l'application déjà lancée.
 side-by-side = []
+
+[build-dependencies]
+# Informations de version Windows (onglet Détails du fichier) : un fichier sans aucune
+# information est plus souvent signalé à tort par les antivirus.
+winresource = "0.1"
 
 [dependencies]
 ed25519-dalek = { version = "2.2.0", default-features = false }

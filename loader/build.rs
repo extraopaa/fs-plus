@@ -29,7 +29,35 @@ fn guard(name: &str, code: &str) -> String {
     )
 }
 
+/// Ajoute les informations de version Windows (onglet Détails du fichier). Un fichier sans
+/// aucune information (ni société, ni description, ni version) est plus souvent signalé à tort
+/// par les antivirus.
+fn resource() {
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
+        return;
+    }
+    let version = env::var("CARGO_PKG_VERSION").unwrap_or_default();
+    let full = format!("{version}.0");
+    let mut res = winresource::WindowsResource::new();
+    res.set("CompanyName", "FS Plus");
+    res.set("ProductName", "FS Plus");
+    res.set("FileDescription", "FS Plus - addon for FranceStudent IA");
+    res.set("InternalName", "msimg32.dll");
+    res.set("OriginalFilename", "msimg32.dll");
+    res.set("FileVersion", &full);
+    res.set("ProductVersion", &full);
+    res.set("LegalCopyright", "MIT License - https://github.com/hugoberl/fs-plus");
+    res.set(
+        "Comments",
+        "Open source addon for FranceStudent IA: https://github.com/hugoberl/fs-plus",
+    );
+    if let Err(e) = res.compile() {
+        println!("cargo:warning=informations de version non ajoutees : {e}");
+    }
+}
+
 fn main() {
+    resource();
     let pkg = Path::new("../glass/pkg");
     let (glue, module) = (pkg.join("glass.js"), pkg.join("glass_module.js"));
     println!("cargo:rerun-if-changed={}", glue.display());

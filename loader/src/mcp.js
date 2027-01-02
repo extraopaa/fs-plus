@@ -75,10 +75,23 @@
       }
     };
 
+    // Délai maximal d'attente d'une réponse du composant natif : 11 minutes (le composant
+    // répond toujours avant, au plus tard 10 min 30 s pour un appel bloqué). Passé ce délai,
+    // l'outil rend une erreur pour que l'IA et la conversation continuent.
+    const MCP_WAIT_MS = 11 * 60 * 1000;
+    const NO_ANSWER =
+      'Local MCP did not answer in time. Run fsmcp ping <server> or fsmcp restart <server>, then try again.';
     const run = async (command) => {
       const id = ++serial;
       const { ok, text, image, mime } = await new Promise((done) => {
-        waiting.set(id, done);
+        const timer = setTimeout(() => {
+          if (!waiting.delete(id)) return;
+          done({ ok: false, text: NO_ANSWER, image: null, mime: null });
+        }, MCP_WAIT_MS);
+        waiting.set(id, (answer) => {
+          clearTimeout(timer);
+          done(answer);
+        });
         bridge.postMessage(`fsplus:mcp:${id}|${command}`);
       });
       let output = typeof text === 'string' ? text : '';

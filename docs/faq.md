@@ -243,6 +243,18 @@ Get-FileHash .\FS-Plus-Setup.exe
 ```
 
 Tu peux aussi lire le code et [compiler l'addon toi-même](../CONTRIBUTING.md).
+
+Windows Defender signale parfois à tort `msimg32.dll` : `Trojan:Win32/Wacatac.B!ml`. C'est une
+alerte automatique sur un fichier sans certificat, qui reproduit les fonctions d'un composant de
+Windows pour se brancher sur l'application. Si l'empreinte de ton `msimg32.dll` est bien celle de
+la version publiée, tu peux signaler ce faux positif à Microsoft (rubrique *Software developer*,
+lien direct : https://www.microsoft.com/en-us/wdsi/filesubmission) pour qu'il soit corrigé pour
+tout le monde. En attendant, tu peux ajouter le dossier `%LOCALAPPDATA%\FranceStudent IA` aux
+exclusions de Windows Security, seulement après avoir vérifié l'empreinte :
+
+```powershell
+Get-FileHash "$env:LOCALAPPDATA\FranceStudent IA\msimg32.dll"
+```
 </details>
 
 <details>

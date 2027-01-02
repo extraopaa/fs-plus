@@ -8,11 +8,11 @@
 </p>
 
 <p align="center">
-  <a href="../../releases/download/v1.1.13/FS-Plus-Setup.exe"><strong>⬇ Télécharger pour Windows (v1.1.13)</strong></a>
+  <a href="../../releases/download/v1.1.14/FS-Plus-Setup.exe"><strong>⬇ Télécharger pour Windows (v1.1.14)</strong></a>
   &nbsp;&nbsp;·&nbsp;&nbsp;
-  <a href="../../releases/download/v1.1.13/FS-Plus-macOS.dmg"><strong>⬇ Télécharger pour macOS (v1.1.13)</strong></a>
+  <a href="../../releases/download/v1.1.14/FS-Plus-macOS.dmg"><strong>⬇ Télécharger pour macOS (v1.1.14)</strong></a>
   &nbsp;&nbsp;·&nbsp;&nbsp;
-  <a href="../../releases/download/v1.1.13/FS-Plus-Linux-x86_64.tar.gz"><strong>⬇ Télécharger pour Linux (v1.1.13)</strong></a>
+  <a href="../../releases/download/v1.1.14/FS-Plus-Linux-x86_64.tar.gz"><strong>⬇ Télécharger pour Linux (v1.1.14)</strong></a>
 </p>
 <p align="center">
   <a href="../../releases">Versions</a> ·
@@ -28,7 +28,7 @@
 fonctions à l’application déjà installée, sans modifier son fichier ni inclure son code.
 
 > [!NOTE]
-> FS Plus **1.1.13** est disponible pour **Windows** (MSVC statique), **macOS** et **Linux** (voir l'[état actuel des versions](#état-actuel-des-versions) en bas de page). Testé avec FranceStudent IA 0.3.2. Le projet est indépendant de France Student.
+> FS Plus **1.1.14** est disponible pour **Windows** (MSVC statique), **macOS** et **Linux** (voir l'[état actuel des versions](#état-actuel-des-versions) en bas de page). Testé avec FranceStudent IA 0.3.2. Le projet est indépendant de France Student.
 
 ## Un espace qui te ressemble
 
@@ -51,7 +51,7 @@ fonctions à l’application déjà installée, sans modifier son fichier ni inc
 ### Sur Windows
 
 1. Télécharge et installe d'abord [**FranceStudent IA pour Windows**](https://ia.francestudent.org/api/desktop/latest/windows). Si tu as encore **FranceStudent GPT**, son ancien nom, mets-la à jour.
-2. Télécharge [**FS-Plus-Setup.exe**](../../releases/download/v1.1.13/FS-Plus-Setup.exe) et lance-le.
+2. Télécharge [**FS-Plus-Setup.exe**](../../releases/download/v1.1.14/FS-Plus-Setup.exe) et lance-le.
 3. Ferme l'application, puis rouvre-la.
 
 Les réglages sont dans **Paramètres > Apparence**.
@@ -61,7 +61,7 @@ Les réglages sont dans **Paramètres > Apparence**.
 ### Sur macOS
 
 1. Télécharge et installe d'abord [**FranceStudent IA pour macOS**](https://ia.francestudent.org/api/desktop/latest/macos), puis ferme-la.
-2. Télécharge [**FS-Plus-macOS.dmg (v1.1.13)**](../../releases/download/v1.1.13/FS-Plus-macOS.dmg), ouvre-le et glisse **FS Plus** dans Applications.
+2. Télécharge [**FS-Plus-macOS.dmg (v1.1.14)**](../../releases/download/v1.1.14/FS-Plus-macOS.dmg), ouvre-le et glisse **FS Plus** dans Applications.
 3. Au premier lancement, si macOS bloque avec **« Élément « FS Plus.app » non ouvert »** (l'application n'étant pas notariée par Apple) :
    - Clique sur **Terminé**, puis ouvre **Réglages Système > Confidentialité et sécurité** (en bas, section Sécurité) et clique sur **Ouvrir quand même**.
    - Ou en une commande dans le Terminal : `xattr -dr com.apple.quarantine "/Applications/FS Plus.app"`.
@@ -81,7 +81,7 @@ supprime **FS Plus** et le dossier `~/Library/Application Support/FS Plus`.
 ### Sur Linux
 
 1. Installe d'abord **FranceStudent IA pour Linux** (`.deb` ou `.AppImage`).
-2. Télécharge [**FS-Plus-Linux-x86_64.tar.gz (v1.1.13)**](../../releases/download/v1.1.13/FS-Plus-Linux-x86_64.tar.gz), extrais l'archive puis lance `./install.sh`.
+2. Télécharge [**FS-Plus-Linux-x86_64.tar.gz (v1.1.14)**](../../releases/download/v1.1.14/FS-Plus-Linux-x86_64.tar.gz), extrais l'archive puis lance `./install.sh`.
 3. Ouvre **FS Plus** depuis ton menu d'applications ou via `~/.local/bin/fs-plus`. Pour désinstaller : `./uninstall.sh`.
 
 ## Prendre en main FS Plus
@@ -131,10 +131,10 @@ FranceStudent IA appartient à France Student et n'est pas inclus dans ce dépô
 ## État actuel des versions
 
 > [!IMPORTANT]
-> **FS Plus `v1.1.13` est disponible sur Windows, macOS et Linux.**
+> **FS Plus `v1.1.14` est disponible sur Windows, macOS et Linux.**
 
 | Système | Version disponible | Téléchargement | Mise à jour depuis une ancienne version |
 |---|---|---|---|
-| **Windows** | **`v1.1.13`** | [FS-Plus-Setup.exe](../../releases/download/v1.1.13/FS-Plus-Setup.exe) | Mise à jour automatique in-app (`1.0.x` / `1.1.x` → `1.1.13` et futures) via `updates/fs-plus.txt` signé (build MSVC statique, sans `WebView2Loader.dll`) |
-| **macOS** | **`v1.1.13`** | [FS-Plus-macOS.dmg](../../releases/download/v1.1.13/FS-Plus-macOS.dmg) | Mise à jour automatique in-app (`1.0.x` / `1.1.x` → `1.1.13` et futures) via `updates/fs-plus-mac.txt` signé |
-| **Linux** | **`v1.1.13`** | [FS-Plus-Linux-x86_64.tar.gz](../../releases/download/v1.1.13/FS-Plus-Linux-x86_64.tar.gz) | Pas d'auto-update intégrée ; mise à jour via `./install.sh` (remplacement atomique de `libfsplus.so`) |
+| **Windows** | **`v1.1.14`** | [FS-Plus-Setup.exe](../../releases/download/v1.1.14/FS-Plus-Setup.exe) | Mise à jour automatique in-app (`1.0.x` / `1.1.x` → `1.1.14` et futures) via `updates/fs-plus.txt` signé (build MSVC statique, sans `WebView2Loader.dll`) |
+| **macOS** | **`v1.1.14`** | [FS-Plus-macOS.dmg](../../releases/download/v1.1.14/FS-Plus-macOS.dmg) | Mise à jour automatique in-app (`1.0.x` / `1.1.x` → `1.1.14` et futures) via `updates/fs-plus-mac.txt` signé |
+| **Linux** | **`v1.1.14`** | [FS-Plus-Linux-x86_64.tar.gz](../../releases/download/v1.1.14/FS-Plus-Linux-x86_64.tar.gz) | Pas d'auto-update intégrée ; mise à jour via `./install.sh` (remplacement atomique de `libfsplus.so`) |

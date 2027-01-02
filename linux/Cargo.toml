@@ -1,6 +1,6 @@
 [package]
 name = "fs-plus-linux"
-version = "1.1.13"
+version = "1.1.14"
 description = "FS Plus pour FranceStudent IA sur Linux (WebKitGTK)"
 edition = "2021"
 license = "MIT"

@@ -243,9 +243,11 @@ pub unsafe fn attach(controller: &ICoreWebView2Controller, parent: HWND) -> Resu
 pub(crate) fn send(name: &str, value: &str) {
     VIEW.with(|v| {
         if let Some(view) = v.borrow().as_ref() {
-            let _ = unsafe {
+            if let Err(error) = unsafe {
                 view.PostWebMessageAsString(&HSTRING::from(format!("fsplus:{name}:{value}")))
-            };
+            } {
+                crate::log::line(&format!("envoi page impossible ({name}) : {error}"));
+            }
         }
     });
 }

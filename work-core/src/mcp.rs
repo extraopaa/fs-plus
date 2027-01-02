@@ -417,10 +417,22 @@ fn server_key(root: &Value) -> Option<&'static str> {
 }
 
 /// Ferme la session ouverte d'un serveur modifié ou retiré : elle se rouvrira au prochain appel.
+/// N'attend jamais la fin d'un appel en cours sur ce serveur.
 pub(crate) fn drop_session(name: &str) {
-    if let Ok(mut slots) = SESSIONS.lock() {
-        slots.retain(|(server, _)| server != name);
+    let mut slots = SESSIONS.lock().unwrap_or_else(|e| e.into_inner());
+    slots.retain(|(server, _)| server != name);
+}
+
+/// Verrou de la session d'un serveur (créé au besoin). L'appelant le tient pendant la connexion
+/// et la demande, sans jamais bloquer les appels aux autres serveurs.
+fn session_slot(name: &str) -> Arc<Mutex<Option<Session>>> {
+    let mut slots = SESSIONS.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((_, slot)) = slots.iter().find(|(server, _)| server == name) {
+        return slot.clone();
     }
+    let slot = Arc::new(Mutex::new(None));
+    slots.push((name.to_owned(), slot.clone()));
+    slot
 }
 
 /// Serveurs de `<données FS Plus>/mcp.json` avec leurs réglages, triés par nom (même les
@@ -919,9 +931,9 @@ impl Session {
     }
 }
 
-/// Sessions ouvertes, une par serveur. La commande entière tient ce verrou : les appels sont
-/// faits l'un après l'autre, comme pour le contrôle du PC.
-static SESSIONS: Mutex<Vec<(String, Session)>> = Mutex::new(Vec::new());
+/// Sessions ouvertes, une par serveur. Chaque serveur a son propre verrou : un serveur lent ou
+/// bloqué ne retient jamais les appels aux autres serveurs.
+static SESSIONS: Mutex<Vec<(String, Arc<Mutex<Option<Session>>>)>> = Mutex::new(Vec::new());
 
 /// Jeton GitHub de FS Plus pour le serveur officiel : jeton d'acces garde dans `github.json`,
 /// rafraichi si besoin. Une entree `github` de `mcp.json` qui fixe deja son propre jeton
@@ -941,11 +953,11 @@ fn github_token(server: &Server, data_dir: &Path) -> Result<Option<String>, Stri
 }
 
 fn connect(
-    slots: &mut Vec<(String, Session)>,
+    slot: &mut Option<Session>,
     server: &Server,
     timeout: Duration,
     data_dir: &Path,
-) -> Result<usize, String> {
+) -> Result<(), String> {
     let token = if server.url.is_none() {
         github_token(server, data_dir)?
     } else {
@@ -956,12 +968,12 @@ fn connect(
         .map(crate::github::mark)
         .unwrap_or_default();
     let fingerprint = format!("{}|{mark}", server.fingerprint());
-    if let Some(pos) = slots.iter().position(|(name, _)| *name == server.name) {
-        if slots[pos].1.fingerprint == fingerprint {
-            return Ok(pos);
+    if let Some(session) = slot.as_ref() {
+        if session.fingerprint == fingerprint {
+            return Ok(());
         }
-        slots.remove(pos);
     }
+    *slot = None;
     let transport = match &server.url {
         Some(url) => Transport::Http(HttpServer::from_url(
             url,
@@ -995,8 +1007,8 @@ fn connect(
     session
         .notify("notifications/initialized", timeout)
         .map_err(|e| format!("initialize: {e}"))?;
-    slots.push((server.name.clone(), session));
-    Ok(slots.len() - 1)
+    *slot = Some(session);
+    Ok(())
 }
 
 /// Envoie une demande MCP au serveur. En cas d'erreur, la session est jetée : la prochaine
@@ -1008,11 +1020,15 @@ fn request(
     params: Option<Value>,
     timeout: Duration,
 ) -> Result<Value, String> {
-    let mut slots = SESSIONS.lock().unwrap_or_else(|e| e.into_inner());
-    let pos = connect(&mut slots, server, timeout, data_dir)?;
-    let result = slots[pos].1.request(method, params, timeout);
+    let slot = session_slot(&server.name);
+    let mut guard = slot.lock().unwrap_or_else(|e| e.into_inner());
+    connect(&mut guard, server, timeout, data_dir)?;
+    let result = match guard.as_mut() {
+        Some(session) => session.request(method, params, timeout),
+        None => Err("session MCP absente".to_owned()),
+    };
     if result.is_err() {
-        let removed = slots.remove(pos);
+        let removed = guard.take();
         drop(removed);
     }
     result
