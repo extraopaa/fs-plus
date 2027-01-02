@@ -8,11 +8,11 @@
 </p>
 
 <p align="center">
-  <a href="docs/alerte-windows.md"><strong>Windows — installation suspendue, lire l’avis de sécurité</strong></a>
+  <a href="../../releases/download/v1.1.15/FS-Plus-Setup.exe"><strong>⬇ Télécharger pour Windows (v1.1.15)</strong></a>
   &nbsp;&nbsp;·&nbsp;&nbsp;
-  <a href="../../releases/download/v1.1.14/FS-Plus-macOS.dmg"><strong>⬇ Télécharger pour macOS (v1.1.14)</strong></a>
+  <a href="../../releases/download/v1.1.15/FS-Plus-macOS.dmg"><strong>⬇ Télécharger pour macOS (v1.1.15)</strong></a>
   &nbsp;&nbsp;·&nbsp;&nbsp;
-  <a href="../../releases/download/v1.1.14/FS-Plus-Linux-x86_64.tar.gz"><strong>⬇ Télécharger pour Linux (v1.1.14)</strong></a>
+  <a href="../../releases/download/v1.1.15/FS-Plus-Linux-x86_64.tar.gz"><strong>⬇ Télécharger pour Linux (v1.1.15)</strong></a>
 </p>
 <p align="center">
   <a href="../../releases">Versions</a> ·
@@ -50,7 +50,13 @@ fonctions à l’application déjà installée, sans modifier son fichier ni inc
 
 ### Sur Windows
 
-**Installation suspendue.** Ne lancez aucun installateur Windows de cette série. Consultez [l’avis de sécurité](docs/alerte-windows.md).
+1. Télécharge et installe d'abord [**FranceStudent IA pour Windows**](https://ia.francestudent.org/api/desktop/latest/windows). Si tu as encore **FranceStudent GPT**, son ancien nom, mets-la à jour.
+2. Télécharge [**FS-Plus-Setup.exe**](../../releases/download/v1.1.15/FS-Plus-Setup.exe) et lance-le.
+3. Ferme l'application, puis rouvre-la.
+
+Les réglages sont dans **Paramètres > Apparence**.
+
+**Désinstaller ou réinstaller :** relance `FS-Plus-Setup.exe`.
 
 ### Sur macOS
 
@@ -129,6 +135,6 @@ FranceStudent IA appartient à France Student et n'est pas inclus dans ce dépô
 
 | Système | Version disponible | Téléchargement | Mise à jour depuis une ancienne version |
 |---|---|---|---|
-| **Windows** | **Suspendu** | [Avis de sécurité](docs/alerte-windows.md) | Distribution et mises à jour suspendues dans ces sources |
-| **macOS** | **`v1.1.14`** | [FS-Plus-macOS.dmg](../../releases/download/v1.1.14/FS-Plus-macOS.dmg) | Mise à jour automatique in-app (`1.0.x` / `1.1.x` → `1.1.14` et futures) via `updates/fs-plus-mac.txt` signé |
-| **Linux** | **`v1.1.14`** | [FS-Plus-Linux-x86_64.tar.gz](../../releases/download/v1.1.14/FS-Plus-Linux-x86_64.tar.gz) | Pas d'auto-update intégrée ; mise à jour via `./install.sh` (remplacement atomique de `libfsplus.so`) |
+| **Windows** | **`v1.1.15`** | [FS-Plus-Setup.exe](../../releases/download/v1.1.15/FS-Plus-Setup.exe) | Mise à jour automatique in-app (`1.0.x` / `1.1.x` → `1.1.15` et futures) via `updates/fs-plus.txt` signé (build MSVC statique, sans `WebView2Loader.dll`) |
+| **macOS** | **`v1.1.15`** | [FS-Plus-macOS.dmg](../../releases/download/v1.1.15/FS-Plus-macOS.dmg) | Mise à jour automatique in-app (`1.0.x` / `1.1.x` → `1.1.15` et futures) via `updates/fs-plus-mac.txt` signé |
+| **Linux** | **`v1.1.15`** | [FS-Plus-Linux-x86_64.tar.gz](../../releases/download/v1.1.15/FS-Plus-Linux-x86_64.tar.gz) | Pas d'auto-update intégrée ; mise à jour via `./install.sh` (remplacement atomique de `libfsplus.so`) |
