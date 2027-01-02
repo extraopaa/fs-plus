@@ -600,6 +600,8 @@ dependencies = [
  "toml",
  "version_check",
 ]
+
+[[package]]
 name = "wit-bindgen"
 version = "0.57.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
