@@ -243,6 +243,7 @@
 
   function applyRoot() {
     const root = document.documentElement;
+    if (!root) return;
     if (enabled) {
       root.setAttribute(ATTR, 'on');
       if (!root.classList.contains('dark')) {
@@ -273,6 +274,7 @@
   }
 
   function sync() {
+    if (!document.documentElement || !document.body) return;
     mountSettings();
     const lang = currentLang();
     const langChanged = lang !== langSeen;
@@ -317,7 +319,9 @@
     } catch (_) {}
   }
 
-  if (enabled) {
+  // WebView2 peut exécuter ce fichier avant même la création de <html>.
+  // Dans ce cas, start() relit la préférence à la création du DOM.
+  if (enabled && document.documentElement) {
     document.documentElement.setAttribute(ATTR, 'on');
     if (!document.documentElement.classList.contains('dark')) {
       document.documentElement.classList.add('dark');

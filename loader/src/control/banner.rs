@@ -1,9 +1,9 @@
-//! Bandeau « L'IA contrôle ton PC » avec un bouton Arrêter, pendant que l'IA agit.
-//! Pilule sombre dessinée en douceur (coins arrondis, ombre, texte lissé), avec le pointeur
-//! bleu de l'IA, un halo qui respire et la touche Échap rappelée. Au-dessus des fenêtres,
-//! sans voler le focus, invisible dans les captures envoyées à l'IA.
-//! Un clic sur Arrêter coupe le contrôle du PC tout de suite.
+//! Bandeau compact style France Student affiché en haut de l'écran pendant que l'IA agit.
+//! Pilule sombre fine (#121216), point d'état vert qui respire, action en cours en direct,
+//! rappel discret « Échap ×2 » et bouton « Arrêter ». S'écarte automatiquement si le pointeur
+//! de l'IA s'approche du haut de l'écran. Invisible dans les captures envoyées à l'IA.
 
+use super::pointer;
 use std::cell::RefCell;
 use std::time::{Duration, Instant};
 use windows::core::{w, Result};
@@ -16,34 +16,24 @@ use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 /// Dimensions en pixels logiques (96 ppp), multipliées par l'échelle de l'écran.
-const PILL_W: f32 = 392.0;
-const PILL_H: f32 = 60.0;
+const PILL_W: f32 = 344.0;
+const PILL_H: f32 = 40.0;
 const PILL_R: f32 = PILL_H / 2.0;
 /// Marge autour de la pilule : place pour l'ombre portée.
-const PAD: f32 = 16.0;
-const PAD_BOTTOM: f32 = 20.0;
+const PAD: f32 = 12.0;
+const PAD_BOTTOM: f32 = 14.0;
 const PILL_X: f32 = PAD;
 const PILL_Y: f32 = PAD;
-const BUTTON_W: f32 = 96.0;
-const BUTTON_H: f32 = 36.0;
-const BUTTON_PAD: f32 = 12.0;
-const BADGE_R: f32 = 16.0;
-/// Texte à gauche : pastille (13 + 32) puis 11 d'écart.
-const TEXT_X: f32 = 56.0;
+const BUTTON_W: f32 = 72.0;
+const BUTTON_H: f32 = 26.0;
+const BUTTON_PAD: f32 = 7.0;
+const DOT_R: f32 = 4.0;
+const TITLE_X: f32 = 31.0;
+const TITLE_W: f32 = 166.0;
 const TITLE_H: f32 = 22.0;
-const KEYCAP_W: f32 = 60.0;
-const KEYCAP_H: f32 = 18.0;
-const SUB_W: f32 = 110.0;
-/// Flèche classique du pointeur, dans une boîte de 10,4 × 15,8.
-const ARROW: [(f32, f32); 7] = [
-    (0.0, 0.0),
-    (0.0, 13.2),
-    (3.4, 10.2),
-    (5.9, 15.8),
-    (8.5, 14.6),
-    (6.0, 9.1),
-    (10.4, 9.1),
-];
+const ESC_X: f32 = 202.0;
+const ESC_W: f32 = 56.0;
+const ESC_H: f32 = 18.0;
 
 #[derive(Clone, Copy)]
 struct Area {
@@ -74,10 +64,9 @@ struct Layout {
     w: i32,
     h: i32,
     pill: Area,
-    badge: (f32, f32, f32),
+    dot: (f32, f32, f32),
     title_box: (i32, i32, i32, i32),
-    keycap: Area,
-    sub_box: (i32, i32),
+    esc_box: (i32, i32, i32, i32),
     button: Area,
     button_box: (i32, i32, i32, i32),
 }
@@ -105,28 +94,23 @@ impl Layout {
                 (h * s).round().max(1.0) as i32,
             )
         };
-        let keycap_y = PILL_Y + 33.0;
-        let keycap = Area {
-            x0: (PILL_X + TEXT_X) * s,
-            y0: keycap_y * s,
-            x1: (PILL_X + TEXT_X + KEYCAP_W) * s,
-            y1: (keycap_y + KEYCAP_H) * s,
-        };
         Layout {
             scale: s,
             w: ((PILL_W + 2.0 * PAD) * s).round() as i32,
             h: ((PILL_H + PAD + PAD_BOTTOM) * s).round() as i32,
             pill,
-            badge: (
-                pill.x0 + 29.0 * s,
-                pill.y0 + PILL_H * 0.5 * s,
-                BADGE_R * s,
+            dot: (pill.x0 + 18.0 * s, pill.y0 + PILL_H * 0.5 * s, DOT_R * s),
+            title_box: box_of(
+                PILL_X + TITLE_X,
+                PILL_Y + (PILL_H - TITLE_H) * 0.5,
+                TITLE_W,
+                TITLE_H,
             ),
-            title_box: box_of(PILL_X + TEXT_X, PILL_Y + 10.0, 200.0, TITLE_H),
-            keycap,
-            sub_box: (
-                ((PILL_X + TEXT_X + KEYCAP_W + 7.0) * s).round() as i32,
-                (keycap_y * s).round() as i32,
+            esc_box: box_of(
+                PILL_X + ESC_X,
+                PILL_Y + (PILL_H - ESC_H) * 0.5,
+                ESC_W,
+                ESC_H,
             ),
             button,
             button_box: box_of(
@@ -144,7 +128,6 @@ impl Layout {
 }
 
 /// Texte dessiné une fois par GDI sur fond noir, puis lu comme masque de couverture.
-/// Le lissage gris donne un texte net, sans bavure de couleur, sur le calque transparent.
 struct Mask {
     w: i32,
     h: i32,
@@ -208,7 +191,7 @@ unsafe fn text_mask(
         right: w,
         bottom: h,
     };
-    let mut flags = DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX;
+    let mut flags = DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | DT_END_ELLIPSIS;
     if centered {
         flags |= DT_CENTER;
     }
@@ -230,67 +213,38 @@ unsafe fn text_mask(
     Mask { w, h, alpha }
 }
 
-/// Garde seulement les colonnes utiles du masque, pour centrer icône et texte ensemble.
-fn trim_x(mask: Mask) -> Mask {
-    let mut min = mask.w;
-    let mut max = -1;
-    for y in 0..mask.h {
-        for x in 0..mask.w {
-            if mask.alpha[(y * mask.w + x) as usize] > 4 {
-                min = min.min(x);
-                max = max.max(x);
-            }
-        }
-    }
-    if max < min {
-        return mask;
-    }
-    let w = max - min + 1;
-    let mut alpha = vec![0u8; (w * mask.h) as usize];
-    for y in 0..mask.h {
-        let src = (y * mask.w + min) as usize;
-        let dst = (y * w) as usize;
-        alpha[dst..dst + w as usize].copy_from_slice(&mask.alpha[src..src + w as usize]);
-    }
-    Mask {
-        w,
-        h: mask.h,
-        alpha,
-    }
-}
-
 struct Texts {
     title: Mask,
-    keycap: Mask,
-    sub: Mask,
+    esc: Mask,
     button: Mask,
 }
 
 impl Texts {
-    unsafe fn build(layout: &Layout) -> Self {
+    unsafe fn build(layout: &Layout, action: &str) -> Self {
         let s = layout.scale;
+        let (_, _, tw, th) = layout.title_box;
+        let (_, _, ew, eh) = layout.esc_box;
         let (_, _, bw, bh) = layout.button_box;
-        let px = |v: f32| (v * s).round().max(1.0) as i32;
+        let label = if action.trim().is_empty() {
+            "IA active"
+        } else {
+            action.trim()
+        };
         Texts {
-            title: text_mask(
-                "L'IA contrôle ton PC",
-                14.0 * s,
-                600,
-                px(200.0),
-                px(TITLE_H),
-                false,
-            ),
-            keycap: text_mask(
-                "Échap ×2",
-                10.5 * s,
-                600,
-                px(KEYCAP_W),
-                px(KEYCAP_H),
-                true,
-            ),
-            sub: text_mask("pour arrêter", 11.0 * s, 400, px(SUB_W), px(KEYCAP_H), false),
-            button: trim_x(text_mask("Arrêter", 13.5 * s, 600, bw, bh, true)),
+            title: text_mask(label, 12.5 * s, 600, tw, th, false),
+            esc: text_mask("Échap ×2", 10.5 * s, 500, ew, eh, true),
+            button: text_mask("Arrêter", 12.0 * s, 600, bw, bh, true),
         }
+    }
+
+    unsafe fn set_title(&mut self, layout: &Layout, action: &str) {
+        let (_, _, tw, th) = layout.title_box;
+        let label = if action.trim().is_empty() {
+            "IA active"
+        } else {
+            action.trim()
+        };
+        self.title = text_mask(label, 12.5 * layout.scale, 600, tw, th, false);
     }
 }
 
@@ -300,7 +254,6 @@ fn smooth(t: f32) -> f32 {
     t * t * (3.0 - 2.0 * t)
 }
 
-/// Distance signée à un rectangle arrondi (négative à l'intérieur).
 fn sd_round_rect(px: f32, py: f32, a: &Area, radius: f32) -> f32 {
     let cx = (a.x0 + a.x1) * 0.5;
     let cy = (a.y0 + a.y1) * 0.5;
@@ -375,22 +328,7 @@ fn draw_mask(
     }
 }
 
-fn in_polygon(x: f32, y: f32) -> bool {
-    let mut inside = false;
-    let mut j = ARROW.len() - 1;
-    for i in 0..ARROW.len() {
-        let (xi, yi) = ARROW[i];
-        let (xj, yj) = ARROW[j];
-        if (yi > y) != (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi {
-            inside = !inside;
-        }
-        j = i;
-    }
-    inside
-}
-
-/// Dessine la pilule entière dans un tampon de pixels prémultipliés (0xAARRGGBB).
-/// `phase` fait respirer le halo de la pastille.
+/// Dessine la pilule compacte France Student (alpha prémultiplié 0xAARRGGBB).
 fn render(layout: &Layout, texts: &Texts, hover: bool, pressed: bool, phase: f32) -> Vec<u32> {
     let w = layout.w;
     let h = layout.h;
@@ -401,49 +339,25 @@ fn render(layout: &Layout, texts: &Texts, hover: bool, pressed: bool, phase: f32
 
     // Ombre douce sous la pilule.
     let shadow_area = Area {
-        y0: pill.y0 + 3.0 * s,
-        y1: pill.y1 + 3.0 * s,
+        y0: pill.y0 + 2.5 * s,
+        y1: pill.y1 + 2.5 * s,
         ..pill
     };
-    let sigma = 8.0 * s;
+    let sigma = 6.0 * s;
     for py in 0..h {
         let y = py as f32 + 0.5;
-        if y < shadow_area.y0 - sigma * 2.4 || y > shadow_area.y1 + sigma * 2.4 {
+        if y < shadow_area.y0 - sigma * 2.2 || y > shadow_area.y1 + sigma * 2.2 {
             continue;
         }
         for px in 0..w {
             let x = px as f32 + 0.5;
             let d = sd_round_rect(x, y, &shadow_area, rad);
-            let a = 0.44 * smooth(0.5 - d / (sigma * 2.4));
+            let a = 0.42 * smooth(0.5 - d / (sigma * 2.2));
             over(&mut buf, (py * w + px) as usize, 0.0, 0.0, 0.0, a);
         }
     }
 
-    // Fond de la pilule : dégradé vertical sombre, légèrement translucide.
-    for py in 0..h {
-        let y = py as f32 + 0.5;
-        if y < pill.y0 - 1.0 || y > pill.y1 + 1.0 {
-            continue;
-        }
-        let t = ((y - pill.y0) / pill.h()).clamp(0.0, 1.0);
-        let r = 34.0 + (20.0 - 34.0) * t;
-        let g = 34.0 + (20.0 - 34.0) * t;
-        let b = 42.0 + (26.0 - 42.0) * t;
-        for px in 0..w {
-            let x = px as f32 + 0.5;
-            let c = cov(sd_round_rect(x, y, &pill, rad));
-            if c <= 0.0 {
-                continue;
-            }
-            let i = (py * w + px) as usize;
-            over(&mut buf, i, r, g, b, c * 0.97);
-            // Reflet discret sur le haut.
-            let gloss = (1.0 - ((y - pill.y0) / (pill.h() * 0.55))).clamp(0.0, 1.0);
-            over(&mut buf, i, 255.0, 255.0, 255.0, c * gloss * 0.055);
-        }
-    }
-
-    // Liseré clair de 1 px.
+    // Fond sombre France Student (#121216) + liseré fin 1 px.
     let thickness = 1.0 * s;
     for py in 0..h {
         let y = py as f32 + 0.5;
@@ -453,219 +367,64 @@ fn render(layout: &Layout, texts: &Texts, hover: bool, pressed: bool, phase: f32
         for px in 0..w {
             let x = px as f32 + 0.5;
             let d = sd_round_rect(x, y, &pill, rad);
-            let band = (thickness * 0.5 + 0.5 - (d + thickness * 0.5).abs()).clamp(0.0, 1.0);
-            if band > 0.0 {
-                over(
-                    &mut buf,
-                    (py * w + px) as usize,
-                    255.0,
-                    255.0,
-                    255.0,
-                    band * cov(d) * 0.15,
-                );
-            }
-        }
-    }
-
-    // Pastille bleue à gauche : halo qui respire, disque en dégradé, pointeur blanc.
-    let (bx, by, br) = layout.badge;
-    let pulse = 0.5 + 0.5 * phase.sin();
-    let reach = (11.0 + 2.0 * pulse) * s;
-    let outer = br + reach;
-    let k = 0.86 * s;
-    let ax = bx + 0.4 * s - 5.2 * k;
-    let ay = by + 0.3 * s - 7.9 * k;
-    for py in 0..h {
-        let y = py as f32 + 0.5;
-        if (y - by).abs() > outer {
-            continue;
-        }
-        for px in 0..w {
-            let x = px as f32 + 0.5;
-            if (x - bx).abs() > outer {
-                continue;
-            }
-            let dist = (x - bx).hypot(y - by);
-            let i = (py * w + px) as usize;
-            // Halo bleu doux autour de la pastille.
-            let halo = (1.0 - (dist - br) / reach).clamp(0.0, 1.0);
-            if halo > 0.0 {
-                over(
-                    &mut buf,
-                    i,
-                    59.0,
-                    130.0,
-                    246.0,
-                    halo * halo * (0.20 + 0.14 * pulse),
-                );
-            }
-            let c = cov(dist - br);
-            if c <= 0.0 {
-                continue;
-            }
-            let t = ((y - (by - br)) / (br * 2.0)).clamp(0.0, 1.0);
-            let r = 96.0 + (37.0 - 96.0) * t;
-            let g = 165.0 + (99.0 - 165.0) * t;
-            let b = 250.0 + (235.0 - 250.0) * t;
-            over(&mut buf, i, r, g, b, c);
-            let band = (0.5 * s + 0.5 - (dist - (br - 0.5 * s)).abs()).clamp(0.0, 1.0);
-            over(&mut buf, i, 255.0, 255.0, 255.0, band * c * 0.22);
-            // Flèche blanche du pointeur, lissée par suréchantillonnage.
-            let mut hits = 0;
-            for sy in 0..4 {
-                for sx in 0..4 {
-                    let ux = (x - 0.5 + (sx as f32 + 0.5) / 4.0 - ax) / k;
-                    let uy = (y - 0.5 + (sy as f32 + 0.5) / 4.0 - ay) / k;
-                    if in_polygon(ux, uy) {
-                        hits += 1;
-                    }
-                }
-            }
-            if hits > 0 {
-                over(
-                    &mut buf,
-                    i,
-                    255.0,
-                    255.0,
-                    255.0,
-                    (hits as f32 / 16.0) * c,
-                );
-            }
-        }
-    }
-
-    // Titre et rappel de la touche Échap (touche dessinée, puis texte).
-    let (tx, ty, _, _) = layout.title_box;
-    draw_mask(
-        &mut buf,
-        w,
-        h,
-        &texts.title,
-        tx,
-        ty,
-        (247.0, 247.0, 250.0),
-        1.0,
-    );
-    let kc = layout.keycap;
-    let krad = 6.0 * s;
-    let kt = 1.0 * s;
-    for py in 0..h {
-        let y = py as f32 + 0.5;
-        if y < kc.y0 - 1.0 || y > kc.y1 + 1.0 {
-            continue;
-        }
-        for px in 0..w {
-            let x = px as f32 + 0.5;
-            if x < kc.x0 - 1.0 || x > kc.x1 + 1.0 {
-                continue;
-            }
-            let d = sd_round_rect(x, y, &kc, krad);
             let c = cov(d);
             if c <= 0.0 {
                 continue;
             }
             let i = (py * w + px) as usize;
-            over(&mut buf, i, 255.0, 255.0, 255.0, c * 0.07);
-            let band = (kt * 0.5 + 0.5 - (d + kt * 0.5).abs()).clamp(0.0, 1.0);
-            over(
-                &mut buf,
-                i,
-                255.0,
-                255.0,
-                255.0,
-                band * c * 0.18,
-            );
+            over(&mut buf, i, 18.0, 18.0, 22.0, c * 0.94);
+            let band = (thickness * 0.5 + 0.5 - (d + thickness * 0.5).abs()).clamp(0.0, 1.0);
+            if band > 0.0 {
+                over(&mut buf, i, 255.0, 255.0, 255.0, band * c * 0.13);
+            }
         }
     }
-    draw_mask(
-        &mut buf,
-        w,
-        h,
-        &texts.keycap,
-        kc.x0.round() as i32,
-        kc.y0.round() as i32,
-        (228.0, 233.0, 243.0),
-        1.0,
-    );
-    let (sx, sy) = layout.sub_box;
-    draw_mask(
-        &mut buf,
-        w,
-        h,
-        &texts.sub,
-        sx,
-        sy,
-        (151.0, 158.0, 173.0),
-        1.0,
-    );
 
-    // Bouton Arrêter : icône carrée + texte, centrés ensemble.
+    // Point d'état vert (#22C55E) qui respire doucement.
+    let (dx, dy, dr) = layout.dot;
+    let pulse = 0.5 + 0.5 * phase.sin();
+    let halo_r = dr + (4.5 + 2.0 * pulse) * s;
+    for py in 0..h {
+        let y = py as f32 + 0.5;
+        if (y - dy).abs() > halo_r + 1.0 {
+            continue;
+        }
+        for px in 0..w {
+            let x = px as f32 + 0.5;
+            if (x - dx).abs() > halo_r + 1.0 {
+                continue;
+            }
+            let dist = (x - dx).hypot(y - dy);
+            let i = (py * w + px) as usize;
+            let halo = (1.0 - (dist - dr) / (halo_r - dr).max(1.0)).clamp(0.0, 1.0);
+            if halo > 0.0 {
+                over(&mut buf, i, 34.0, 197.0, 94.0, halo * halo * (0.26 + 0.16 * pulse));
+            }
+            let c = cov(dist - dr);
+            if c > 0.0 {
+                over(&mut buf, i, 34.0, 197.0, 94.0, c);
+            }
+        }
+    }
+
+    // Libellé en direct de l'action en cours.
+    let (tx, ty, _, _) = layout.title_box;
+    draw_mask(&mut buf, w, h, &texts.title, tx, ty, (244.0, 244.0, 246.0), 1.0);
+
+    // Rappel discret « Échap ×2 ».
+    let (ex, ey, _, _) = layout.esc_box;
+    draw_mask(&mut buf, w, h, &texts.esc, ex, ey, (113.0, 113.0, 122.0), 1.0);
+
+    // Bouton « Arrêter » compact, teinte rouge douce au repos, vif au survol.
     let button = layout.button;
     let b_rad = button.h() * 0.5;
-    let (fill, ink) = if pressed {
-        ((225.0, 29.0, 72.0), (255.0, 255.0, 255.0))
+    let (fill, border_a, ink) = if pressed {
+        ((190.0, 18.0, 60.0), 0.0, (255.0, 255.0, 255.0))
     } else if hover {
-        ((254.0, 226.0, 226.0), (190.0, 18.0, 60.0))
+        ((225.0, 29.0, 72.0), 0.0, (255.0, 255.0, 255.0))
     } else {
-        ((255.0, 255.0, 255.0), (17.0, 24.0, 39.0))
+        ((44.0, 20.0, 26.0), 0.34, (252.0, 165.0, 165.0))
     };
-    if hover || pressed {
-        // Lueur rosée autour du bouton, pour bien voir l'action d'arrêt.
-        let grow = 2.5 * s;
-        let glow_area = Area {
-            x0: button.x0 - grow,
-            y0: button.y0 - grow,
-            x1: button.x1 + grow,
-            y1: button.y1 + grow,
-        };
-        let gs = 5.0 * s;
-        for py in 0..h {
-            let y = py as f32 + 0.5;
-            if y < button.y0 - grow - gs * 2.2 || y > button.y1 + grow + gs * 2.2 {
-                continue;
-            }
-            for px in 0..w {
-                let x = px as f32 + 0.5;
-                if x < button.x0 - grow - gs * 2.2 || x > button.x1 + grow + gs * 2.2 {
-                    continue;
-                }
-                let d = sd_round_rect(x, y, &glow_area, b_rad + grow);
-                let a = smooth(0.5 - d / (gs * 2.2)) * if pressed { 0.24 } else { 0.32 };
-                over(
-                    &mut buf,
-                    (py * w + px) as usize,
-                    244.0,
-                    63.0,
-                    94.0,
-                    a,
-                );
-            }
-        }
-    } else {
-        // Ombre discrète sous le bouton blanc.
-        let sh_area = Area {
-            y0: button.y0 + 1.5 * s,
-            y1: button.y1 + 1.5 * s,
-            ..button
-        };
-        let ss = 2.4 * s;
-        let reach_y = 3.0 * s + ss * 2.2;
-        for py in 0..h {
-            let y = py as f32 + 0.5;
-            if (y - (button.y0 + button.h() * 0.5)).abs() > button.h() * 0.5 + reach_y {
-                continue;
-            }
-            for px in 0..w {
-                let x = px as f32 + 0.5;
-                if x < button.x0 - reach_y || x > button.x1 + reach_y {
-                    continue;
-                }
-                let d = sd_round_rect(x, y, &sh_area, b_rad);
-                let a = smooth(0.5 - d / (ss * 2.2)) * 0.32;
-                over(&mut buf, (py * w + px) as usize, 0.0, 0.0, 0.0, a);
-            }
-        }
-    }
     for py in 0..h {
         let y = py as f32 + 0.5;
         if y < button.y0 - 1.0 || y > button.y1 + 1.0 {
@@ -673,6 +432,9 @@ fn render(layout: &Layout, texts: &Texts, hover: bool, pressed: bool, phase: f32
         }
         for px in 0..w {
             let x = px as f32 + 0.5;
+            if x < button.x0 - 1.0 || x > button.x1 + 1.0 {
+                continue;
+            }
             let d = sd_round_rect(x, y, &button, b_rad);
             let c = cov(d);
             if c <= 0.0 {
@@ -680,53 +442,14 @@ fn render(layout: &Layout, texts: &Texts, hover: bool, pressed: bool, phase: f32
             }
             let i = (py * w + px) as usize;
             over(&mut buf, i, fill.0, fill.1, fill.2, c);
-            if hover || pressed {
-                let band = (0.5 * s + 0.5 - (d + 0.5 * s).abs()).clamp(0.0, 1.0);
-                over(&mut buf, i, 255.0, 255.0, 255.0, band * c * 0.22);
+            if border_a > 0.0 {
+                let band = (thickness * 0.5 + 0.5 - (d + thickness * 0.5).abs()).clamp(0.0, 1.0);
+                over(&mut buf, i, 244.0, 63.0, 94.0, band * c * border_a);
             }
         }
     }
-    // Icône carrée d'arrêt et texte du bouton, centrés ensemble.
-    let icon_w = 9.0 * s;
-    let icon_gap = 6.0 * s;
-    let total = icon_w + icon_gap + texts.button.w as f32;
-    let start_x = (button.x0 + button.x1) * 0.5 - total * 0.5;
-    let cy = (button.y0 + button.y1) * 0.5;
-    let icon_area = Area {
-        x0: start_x,
-        y0: cy - icon_w * 0.5,
-        x1: start_x + icon_w,
-        y1: cy + icon_w * 0.5,
-    };
-    let i_rad = 2.2 * s;
-    for py in 0..h {
-        let y = py as f32 + 0.5;
-        if y < icon_area.y0 - 1.0 || y > icon_area.y1 + 1.0 {
-            continue;
-        }
-        for px in 0..w {
-            let x = px as f32 + 0.5;
-            if x < icon_area.x0 - 1.0 || x > icon_area.x1 + 1.0 {
-                continue;
-            }
-            let c = cov(sd_round_rect(x, y, &icon_area, i_rad));
-            if c > 0.0 {
-                over(&mut buf, (py * w + px) as usize, ink.0, ink.1, ink.2, c * 0.95);
-            }
-        }
-    }
-    let (text_x, btn_top, _, _) = layout.button_box;
-    let _ = text_x;
-    draw_mask(
-        &mut buf,
-        w,
-        h,
-        &texts.button,
-        (start_x + icon_w + icon_gap).round() as i32,
-        btn_top,
-        ink,
-        1.0,
-    );
+    let (bx, by, _, _) = layout.button_box;
+    draw_mask(&mut buf, w, h, &texts.button, bx, by, ink, 1.0);
 
     buf
 }
@@ -745,6 +468,7 @@ struct Ui {
     bits: *mut core::ffi::c_void,
     layout: Layout,
     texts: Texts,
+    last_action: String,
     hand: HCURSOR,
     arrow: HCURSOR,
     hover: bool,
@@ -761,7 +485,6 @@ fn with_ui<R>(f: impl FnOnce(&mut Ui) -> R) -> Option<R> {
     UI.with(|cell| cell.borrow_mut().as_mut().map(f))
 }
 
-/// Envoie les pixels du tampon à la fenêtre calque (alpha prémultiplié).
 unsafe fn present(ui: &Ui) {
     if ui.bits.is_null() {
         return;
@@ -891,7 +614,6 @@ unsafe extern "system" fn proc(
             .unwrap_or(false);
             redraw();
             if clicked {
-                // Arrêt immédiat ; le bandeau se cache au tour suivant.
                 super::stop("stopped");
                 let _ = ShowWindow(window, SW_HIDE);
             }
@@ -905,11 +627,22 @@ unsafe extern "system" fn proc(
     }
 }
 
+unsafe fn work_area() -> RECT {
+    let mut area = RECT::default();
+    let _ = SystemParametersInfoW(
+        SPI_GETWORKAREA,
+        0,
+        Some(&mut area as *mut _ as *mut core::ffi::c_void),
+        SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+    );
+    area
+}
+
 unsafe fn run() -> Result<()> {
     let _ = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     let dpi = GetDpiForSystem().max(96);
     let layout = Layout::new(dpi as f32 / 96.0);
-    let texts = Texts::build(&layout);
+    let texts = Texts::build(&layout, "");
 
     let instance: HINSTANCE = GetModuleHandleW(None)?.into();
     let arrow = LoadCursorW(None, IDC_ARROW).unwrap_or_default();
@@ -936,7 +669,6 @@ unsafe fn run() -> Result<()> {
         Some(instance),
         None,
     )?;
-    // Hors des captures envoyées à l'IA, comme l'anneau de la souris.
     let _ = SetWindowDisplayAffinity(window, WDA_EXCLUDEFROMCAPTURE);
 
     let dc = CreateCompatibleDC(None);
@@ -962,6 +694,7 @@ unsafe fn run() -> Result<()> {
             bits,
             layout,
             texts,
+            last_action: String::new(),
             hand,
             arrow,
             hover: false,
@@ -974,29 +707,33 @@ unsafe fn run() -> Result<()> {
     let started = Instant::now();
     let mut last_frame = Instant::now() - Duration::from_secs(1);
     let mut shown = false;
+    let mut cur_x = 0.0f32;
+    let mut base_y = 0i32;
+
     loop {
         let mut message = MSG::default();
         while PeekMessageW(&mut message, None, 0, 0, PM_REMOVE).as_bool() {
             let _ = TranslateMessage(&message);
             DispatchMessageW(&message);
         }
-        let wanted = super::status() == "ready" && super::ring::active();
+        let wanted = super::status() == "ready";
         if wanted != shown {
             if wanted {
-                let mut area = RECT::default();
-                let _ = SystemParametersInfoW(
-                    SPI_GETWORKAREA,
-                    0,
-                    Some(&mut area as *mut _ as *mut core::ffi::c_void),
-                    SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
-                );
+                let area = work_area();
                 let x = area.left + (area.right - area.left - layout.w).max(0) / 2;
-                let y = area.top;
+                let y = area.top + (4.0 * layout.scale).round() as i32;
+                cur_x = x as f32;
+                base_y = y;
+                let action = super::current_action();
                 let _ = with_ui(|ui| {
                     ui.hover = false;
                     ui.pressed = false;
                     ui.pos = POINT { x, y };
-                    ui.phase = started.elapsed().as_secs_f32() * std::f32::consts::TAU / 2.4;
+                    if ui.last_action != action {
+                        ui.texts.set_title(&ui.layout, &action);
+                        ui.last_action = action;
+                    }
+                    ui.phase = started.elapsed().as_secs_f32() * std::f32::consts::TAU / 2.2;
                     present(ui);
                 });
                 let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW;
@@ -1008,12 +745,49 @@ unsafe fn run() -> Result<()> {
             shown = wanted;
             last_frame = Instant::now();
         }
-        if shown && last_frame.elapsed() >= Duration::from_millis(66) {
-            let _ = with_ui(|ui| {
-                ui.phase = started.elapsed().as_secs_f32() * std::f32::consts::TAU / 2.4;
-                present(ui);
-            });
-            last_frame = Instant::now();
+        if shown {
+            // Auto-esquive : si le pointeur de l'IA approche du bandeau centré, il glisse sur le côté.
+            let area = work_area();
+            let center_x = area.left + (area.right - area.left - layout.w).max(0) / 2;
+            let margin = (32.0 * layout.scale).round() as i32;
+            let edge_pad = (16.0 * layout.scale).round() as i32;
+            let ptr = pointer::get();
+            let near_banner = ptr.y <= base_y + layout.h + margin
+                && ptr.x >= center_x - margin
+                && ptr.x <= center_x + layout.w + margin;
+            let target_x = if near_banner {
+                let mid = (area.left + area.right) / 2;
+                if ptr.x < mid {
+                    (area.right - layout.w - edge_pad).max(area.left)
+                } else {
+                    (area.left + edge_pad).min(area.right - layout.w)
+                }
+            } else {
+                center_x
+            };
+            let prev_x = cur_x.round() as i32;
+            cur_x += (target_x as f32 - cur_x) * 0.28;
+            let next_x = cur_x.round() as i32;
+            let moved = next_x != prev_x;
+
+            let action = super::current_action();
+            let action_changed = with_ui(|ui| ui.last_action != action).unwrap_or(false);
+
+            if moved || action_changed || last_frame.elapsed() >= Duration::from_millis(66) {
+                let _ = with_ui(|ui| {
+                    ui.pos = POINT {
+                        x: next_x,
+                        y: base_y,
+                    };
+                    if ui.last_action != action {
+                        ui.texts.set_title(&ui.layout, &action);
+                        ui.last_action = action;
+                    }
+                    ui.phase = started.elapsed().as_secs_f32() * std::f32::consts::TAU / 2.2;
+                    present(ui);
+                });
+                last_frame = Instant::now();
+            }
         }
         std::thread::sleep(Duration::from_millis(22));
     }
@@ -1030,8 +804,8 @@ mod tests {
             ((layout.button.x0 + layout.button.x1) * 0.5) as i32,
             ((layout.button.y0 + layout.button.y1) * 0.5) as i32,
         ));
-        assert!(!layout.hit_button(80, 45));
-        let texts = unsafe { Texts::build(&layout) };
+        assert!(!layout.hit_button(40, 30));
+        let texts = unsafe { Texts::build(&layout, "Clic sur \"Save\"") };
         for (name, hover, pressed, phase) in [
             ("normal", false, false, 0.0),
             ("hover", true, false, 1.6),
@@ -1040,11 +814,12 @@ mod tests {
             let buf = render(&layout, &texts, hover, pressed, phase);
             assert_eq!(buf.len(), (layout.w * layout.h) as usize);
             let pill_alpha = (buf[(layout.h / 2 * layout.w + layout.w / 2) as usize] >> 24) & 0xff;
-            assert!(pill_alpha > 220, "{name}: pilule pas dessinée ({pill_alpha})");
-            let bx = (layout.badge.0 as i32).clamp(0, layout.w - 1);
-            let by = (layout.badge.1 as i32).clamp(0, layout.h - 1);
-            let badge = buf[(by * layout.w + bx) as usize];
-            assert!(badge & 0xff > 120, "{name}: pastille pas dessinée");
+            assert!(pill_alpha > 210, "{name}: pilule pas dessinée ({pill_alpha})");
+            let dx = (layout.dot.0 as i32).clamp(0, layout.w - 1);
+            let dy = (layout.dot.1 as i32).clamp(0, layout.h - 1);
+            let dot = buf[(dy * layout.w + dx) as usize];
+            let g = (dot >> 8) & 0xff;
+            assert!(g > 140, "{name}: point d'état vert pas dessiné ({g})");
         }
     }
 }

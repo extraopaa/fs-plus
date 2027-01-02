@@ -92,10 +92,12 @@
     if (!Number.isFinite(id) || id === 0) return null;
     const full = String(raw.label ?? raw.name ?? raw.displayName ?? raw.title ?? raw.apiId ?? `Modèle ${id}`).trim();
     const apiId = String(raw.apiId ?? raw.slug ?? raw.model ?? raw.code ?? '').trim();
-    const hay = `${full} ${apiId} ${raw.provider ?? ''}`.toLowerCase();
+    const kind = String(raw.type ?? raw.category ?? raw.modality ?? raw.capability ?? '').toLowerCase();
+    const hay = `${full} ${apiId} ${raw.provider ?? ''} ${kind}`.toLowerCase();
+    const isImage = /dall[- ]?e|gpt[- ]?image|imagen|flux|ideogram|midjourney|recraft|seedream|nano[- ]?banana|stable[- ]?diffusion|sdxl|aurora|grok[- ]?image|image[-_ ]?gen/.test(hay) || (kind.includes('image') && !/vision|multimodal/.test(kind));
     let family = 'other';
     if (/claude|anthropic|haiku|sonnet|opus/.test(hay) || (id <= -2000 && id > -3000)) family = 'claude';
-    else if (/gpt|openai|\bo[134]\b|codex|luna|sol|astra|terra/.test(hay) || (id <= -1000 && id > -2000)) family = 'chatgpt';
+    else if (/gpt|openai|\bo[134]\b|codex|luna|sol|astra|terra|dall[- ]?e/.test(hay) || (id <= -1000 && id > -2000)) family = 'chatgpt';
     else if (/mistral|ministral|codestral|devstral|mixtral|pixtral/.test(hay) || (id <= -4000 && id > -5000)) family = 'mistral';
     let tier = 'sonnet';
     if (/haiku|mini|nano|small|flash|lite|luna|ministral|fast|instant|8b|14b/.test(hay)) tier = 'haiku';
@@ -104,8 +106,8 @@
     const verMatch = /(\d+(?:[.-]\d+)?)/.exec(full) || /(\d+(?:[.-]\d+)?)/.exec(apiId);
     const score = verMatch ? Number(verMatch[1].replace('-', '.')) || 1 : 1;
     const shortLabel = full.replace(/^Claude\s+/i, '').trim() || full;
-    const tools = typeof raw.supportsTools === 'boolean' ? raw.supportsTools : (family === 'claude' || family === 'chatgpt');
-    return { id, apiId, label: shortLabel, full, family, tier, score, tools, discovered: !SEED_MODELS.some((s) => s.id === id) };
+    const tools = isImage ? false : (typeof raw.supportsTools === 'boolean' ? raw.supportsTools : (family === 'claude' || family === 'chatgpt'));
+    return { id, apiId, label: shortLabel, full, family, tier, score, tools, isImage, discovered: !SEED_MODELS.some((s) => s.id === id) };
   };
 
   const registerModels = (items) => {
@@ -122,12 +124,13 @@
   };
 
   const listModels = () => [...MODEL_REGISTRY.values()];
+  const listImageModels = () => listModels().filter((m) => m.isImage);
   const discoveredCount = () => listModels().filter((m) => m.discovered).length;
   const modelById = (id) => MODEL_REGISTRY.get(Number(id)) || null;
 
   /// Renvoie le meilleur modèle disponible (le plus récent) pour un niveau (haiku/sonnet/opus) et une famille.
   const bestModelFor = (tier, family = 'auto', needTools = false) => {
-    const all = listModels();
+    const all = listModels().filter((m) => !m.isImage);
     const fam = String(family || 'auto').toLowerCase();
     const pool = fam === 'auto' ? all : all.filter((m) => m.family === fam);
     const pickFrom = (list) => {
@@ -1123,6 +1126,7 @@
     classifyModel,
     registerModels,
     listModels,
+    listImageModels,
     discoveredCount,
     bestModelFor,
     tierRoster,

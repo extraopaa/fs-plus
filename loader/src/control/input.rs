@@ -11,13 +11,11 @@ use windows::Win32::System::DataExchange::{
     CloseClipboard, EmptyClipboard, GetClipboardData, OpenClipboard, SetClipboardData,
 };
 use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
+use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 const STEP: Duration = Duration::from_millis(8);
-const MK_LBUTTON: usize = 0x0001;
-const MK_RBUTTON: usize = 0x0002;
-const MK_MBUTTON: usize = 0x0010;
 const TERMINALS: [&str; 17] = [
     "windowsterminal",
     "openconsole",
@@ -129,26 +127,76 @@ fn client(window: HWND, p: POINT) -> (i32, i32) {
     (c.x, c.y)
 }
 
-/// Met la fenêtre au premier plan, comme un vrai clic, pour que le clavier aille ensuite
-/// dans la bonne fenêtre. La souris de la personne ne bouge pas.
+/// Met la fenêtre au premier plan proprement (AttachThreadInput + BringWindowToTop),
+/// sans envoyer de touche Alt qui ouvre les barres de menu.
 fn front(window: HWND) -> Outcome<()> {
     unsafe {
         if IsIconic(window).as_bool() {
             let _ = ShowWindow(window, SW_RESTORE);
         }
         if GetForegroundWindow() != window {
-            if !SetForegroundWindow(window).as_bool() || GetForegroundWindow() != window {
-                // Windows n'accepte qu'après une touche venue de nous.
-                send(&[stroke(VK_MENU, false), stroke(VK_MENU, true)])?;
+            let _ = SetForegroundWindow(window);
+            if GetForegroundWindow() != window {
+                let fg = GetForegroundWindow();
+                let fg_thread = GetWindowThreadProcessId(fg, None);
+                let cur_thread = GetCurrentThreadId();
+                let attached = fg_thread != 0
+                    && fg_thread != cur_thread
+                    && AttachThreadInput(cur_thread, fg_thread, true).as_bool();
+                let _ = BringWindowToTop(window);
                 let _ = SetForegroundWindow(window);
+                if attached {
+                    let _ = AttachThreadInput(cur_thread, fg_thread, false);
+                }
             }
-            std::thread::sleep(Duration::from_millis(150));
+            std::thread::sleep(Duration::from_millis(90));
         }
         if GetForegroundWindow() != window {
             return Err("Windows kept another window in front. Click its taskbar button.".into());
         }
     }
     Ok(())
+}
+
+/// Coordonnées écran normalisées sur le bureau virtuel [0..65535] pour SendInput.
+fn mouse_abs(p: POINT) -> (i32, i32) {
+    let vx = unsafe { GetSystemMetrics(SM_XVIRTUALSCREEN) };
+    let vy = unsafe { GetSystemMetrics(SM_YVIRTUALSCREEN) };
+    let vw = unsafe { GetSystemMetrics(SM_CXVIRTUALSCREEN) }.max(2);
+    let vh = unsafe { GetSystemMetrics(SM_CYVIRTUALSCREEN) }.max(2);
+    let nx = (((p.x - vx) as f64 * 65535.0) / (vw - 1) as f64)
+        .round()
+        .clamp(0.0, 65535.0) as i32;
+    let ny = (((p.y - vy) as f64 * 65535.0) / (vh - 1) as f64)
+        .round()
+        .clamp(0.0, 65535.0) as i32;
+    (nx, ny)
+}
+
+fn mouse_input(dx: i32, dy: i32, data: u32, flags: MOUSE_EVENT_FLAGS) -> INPUT {
+    INPUT {
+        r#type: INPUT_MOUSE,
+        Anonymous: INPUT_0 {
+            mi: MOUSEINPUT {
+                dx,
+                dy,
+                mouseData: data,
+                dwFlags: flags,
+                ..Default::default()
+            },
+        },
+    }
+}
+
+/// Exécute un geste SendInput puis remet instantanément la souris réelle à sa place.
+fn with_cursor_restore<F: FnOnce() -> Outcome<()>>(f: F) -> Outcome<()> {
+    let mut saved = POINT::default();
+    let has_saved = unsafe { GetCursorPos(&mut saved) }.is_ok();
+    let result = f();
+    if has_saved {
+        let _ = unsafe { SetCursorPos(saved.x, saved.y) };
+    }
+    result
 }
 
 fn move_to(window: HWND, p: POINT, flags: usize) -> Outcome<()> {
@@ -166,10 +214,10 @@ pub fn hover(p: POINT) -> Outcome<()> {
 }
 
 pub fn click(p: POINT, button: &str, count: i32) -> Outcome<()> {
-    let (down, up, dbl, flag) = match button {
-        "left" => (WM_LBUTTONDOWN, WM_LBUTTONUP, Some(WM_LBUTTONDBLCLK), MK_LBUTTON),
-        "right" => (WM_RBUTTONDOWN, WM_RBUTTONUP, None, MK_RBUTTON),
-        "middle" => (WM_MBUTTONDOWN, WM_MBUTTONUP, None, MK_MBUTTON),
+    let (down_flag, up_flag, is_right) = match button {
+        "left" => (MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, false),
+        "right" => (MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP, true),
+        "middle" => (MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP, false),
         _ => return Err("button must be left, right or middle.".into()),
     };
     target(p)?;
@@ -179,31 +227,34 @@ pub fn click(p: POINT, button: &str, count: i32) -> Outcome<()> {
     let root = unsafe { GetAncestor(window, GA_ROOT) };
     front(root)?;
     let window = target(p)?;
-    if elements::modern(window) {
-        // Application moderne : l'accessibilité fait le clic, sans la souris réelle.
+    if elements::modern(window) && button == "left" && count == 1 {
+        // Application moderne : on tente l'accessibilité sans toucher la souris réelle.
         if elements::tap(p, button, count)? {
+            ring::pulse_kind(false);
             return Ok(());
         }
     }
-    let (x, y) = client(window, p);
-    let at = lp(x, y);
     let count = count.clamp(1, 3);
-    // Survol avant le clic : certains boutons s'allument au passage.
-    post(window, WM_MOUSEMOVE, 0, at)?;
-    std::thread::sleep(Duration::from_millis(20));
-    for n in 0..count {
-        allowed()?;
-        let message = if n > 0 { dbl.unwrap_or(down) } else { down };
-        ring::pulse();
-        post(window, message, flag, at)?;
-        std::thread::sleep(Duration::from_millis(40));
-        post(window, up, 0, at)?;
-        std::thread::sleep(Duration::from_millis(60));
-    }
-    Ok(())
+    let (nx, ny) = mouse_abs(p);
+    let abs_move = MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK;
+    with_cursor_restore(|| {
+        send(&[mouse_input(nx, ny, 0, abs_move)])?;
+        std::thread::sleep(Duration::from_millis(12));
+        for n in 0..count {
+            allowed()?;
+            ring::pulse_kind(is_right);
+            send(&[mouse_input(nx, ny, 0, abs_move | down_flag)])?;
+            std::thread::sleep(Duration::from_millis(24));
+            send(&[mouse_input(nx, ny, 0, abs_move | up_flag)])?;
+            if n + 1 < count {
+                std::thread::sleep(Duration::from_millis(45));
+            }
+        }
+        Ok(())
+    })
 }
 
-/// Bouton gauche enfoncé le long du chemin. Il est toujours relâché.
+/// Bouton gauche enfoncé le long du chemin (fonctionne sur toutes les apps). Il est toujours relâché.
 pub fn drag(path: &[POINT]) -> Outcome<()> {
     let [first, rest @ ..] = path else {
         return Err("path needs at least two points.".into());
@@ -216,58 +267,54 @@ pub fn drag(path: &[POINT]) -> Outcome<()> {
     let window = target(*first)?;
     let root = unsafe { GetAncestor(window, GA_ROOT) };
     front(root)?;
-    let window = target(*first)?;
-    if elements::modern(window) {
-        return Err(
-            "This app does not accept the AI pointer for dragging. Use click, scroll or keys instead."
-                .into(),
-        );
-    }
-    let (x, y) = client(window, *first);
-    post(window, WM_MOUSEMOVE, 0, lp(x, y))?;
-    std::thread::sleep(Duration::from_millis(30));
-    ring::pulse();
-    post(window, WM_LBUTTONDOWN, MK_LBUTTON, lp(x, y))?;
-    std::thread::sleep(Duration::from_millis(60));
-    let moved = (|| -> Outcome<()> {
-        for point in rest {
-            // Le pointeur de l'IA suit le chemin ; la fenêtre reçoit les déplacements.
-            let from = pointer::get();
-            let distance = ((point.x - from.x) as f64).hypot((point.y - from.y) as f64);
-            let steps = (distance / 22.0).clamp(1.0, 45.0) as i32;
-            for i in 1..=steps {
-                allowed()?;
-                let t = i as f64 / steps as f64;
-                let t = t * t * (3.0 - 2.0 * t);
-                let at = |a: i32, b: i32| a + ((b - a) as f64 * t).round() as i32;
-                let now = POINT {
-                    x: at(from.x, point.x),
-                    y: at(from.y, point.y),
-                };
-                pointer::set(now);
-                let (cx, cy) = client(window, now);
-                post(window, WM_MOUSEMOVE, MK_LBUTTON, lp(cx, cy))?;
-                std::thread::sleep(STEP);
+    target(*first)?;
+    let abs_move = MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK;
+    with_cursor_restore(|| {
+        let (fx, fy) = mouse_abs(*first);
+        send(&[mouse_input(fx, fy, 0, abs_move)])?;
+        std::thread::sleep(Duration::from_millis(20));
+        ring::pulse_kind(false);
+        send(&[mouse_input(fx, fy, 0, abs_move | MOUSEEVENTF_LEFTDOWN)])?;
+        std::thread::sleep(Duration::from_millis(40));
+        let moved = (|| -> Outcome<()> {
+            for point in rest {
+                let from = pointer::get();
+                let distance = ((point.x - from.x) as f64).hypot((point.y - from.y) as f64);
+                let steps = (distance / 22.0).clamp(1.0, 45.0) as i32;
+                for i in 1..=steps {
+                    allowed()?;
+                    let t = i as f64 / steps as f64;
+                    let t = t * t * (3.0 - 2.0 * t);
+                    let at = |a: i32, b: i32| a + ((b - a) as f64 * t).round() as i32;
+                    let now = POINT {
+                        x: at(from.x, point.x),
+                        y: at(from.y, point.y),
+                    };
+                    pointer::set(now);
+                    let (nx, ny) = mouse_abs(now);
+                    send(&[mouse_input(nx, ny, 0, abs_move)])?;
+                    std::thread::sleep(STEP);
+                }
+                pointer::set(*point);
             }
-            pointer::set(*point);
-        }
+            Ok(())
+        })();
+        std::thread::sleep(Duration::from_millis(40));
+        let last = *path.last().unwrap_or(first);
+        let (lx, ly) = mouse_abs(last);
+        let up = send(&[mouse_input(lx, ly, 0, abs_move | MOUSEEVENTF_LEFTUP)]);
+        moved?;
+        up?;
         Ok(())
-    })();
-    std::thread::sleep(Duration::from_millis(60));
-    let last = *path.last().unwrap_or(first);
-    let (lx, ly) = client(window, last);
-    let up = post(window, WM_LBUTTONUP, 0, lp(lx, ly));
-    moved?;
-    up?;
-    Ok(())
+    })
 }
 
 pub fn scroll(p: POINT, direction: &str, amount: i32) -> Outcome<()> {
-    let (message, sign) = match direction {
-        "up" => (WM_MOUSEWHEEL, 120i16),
-        "down" => (WM_MOUSEWHEEL, -120),
-        "right" => (WM_MOUSEHWHEEL, 120),
-        "left" => (WM_MOUSEHWHEEL, -120),
+    let (flag, delta): (MOUSE_EVENT_FLAGS, i32) = match direction {
+        "up" => (MOUSEEVENTF_WHEEL, 120),
+        "down" => (MOUSEEVENTF_WHEEL, -120),
+        "right" => (MOUSEEVENTF_HWHEEL, 120),
+        "left" => (MOUSEEVENTF_HWHEEL, -120),
         _ => return Err("direction must be up, down, left or right.".into()),
     };
     target(p)?;
@@ -282,15 +329,17 @@ pub fn scroll(p: POINT, direction: &str, amount: i32) -> Outcome<()> {
             return Ok(());
         }
     }
-    // La fenêtre sous le point reçoit la molette (coordonnées écran dans lParam).
-    let at = lp(p.x, p.y);
-    let delta = ((sign as u16 as usize) << 16) & 0xffff_ffff;
-    for _ in 0..amount.clamp(1, 30) {
-        allowed()?;
-        post(window, message, delta, at)?;
-        std::thread::sleep(Duration::from_millis(30));
-    }
-    Ok(())
+    let (nx, ny) = mouse_abs(p);
+    let abs_move = MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK;
+    with_cursor_restore(|| {
+        send(&[mouse_input(nx, ny, 0, abs_move)])?;
+        for _ in 0..amount.clamp(1, 30) {
+            allowed()?;
+            send(&[mouse_input(nx, ny, delta as u32, flag)])?;
+            std::thread::sleep(Duration::from_millis(24));
+        }
+        Ok(())
+    })
 }
 
 fn key(code: u16, scan: u16, flags: KEYBD_EVENT_FLAGS) -> INPUT {

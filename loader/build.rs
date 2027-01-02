@@ -70,6 +70,10 @@ fn main() {
     println!("cargo:rerun-if-changed=../loader/src/mcp.js");
     println!("cargo:rerun-if-changed=../loader/src/appqueue.js");
     println!("cargo:rerun-if-changed=../loader/src/import.js");
+    println!("cargo:rerun-if-changed=../vendor/markdown-it/markdown-it.min.js");
+    println!("cargo:rerun-if-changed=../loader/src/docs.js");
+    println!("cargo:rerun-if-changed=../loader/src/remote.js");
+    println!("cargo:rerun-if-changed=../loader/src/mobile.html");
     println!("cargo:rerun-if-changed=src/shim.js");
     println!("cargo:rerun-if-changed=src/work/work.css");
     println!("cargo:rerun-if-changed=src/work/colocs.css");
@@ -129,6 +133,8 @@ fn main() {
         .replace("/*WORK*/", &guard("mode Work", &work))
         .replace("/*QUEUE*/", &guard("file app", &read(Path::new("../loader/src/appqueue.js"))))
         .replace("/*IMPORT*/", &guard("import", &read(Path::new("../loader/src/import.js"))))
+        .replace("/*DOCS*/", &guard("documents", &read(Path::new("../loader/src/docs.js")).replace("/*MARKDOWN_IT*/", &read(Path::new("../vendor/markdown-it/markdown-it.min.js")))))
+        .replace("/*REMOTE*/", &guard("télécommande", &read(Path::new("../loader/src/remote.js"))))
         .replace("/*MODULE*/", &read(&module))
         .replace("/*GLUE*/", &read(&glue));
     fs::write(

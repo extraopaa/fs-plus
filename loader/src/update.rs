@@ -5,8 +5,10 @@
 //! qu'après l'accord de la personne, s'il correspond à l'empreinte affichée, et
 //! jamais pour une version plus ancienne. Il sert au démarrage suivant.
 
+use crate::windows_files::{self, FILE, MAX_SIZE};
 use core::ffi::c_void;
 use ed25519_dalek::{Signature, VerifyingKey};
+use semver::Version;
 use sha2::{Digest, Sha256};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::{fs, path::PathBuf, sync::Mutex, time::Duration};
@@ -20,8 +22,6 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 const URL: &str = include_str!("../update-url.txt");
 /// Clé publique, seule capable de valider une version.
 const KEY: &str = include_str!("../release.pub");
-const FILE: &str = "msimg32.dll";
-const MAX_SIZE: usize = 30 << 20;
 
 type Outcome<T> = Result<T, String>;
 
@@ -30,7 +30,7 @@ type Outcome<T> = Result<T, String>;
 struct Offer {
     version: String,
     hash: String,
-    /// Page qui présente les changements et le code.
+    /// Page de la version, couverte par la signature.
     page: String,
     /// Corps de la release GitHub, facultatif, pour la carte de mise à jour.
     notes: String,
@@ -130,8 +130,11 @@ fn set(status: &'static str) {
 
 /// Au démarrage de l'application.
 pub fn begin() {
-    if let Some(old) = target().map(|f| f.with_extension("dll.old")) {
-        let _ = fs::remove_file(old);
+    crate::log::line(&format!("FS Plus {VERSION} démarré"));
+    if let Some(dir) = app_folder() {
+        if windows_files::cleanup_backup(&dir).is_err() {
+            crate::log::line("mise à jour : sauvegarde conservée, vérification requise");
+        }
     }
     if auto() {
         check(Duration::from_secs(3), false);
@@ -146,8 +149,8 @@ fn background(work: fn(bool) -> &'static str, delay: Duration, asked: bool) {
     std::thread::spawn(move || {
         std::thread::sleep(delay);
         let end = std::panic::catch_unwind(|| work(asked)).unwrap_or("error");
-        BUSY.store(false, Relaxed);
         set(end);
+        BUSY.store(false, Relaxed);
     });
 }
 
@@ -156,16 +159,29 @@ pub fn check(delay: Duration, asked: bool) {
     background(look, delay, asked);
 }
 
+/// Force la vérification et propose la dernière version signée même si déjà installée ou ignorée.
+pub fn force_check() {
+    background(look_forced, Duration::ZERO, true);
+}
+
 /// Installe la version affichée. Appelé seulement après un accord explicite.
 pub fn install() {
-    if offer().is_some() {
-        background(|_| fetch(), Duration::ZERO, true);
+    if matches!(status(), "available" | "failed" | "skipped") {
+        background(|_| match offer() {
+            Some(new) if confirm(&new) => fetch(&new),
+            Some(_) => "available",
+            None => "current",
+        }, Duration::ZERO, true);
     }
 }
 
-fn look(asked: bool) -> &'static str {
+fn look_with(asked: bool, force: bool) -> &'static str {
+    // Ne jamais conserver une proposition après un échec du dernier contrôle.
+    if let Ok(mut previous) = OFFER.lock() {
+        *previous = None;
+    }
     set("checking");
-    let found = match search() {
+    let found = match search(force) {
         Ok(found) => found,
         Err(e) => {
             crate::log::line(&format!("mise à jour : {e}"));
@@ -175,55 +191,61 @@ fn look(asked: bool) -> &'static str {
     let Some(mut new) = found else {
         return if url().is_empty() { "unset" } else { "current" };
     };
-    // Canal stable : une version alpha n'est pas proposée.
-    if !alpha_channel() && new.version.contains('-') {
-        if let Ok(mut offer) = OFFER.lock() {
-            *offer = None;
-        }
-        return if url().is_empty() { "unset" } else { "current" };
-    }
     new.notes = fetch_notes(&new.page).unwrap_or_default();
     let skipped = data("skip-update").and_then(|f| fs::read_to_string(f).ok());
     if let Ok(mut offer) = OFFER.lock() {
         *offer = Some(new.clone());
     }
-    if !asked && skipped.is_some_and(|v| v.trim() == new.version) {
+    if !force && !asked && skipped.is_some_and(|v| v.trim() == new.version) {
         return "skipped";
     }
     // Addon mis de côté : la page ne peut rien afficher, Windows pose la question.
     if crate::guard::aside() && confirm(&new) {
-        return fetch();
+        return fetch(&new);
     }
     "available"
 }
 
+fn look(asked: bool) -> &'static str {
+    look_with(asked, false)
+}
+
+fn look_forced(_: bool) -> &'static str {
+    look_with(true, true)
+}
+
 fn confirm(new: &Offer) -> bool {
     let text = format!(
-        "L'addon FS Plus est désactivé, car il n'a pas pu s'afficher.\n\n\
-         La version {} est disponible et peut le réparer.\n\
-         Changements et code : {}\nEmpreinte SHA-256 : {}\n\nL'installer ?",
+        "Installer FS Plus {} dans FranceStudent IA ?\n\n\
+         Cette opération remplace le composant Windows de FS Plus.\n\
+         Source : {}\nEmpreinte SHA-256 : {}\n\n\
+         Refuse si tu n’as pas demandé cette opération ou si Defender a émis une alerte.",
         new.version, new.page, new.hash
     );
     let style = MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2 | MB_SETFOREGROUND;
     unsafe { MessageBoxW(None, &HSTRING::from(text), w!("FS Plus"), style) == IDYES }
 }
 
-fn fetch() -> &'static str {
+fn fetch(new: &Offer) -> &'static str {
     set("installing");
-    let result = offer()
-        .ok_or_else(|| "aucune version proposée".to_owned())
-        .and_then(|new| {
-            let file = get(&file_url(&new.page), MAX_SIZE)?;
-            // Exactement le fichier dont l'empreinte a été montrée.
-            if hex(&Sha256::digest(&file)) != new.hash {
-                return Err("fichier différent de celui qui a été signé".into());
-            }
-            replace(&file)?;
-            Ok(new.version)
-        });
+    let result = (|| -> Outcome<()> {
+        if !eligible(&new.version, VERSION, true, alpha_channel()) {
+            return Err("version ou canal refusé".into());
+        }
+        let file = get(&file_url(&new.page), MAX_SIZE)?;
+        // Exactement le fichier dont l'empreinte a été montrée.
+        if hex(&Sha256::digest(&file)) != new.hash {
+            return Err("fichier différent de celui qui a été signé".into());
+        }
+        if !eligible(&new.version, VERSION, true, alpha_channel()) {
+            return Err("canal modifié pendant le téléchargement".into());
+        }
+        replace(&file)
+    })();
     match result {
-        Ok(version) => {
-            crate::log::line(&format!("mise à jour {version} installée"));
+        Ok(()) => {
+            crate::log::line(&format!("mise à jour {} installée", new.version));
+            crate::log::line(&format!("SHA-256 vérifié {}", new.hash));
             // La nouvelle version a droit à sa chance.
             crate::guard::ready();
             "ready"
@@ -259,7 +281,7 @@ pub fn open_page() {
     }
 }
 
-fn search() -> Outcome<Option<Offer>> {
+fn search(force: bool) -> Outcome<Option<Offer>> {
     let url = url();
     if url.is_empty() {
         return Ok(None);
@@ -267,17 +289,20 @@ fn search() -> Outcome<Option<Offer>> {
     let manifest = String::from_utf8(get(&format!("{url}/fs-plus.txt"), 4096)?)
         .map_err(|_| "annonce illisible")?;
     let offer = verify(&manifest)?;
-    Ok((number(&offer.version) > number(VERSION)).then_some(offer))
+    Ok(eligible(&offer.version, VERSION, force, alpha_channel()).then_some(offer))
 }
 
 /// Contrôle la signature de l'annonce : version, empreinte et page.
 fn verify(manifest: &str) -> Outcome<Offer> {
-    let mut lines = manifest.lines().map(str::trim);
+    let mut lines = manifest.lines();
     let mut next = || lines.next().ok_or("annonce incomplète");
     let (version, hash, page, signature) = (next()?, next()?, next()?, next()?);
-    let key = <[u8; 32]>::try_from(unhex(KEY.trim())).map_err(|_| "clé publique absente")?;
+    if lines.next().is_some() || !valid_fields(version, hash, page) {
+        return Err("annonce de mise à jour inattendue".into());
+    }
+    let key = unhex(KEY.trim()).map_err(|_| "clé publique invalide")?;
     let key = VerifyingKey::from_bytes(&key).map_err(|_| "clé publique invalide")?;
-    let signature = Signature::from_slice(&unhex(signature)).map_err(|_| "signature illisible")?;
+    let signature = Signature::from_bytes(&unhex(signature)?);
     key.verify_strict(
         format!("fs-plus\n{version}\n{hash}\n{page}").as_bytes(),
         &signature,
@@ -327,15 +352,28 @@ fn clean_notes(text: &str) -> String {
     out.trim().to_owned()
 }
 
-/// Ordre des versions : `0.3.0-alpha.1`, puis `0.3.0-alpha.2`, puis `0.3.0`.
-fn number(version: &str) -> [u32; 4] {
-    let (main, pre) = match version.split_once('-') {
-        Some((main, pre)) => (main, pre.rsplit('.').next().and_then(|n| n.parse().ok())),
-        None => (version, Some(u32::MAX)),
+fn release_version(text: &str) -> Option<Version> {
+    let v = Version::parse(text).ok()?;
+    let pre = v.pre.as_str();
+    let valid = pre.is_empty() || pre.split_once('.').is_some_and(|(kind, n)| {
+        matches!(kind, "alpha" | "rc") && n.bytes().all(|c| c.is_ascii_digit())
+    });
+    (valid && v.build.is_empty()).then_some(v)
+}
+
+// La vérification manuelle peut reproposer une version identique, sans rétrograder.
+fn eligible(next: &str, current: &str, force: bool, alpha: bool) -> bool {
+    let (Some(next), Some(current)) = (release_version(next), release_version(current)) else {
+        return false;
     };
-    let mut parts = main.split('.').map(|p| p.parse().unwrap_or(0));
-    let mut next = || parts.next().unwrap_or(0);
-    [next(), next(), next(), pre.unwrap_or(0)]
+    (alpha || next.pre.is_empty()) && (next > current || (force && next == current))
+}
+
+fn valid_fields(version: &str, hash: &str, page: &str) -> bool {
+    release_version(version).is_some()
+        && hash.len() == 64
+        && hash.bytes().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
+        && page == format!("https://github.com/hugoberl/fs-plus/releases/tag/v{version}")
 }
 
 /// Avec GitHub, le fichier est joint à la version dont la page est signée.
@@ -360,13 +398,36 @@ mod tests {
             "0.3.0-alpha.1",
             "0.3.0-alpha.2",
             "0.3.0-alpha.10",
+            "0.3.0-rc.1",
             "0.3.0",
             "0.3.1-alpha.1",
             "1.0.0-rc.1",
             "1.0.0-rc.2",
             "1.0.0",
         ];
-        assert!(order.windows(2).all(|v| number(v[0]) < number(v[1])));
+        assert!(order.windows(2).all(|v| eligible(v[1], v[0], false, true)));
+        assert!(order.windows(2).all(|v| !eligible(v[0], v[1], true, true)));
+        assert!(eligible("1.0.0", "1.0.0", true, false));
+        assert!(!eligible("1.0.0", "1.0.0", false, false));
+        assert!(!eligible("1.1.0-alpha.1", "1.0.0", true, false));
+        assert!(!eligible("1.1.0-rc.1", "1.0.0", true, false));
+        assert!(!eligible("3.0.0+unknown", "1.0.0", true, true));
+        assert!(!eligible("3.0", "1.0.0", true, true));
+    }
+
+    #[test]
+    fn checks_published_manifest_and_rejects_malformed_input() {
+        let manifest = include_str!("../../updates/fs-plus.txt");
+        let offer = verify(manifest).unwrap();
+        let modified = manifest.replace(&offer.hash, &"a".repeat(64));
+        assert!(verify(&modified).is_err());
+        assert!(verify(&format!("{}ff", manifest.trim_end())).is_err());
+        assert!(verify(&format!("{manifest}\nextra")).is_err());
+        assert!(!valid_fields(&offer.version, &offer.hash, "https://example.org"));
+        assert!(!valid_fields(&offer.version, &"x".repeat(64), &offer.page));
+        assert!(!valid_fields("0.0.0", &offer.hash, &offer.page));
+        assert!(unhex::<2>("zz1234").is_err());
+        assert!(unhex::<2>("abç").is_err());
     }
 
     #[test]
@@ -403,32 +464,25 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-fn unhex(text: &str) -> Vec<u8> {
-    (0..text.len() / 2)
-        .filter_map(|i| u8::from_str_radix(text.get(2 * i..2 * i + 2)?, 16).ok())
-        .collect()
+fn unhex<const N: usize>(text: &str) -> Outcome<[u8; N]> {
+    if text.len() != 2 * N || !text.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("longueur ou encodage incorrect".into());
+    }
+    let mut out = [0; N];
+    for (i, byte) in out.iter_mut().enumerate() {
+        *byte = u8::from_str_radix(&text[i * 2..i * 2 + 2], 16)
+            .map_err(|_| "donnée hexadécimale illisible")?;
+    }
+    Ok(out)
 }
 
-fn target() -> Option<PathBuf> {
-    let file = std::env::current_exe().ok()?.with_file_name(FILE);
-    file.is_file().then_some(file)
+fn app_folder() -> Option<PathBuf> {
+    std::env::current_exe().ok()?.parent().map(PathBuf::from)
 }
 
-/// Le fichier en cours d'utilisation peut être renommé : la nouvelle version prend sa place.
 fn replace(bytes: &[u8]) -> Outcome<()> {
-    let file = target().ok_or("addon introuvable")?;
-    let (new, old) = (
-        file.with_extension("dll.new"),
-        file.with_extension("dll.old"),
-    );
-    let text = |e: std::io::Error| format!("écriture impossible ({e})");
-    fs::write(&new, bytes).map_err(text)?;
-    let _ = fs::remove_file(&old);
-    fs::rename(&file, &old).map_err(text)?;
-    fs::rename(&new, &file).map_err(|e| {
-        let _ = fs::rename(&old, &file);
-        text(e)
-    })
+    let dir = app_folder().ok_or("dossier introuvable")?;
+    windows_files::save(&dir, bytes, true).map_err(|e| format!("écriture impossible ({e})"))
 }
 
 struct Handle(*mut c_void);

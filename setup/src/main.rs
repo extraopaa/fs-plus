@@ -5,6 +5,9 @@
 #![windows_subsystem = "windows"]
 
 mod shortcut;
+#[path = "../../loader/src/windows_files.rs"]
+mod windows_files;
+use windows_files::{FILE, HOST as EXE};
 
 use std::{
     fs, io,
@@ -17,10 +20,10 @@ use winreg::{enums::HKEY_CURRENT_USER, RegKey};
 const APP: &str = "FranceStudent IA";
 /// Ancien nom de l'application, installée dans un autre dossier.
 const OLD: &str = "FranceStudent GPT";
-const EXE: &str = "francestudent-gpt.exe";
-const FILE: &str = "msimg32.dll";
-const MARK: &[u8] = b"FS-PLUS-ADDON";
+#[cfg(not(test))]
 const ADDON: &[u8] = include_bytes!("../../loader/target/release/msimg32.dll");
+#[cfg(test)]
+const ADDON: &[u8] = b"MZ--FS-PLUS-ADDON--test-only";
 
 /// Dossier de l'application officielle, d'après la liste des programmes installés.
 fn find() -> Option<PathBuf> {
@@ -80,53 +83,20 @@ fn shortcuts(dir: &Path) {
     }
 }
 
-fn is_ours(file: &Path) -> bool {
-    fs::read(file).is_ok_and(|b| b.windows(MARK.len()).any(|w| w == MARK))
-}
-
 fn clear_guard() {
     if let Some(dir) = std::env::var_os("LOCALAPPDATA") {
         let _ = fs::remove_file(PathBuf::from(dir).join("FS Plus").join("starts"));
     }
 }
 
-/// Libère la place : un fichier en cours d'utilisation peut être renommé, pas supprimé.
-fn put_aside(file: &Path) -> io::Result<()> {
-    let old = file.with_extension("dll.old");
-    let _ = fs::remove_file(&old);
-    fs::rename(file, &old)?;
-    let _ = fs::remove_file(&old);
-    Ok(())
-}
-
 fn install(dir: &Path) -> io::Result<()> {
-    if !dir.join(EXE).is_file() {
-        return Err(io::Error::other("application introuvable dans ce dossier"));
-    }
-    let file = dir.join(FILE);
-    if file.exists() {
-        if !is_ours(&file) {
-            return Err(io::Error::other(
-                "un autre msimg32.dll est déjà présent, rien n'a été remplacé",
-            ));
-        }
-        put_aside(&file)?;
-    }
-    fs::write(&file, ADDON)?;
+    windows_files::save(dir, ADDON, false)?;
     clear_guard();
     Ok(())
 }
 
 fn remove(dir: &Path) -> io::Result<()> {
-    let file = dir.join(FILE);
-    if file.exists() {
-        if !is_ours(&file) {
-            return Err(io::Error::other(
-                "ce msimg32.dll n'est pas celui de FS Plus",
-            ));
-        }
-        put_aside(&file)?;
-    }
+    windows_files::remove(dir)?;
     clear_guard();
     Ok(())
 }
@@ -148,11 +118,19 @@ fn dialog() {
         ask(text, MB_ICONWARNING);
         return;
     };
-    let installed = is_ours(&dir.join(FILE));
+    let installed = match windows_files::present(&dir.join(FILE)) {
+        Ok(installed) => installed,
+        Err(e) => {
+            ask(&format!("Installation interrompue. {e}"), MB_ICONWARNING);
+            return;
+        }
+    };
     let result = if installed {
         match ask(
-            "FS Plus est déjà installé.\n\nOui : le mettre à jour\nNon : le désinstaller",
-            MB_YESNOCANCEL | MB_ICONQUESTION,
+            &format!("FS Plus est déjà installé dans {}.\n\n\
+              Oui pour remplacer msimg32.dll par FS Plus {}.\n\
+              Non pour désinstaller FS Plus.\nAnnuler pour ne rien modifier.", dir.display(), env!("CARGO_PKG_VERSION")),
+            MB_YESNOCANCEL | MB_ICONQUESTION | MB_DEFBUTTON3,
         ) {
             IDYES => install(&dir).map(|_| {
                 shortcuts(&dir);
@@ -162,9 +140,11 @@ fn dialog() {
             _ => return,
         }
     } else {
-        let text = "Installer FS Plus dans FranceStudent IA ?\n\n\
-      L'application officielle n'est pas modifiée. Relance ce programme pour le désinstaller.";
-        if ask(text, MB_OKCANCEL | MB_ICONQUESTION) != IDOK {
+        let text = format!("Installer FS Plus {} dans FranceStudent IA ?\n\n\
+            Cette extension ajoute le fichier {}.\n\
+            FranceStudent le charge à chaque démarrage. Relance cet installateur pour le retirer.\n\n\
+            En cas d’alerte antivirus, annule l’installation.", env!("CARGO_PKG_VERSION"), dir.join(FILE).display());
+        if ask(&text, MB_OKCANCEL | MB_ICONQUESTION | MB_DEFBUTTON2) != IDOK {
             return;
         }
         install(&dir).map(|_| {

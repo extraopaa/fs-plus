@@ -17,8 +17,10 @@ mod mcp;
 mod oauth;
 mod popup;
 mod proxy;
+mod remote;
 mod update;
 mod window;
+mod windows_files;
 mod work;
 
 use windows::core::BOOL;

@@ -1,0 +1,49 @@
+& {
+  $ErrorActionPreference = 'Stop'
+  $r = [ordered]@{ Date = (Get-Date -Format s) }
+  try {
+    $r.Defender = Get-MpComputerStatus | Select-Object RealTimeProtectionEnabled,AntivirusSignatureVersion
+    $r.Detections = @(Get-MpThreatDetection | Where-Object {
+      ($_.Resources -join ' ') -match 'FS-Plus-Setup|FranceStudent (IA|GPT)\\msimg32\.dll|github-production-release-asset/1511649281/1842b62f-626e-46ef-89fb-4c0909b438f3'
+    } | Sort-Object InitialDetectionTime | ForEach-Object {
+      $res = $_.Resources -join ' '
+      [ordered]@{
+        Date = Get-Date $_.InitialDetectionTime -Format s
+        Fichier = if ($res -match 'msimg32\.dll') {'msimg32.dll'} else {'FS-Plus-Setup.exe'}
+        Provenance = if ($res -match 'github-production-release-asset/1511649281/1842b62f-626e-46ef-89fb-4c0909b438f3(?:\?|\s|$)' -and $res -notmatch 'msimg32\.dll') {'GitHub v1.0.8'} else {'Non determinee'}
+        ID = $_.ThreatID
+        Source = $_.DetectionSourceTypeID
+        Processus = [IO.Path]::GetFileName([string]$_.ProcessName)
+        Execution = $_.CurrentThreatExecutionStatusID
+        Statut = $_.ThreatStatusID
+        Action = $_.CleaningActionID
+        Suite = $_.AdditionalActionsBitMask
+        Succes = $_.ActionSuccess
+      }
+    })
+    $r.Menaces = @(Get-MpThreat | Where-Object { $_.ThreatID -in $r.Detections.ID } | Select-Object ThreatID,ThreatName,IsActive)
+  } catch { $r.Erreur = 'Defender inaccessible ou resultat incomplet' }
+  $r.Fichiers = @()
+  foreach ($f in "$env:LOCALAPPDATA\FranceStudent IA\msimg32.dll","$HOME\Downloads\FS-Plus-Setup.exe") {
+    $entry = [ordered]@{ Fichier = [IO.Path]::GetFileName($f); Statut = 'Inaccessible' }
+    try {
+      if (Test-Path -LiteralPath $f -PathType Leaf) {
+        $info = Get-Item -LiteralPath $f
+        if (($info.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $info.Length -gt 64MB) { throw 'Fichier inattendu' }
+        $item = Get-FileHash -LiteralPath $f -Algorithm SHA256 -ErrorAction Stop
+        if ($item.Hash -match '^[a-fA-F0-9]{64}$') {
+          $entry.Statut = 'Lu'
+          $entry.Hash = [string]$item.Hash
+        }
+      } else { $entry.Statut = 'Absent du chemin standard' }
+    } catch { $entry.Statut = 'Lecture impossible' }
+    $r.Fichiers += $entry
+  }
+  $log = "$env:LOCALAPPDATA\FS Plus\fs-plus.log"
+  $r.Journal = @(Get-Content -LiteralPath $log -Encoding UTF8 -ErrorAction SilentlyContinue | Where-Object {
+    $_ -match '^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d (mise à jour [\d.]+(-(alpha|rc)\.\d+)? installée|FS Plus [\d.]+(-(alpha|rc)\.\d+)? démarré|SHA-256 vérifié [a-fA-F0-9]{64}|contrôle du PC (prêt|arrêté)|page prête)$'
+  } | Select-Object -Last 30 | ForEach-Object { $_.ToString().Trim() })
+  $dest = Join-Path ([Environment]::GetFolderPath('Desktop')) ("Diagnostic-FS-{0}.txt" -f (Get-Date -Format yyyyMMdd-HHmmss))
+  $r | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $dest -Encoding UTF8
+  "Rapport sur le Bureau : $(Split-Path $dest -Leaf)"
+}

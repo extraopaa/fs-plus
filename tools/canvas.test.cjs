@@ -1,0 +1,44 @@
+const { JSDOM } = require('jsdom');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const read = file => fs.readFileSync(__dirname + '/../' + file, 'utf8');
+const {window:w} = new JSDOM('<textarea></textarea><aside data-testid="canvas-editor"><textarea># Fiche</textarea></aside>', {runScripts:'outside-only'});
+const q = s => w.document.querySelector(s);
+try {
+  w.eval(read('loader/src/docs.js').replace('/*MARKDOWN_IT*/', () => read('vendor/markdown-it/markdown-it.min.js')));
+  const api = w.__fspDocsApi;
+  const root = w.document.createElement('div');
+  root.innerHTML = api.mdToHtml('###### Six\n\n- [x] **ok**\n  - _suite_\n\n```js\n**brut**\n```\n\n![Photo](https://example.org/a(b).png)\n\n![IA](fs-img: un lac)\n\n\\*littéral\\* <script> [x](javascript:alert(1))');
+  assert.equal(root.querySelector('h6').textContent, 'Six');
+  assert.equal(root.querySelector('li li em').textContent,'suite');
+  assert.equal(root.querySelector('pre code').textContent,'**brut**\n');
+  assert.equal(root.querySelector('img').alt,'Photo');
+  assert.equal(root.querySelectorAll('figure').length,2);
+  assert(!root.querySelector('script,a'));
+  assert(root.textContent.includes('*littéral*'));
+  const md = api.htmlToMd(root);
+  assert(md.includes('###### Six') && md.includes('  - *suite*') && md.includes('```js'));
+  q('textarea').focus();
+  assert(!q('.fsp-native-tools'));
+  q('aside textarea').focus();
+  q('.fsp-native-tools button').click();
+  const source = q('.fsp-source');
+  assert.equal(source.value,'# Fiche');
+  source.value = '## Test\n\nphoto ![chat](https://example.org/cat.png)';
+  source.dispatchEvent(new w.Event('input'));
+  assert.equal(q('.fsp-doc-body h2').textContent,'Test');
+  assert(api.htmlToMd(q('.fsp-doc-body')).includes('![chat]'));
+  source.setSelectionRange(3,7);
+  source.dispatchEvent(new w.KeyboardEvent('keydown',{key:'b',ctrlKey:true}));
+  assert.equal(q('.fsp-doc-body strong').textContent,'Test');
+  q('[data-cv=source]').click();
+  assert.equal(q('.fsp-cv-ver').value,'2');
+  q('.fsp-cv-ver').value='1';
+  q('.fsp-cv-ver').dispatchEvent(new w.Event('change'));
+  assert.equal(q('.fsp-doc-body h1').textContent,'Fiche');
+  assert.equal(q('aside textarea').value,'# Fiche');
+  w.eval(read('loader/src/notes.js'));
+  assert.equal(w.__fspNotes.planRequest('https://api.francestudent.org/chats/stream', JSON.stringify({enableCanvas:true,initialContent:'ouvre un canvas'}),{}),null);
+  console.log('Canvas OK');
+} finally { w.close(); }
+

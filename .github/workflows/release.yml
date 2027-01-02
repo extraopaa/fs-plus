@@ -12,7 +12,7 @@ on:
         type: string
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   windows:
@@ -37,8 +37,11 @@ jobs:
       - name: Build Windows
         shell: pwsh
         run: |
+          node tools/windows-integrity.mjs --release
+          if ($LASTEXITCODE) { exit 1 }
           .\build.ps1
-          Copy-Item loader\target\release\msimg32.dll dist\msimg32.dll -Force
+          if ($LASTEXITCODE) { exit 1 }
+          node tools/windows-integrity.mjs --release --dir dist
 
       - name: Contrôle PE (aucun import WebView2Loader.dll)
         shell: pwsh
@@ -190,6 +193,9 @@ jobs:
           if-no-files-found: error
 
   publish:
+    concurrency: fs-plus-publication
+    permissions:
+      contents: write
     needs: [windows, macos, linux]
     runs-on: ubuntu-24.04
     steps:
@@ -216,7 +222,15 @@ jobs:
           sha256sum "${files[@]}" >> SHA256SUMS.txt
           sha256sum --check SHA256SUMS.txt
 
-      - name: Publier ou mettre à jour la GitHub Release
+      - name: Vérifier la correspondance de l’installateur et de la mise à jour
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin main
+          test -z "$(git ls-tree --name-only FETCH_HEAD -- WINDOWS-HOLD.md)"
+          git show FETCH_HEAD:updates/fs-plus.txt > "$RUNNER_TEMP/previous.txt"
+          node tools/windows-integrity.mjs --release --previous "$RUNNER_TEMP/previous.txt" --dir release-assets --sums
+
+      - name: Publier une nouvelle GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           INPUT_TAG: ${{ inputs.tag }}
@@ -251,7 +265,7 @@ jobs:
           trap 'rm -f "$KEY_PATH"' EXIT
           printf '%s' "$FS_PLUS_RELEASE_KEY" | tr -d '\r\n ' | base64 --decode > "$KEY_PATH"
           export FS_PLUS_KEY="$KEY_PATH"
-          cargo build --release --manifest-path tools/sign/Cargo.toml
+          cargo build --locked --release --manifest-path tools/sign/Cargo.toml
           SIGN=tools/sign/target/release/sign
           [ "$("$SIGN" key)" = "$(tr -d '\r\n' < loader/release.pub)" ]
           "$SIGN" file "$VERSION" release-assets/msimg32.dll "$RUNNER_TEMP/fs-plus.txt" "$PAGE"
@@ -259,6 +273,9 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git fetch origin main
+          test -z "$(git ls-tree --name-only FETCH_HEAD -- WINDOWS-HOLD.md)"
+          git show FETCH_HEAD:updates/fs-plus.txt > "$RUNNER_TEMP/previous.txt"
+          node tools/windows-integrity.mjs --release --previous "$RUNNER_TEMP/previous.txt" --dir release-assets --sums
           git checkout -B main FETCH_HEAD
           cp "$RUNNER_TEMP/fs-plus.txt" updates/fs-plus.txt
           cp "$RUNNER_TEMP/fs-plus-mac.txt" updates/fs-plus-mac.txt

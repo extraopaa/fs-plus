@@ -71,6 +71,13 @@
     'i',
   );
 
+  // Mots qui demandent un document (Word, PDF, rapport, compte-rendu, Canvas...).
+  const DOC_INTENT = /\b(?:word|docx|docs|gdoc|google docs|pdf|rapport|compte[- ]rendu|lettre de motivation|cv|fiche de revision|synthese|document|canvas|memo|devis|facture|contrat)\b/i;
+  // Mots qui demandent une génération d'image ou une illustration.
+  const IMG_INTENT = /\b(?:genere[rz]?|cree[rz]?|fais|faire|dessine[rz]?|illustre[rz]?|affiche[rz]?)\s+(?:moi\s+)?(?:une?\s+|des\s+|l['’])?(?:image|photo|illustration|visuel|dessin|logo|miniature|affiche|poster|schema|diagramme|couverture|banniere|wallpaper|fond d['’]ecran)|\b(?:dall[- ]?e|flux|imagen|gpt[- ]?image|fs-img)\b/i;
+  const docNote = 'FS Plus : pour un document exportable (Word/PDF/Canvas), mets le document complet en Markdown dans un bloc ```fs-doc avec # Titre en première ligne (insère ![Légende](fs-img: prompt visuel détaillé) quand une illustration est utile).';
+  const imgNote = 'FS Plus : pour générer une image directement dans le chat ou Work avec les modèles d\'image, mets le prompt visuel détaillé dans un bloc ```fs-img (ou ![Légende](fs-img: prompt)).';
+
   // Mots des serveurs MCP locaux : nom complet, nom avec « _ », premier mot (3 lettres au moins).
   const serverWords = (servers) =>
     (Array.isArray(servers) ? servers : [])
@@ -112,7 +119,6 @@
     }
     if (!body || typeof body !== 'object') return null;
     const tools = Array.isArray(body.clientTools) ? body.clientTools : [];
-    if (!tools.includes('run_command')) return null;
     const first = /^https:\/\/api\.francestudent\.org\/chats\/stream(?:\?|$)/i.test(url);
     let chatId = '';
     if (first) {
@@ -125,27 +131,37 @@
     const key = first ? 'initialContent' : 'content';
     const text = typeof body[key] === 'string' ? body[key] : '';
     if (!text.trim()) return null;
+    const folded = fold(text);
+    if (body.enableCanvas === true && !tools.includes('run_command')) return null;
+    const wantsDoc = body.enableCanvas !== true && DOC_INTENT.test(folded);
+    const wantsImg = body.enableCanvas !== true && IMG_INTENT.test(folded);
+    if (!tools.includes('run_command')) {
+      const extra = [];
+      if (wantsDoc) extra.push(docNote);
+      else if (wantsImg) extra.push(imgNote);
+      if (!extra.length) return null;
+      const next = { ...body, [key]: text.replace(/\s+$/, '') + '\n\n(' + extra.join(' ') + ')' };
+      return { chatId, raw: JSON.stringify(next), sig: '' };
+    }
     const pcReady = Boolean(state?.pcReady);
     const servers = state?.servers;
-    const note = notesText(pcReady, servers);
-    if (!note) return null;
-    const sig = noteSig(note);
+    const baseNote = notesText(pcReady, servers);
+    const parts = [];
+    const sig = baseNote ? noteSig(baseNote) : '';
     const seen = Array.isArray(state?.seen) ? state.seen : [];
     const prev = chatId
       ? seen.find((entry) => (typeof entry === 'string' ? entry : entry?.id) === chatId)
       : undefined;
     const prevSig = prev && typeof prev === 'object' ? String(prev.sig ?? '') : '';
-    // Cette conversation a déjà la consigne à jour : rien à ajouter.
-    if (prev && prevSig === sig) return null;
-    // Consigne différente de celle déjà reçue (ex. Roblox Studio connecté depuis) : on la renvoie
-    // au message suivant, même s'il ne parle pas du PC. Une ancienne entrée (identifiant seul)
-    // n'est pas considérée comme un changement : pas de consigne sur un message ordinaire.
     const changed = Boolean(prevSig) && prevSig !== sig;
-    // Premier message : la consigne est toujours ajoutée (même demande vague), pour que l'IA sache
-    // utiliser le PC ou les serveurs MCP dans toute la conversation.
-    if (!first && !changed && !wantsNotes(text, pcReady, servers)) return null;
-    const next = { ...body, [key]: text.replace(/\s+$/, '') + '\n\n(' + note + ')' };
-    return { chatId, raw: JSON.stringify(next), sig };
+    if (baseNote && !(prev && prevSig === sig) && (first || changed || wantsNotes(text, pcReady, servers))) {
+      parts.push(baseNote);
+    }
+    if (wantsDoc) parts.push(docNote);
+    else if (wantsImg) parts.push(imgNote);
+    if (!parts.length) return null;
+    const next = { ...body, [key]: text.replace(/\s+$/, '') + '\n\n(' + parts.join(' ') + ')' };
+    return { chatId, raw: JSON.stringify(next), sig: sig || prevSig };
   };
 
   const trim = (text) => String(text ?? '').replace(/^\s+|\s+$/g, '');
@@ -297,7 +313,7 @@
         try {
           const plan = planRequest(url, options.body, { pcReady, servers, seen: seenChats() });
           if (plan) {
-            rememberChat(plan.chatId, plan.sig);
+            if (plan.sig) rememberChat(plan.chatId, plan.sig);
             return real.call(this, input, { ...options, body: plan.raw });
           }
         } catch (e) {

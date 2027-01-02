@@ -4,6 +4,8 @@
   "description": "Outil de compilation : convertit le module Rust en JavaScript",
   "license": "MIT",
   "devDependencies": {
-    "binaryen": "134.0.0"
+    "binaryen": "134.0.0",
+    "jsdom": "^27.4.0",
+    "playwright-core": "^1.66.1"
   }
 }

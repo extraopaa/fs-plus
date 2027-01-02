@@ -12,6 +12,8 @@ use windows::Win32::UI::Accessibility::*;
 use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
 
 const MAX: usize = 150;
+/// Plafond d'éléments collectés pour éviter de figer les grosses fenêtres.
+const MAX_COLLECT: usize = 250;
 /// Longueur maximale du texte renvoyé par `read`.
 const TEXT_MAX: usize = 8_000;
 const KINDS: [(UIA_CONTROLTYPE_ID, &str); 15] = [
@@ -268,7 +270,7 @@ unsafe fn collect(window: HWND) -> Result<Vec<Found>> {
     let service: IUIAutomation = CoCreateInstance(&CUIAutomation8, None, CLSCTX_ALL)?;
     if let Ok(service) = service.cast::<IUIAutomation2>() {
         // Une application bloquée ne doit pas bloquer l'IA.
-        let _ = service.SetTransactionTimeout(8_000);
+        let _ = service.SetTransactionTimeout(2_500);
     }
     let cache = service.CreateCacheRequest()?;
     for property in [
@@ -289,6 +291,9 @@ unsafe fn collect(window: HWND) -> Result<Vec<Found>> {
     )?;
     let mut found = Vec::new();
     for i in 0..all.Length()? {
+        if found.len() >= MAX_COLLECT {
+            break;
+        }
         // Un élément peut disparaître pendant la lecture.
         if let Ok(Some(item)) = describe(&all.GetElement(i)?) {
             found.push(item);
@@ -337,7 +342,7 @@ pub fn modern(window: HWND) -> bool {
 unsafe fn service() -> Result<IUIAutomation> {
     let service: IUIAutomation = CoCreateInstance(&CUIAutomation8, None, CLSCTX_ALL)?;
     if let Ok(service) = service.cast::<IUIAutomation2>() {
-        let _ = service.SetTransactionTimeout(6_000);
+        let _ = service.SetTransactionTimeout(2_500);
     }
     Ok(service)
 }

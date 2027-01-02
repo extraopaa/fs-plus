@@ -21,185 +21,136 @@ thread_local! {
     static ACTIVE: Cell<bool> = const { Cell::new(false) };
 }
 
-const ICON_POINTER: &str = r#"<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4.04 4.69a.5.5 0 0 1 .65-.65l16 6.5a.5.5 0 0 1-.06.95l-6.13 1.58a2 2 0 0 0-1.44 1.43l-1.58 6.13a.5.5 0 0 1-.95.06z"/></svg>"#;
-const ICON_SHIELD: &str = r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 5 6v5c0 4.4 2.9 8.2 7 10 4.1-1.8 7-5.6 7-10V6z"/><path d="m9 12 2 2 4-4"/></svg>"#;
-const ICON_SLIDERS: &str = r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M18.5 7H20M4 17h2M11.5 17H20"/><circle cx="15.8" cy="7" r="2.4"/><circle cx="8.8" cy="17" r="2.4"/></svg>"#;
-const ICON_EYE: &str = r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12S6 5.7 12 5.7 21.5 12 21.5 12 18 18.3 12 18.3 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.9"/></svg>"#;
-const ICON_STOP: &str = r#"<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6.5" y="6.5" width="11" height="11" rx="2.6"/></svg>"#;
-const ICON_CHECK: &str = r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 12.5 4 4 8-8.5"/></svg>"#;
-
 fn html(french: bool) -> String {
     let t = |fr: &'static str, en: &'static str| if french { fr } else { en };
     let mac = settings::mac();
-    let title = t("Contrôle du PC", "PC control");
-    let confirm = t("Demander avant chaque action", "Ask before every action");
-    let confirm_hint = if mac {
-        t(
-            "L'IA demande ton accord dans une fenêtre avant chaque clic, chaque frappe ou chaque commande.",
-            "The AI asks for your consent in a dialog before every click, keystroke or command.",
-        )
-    } else {
-        t(
-            "L'IA demande ton accord dans une fenêtre Windows avant chaque clic, chaque frappe ou chaque commande.",
-            "The AI asks for your consent in a Windows dialog before every click, keystroke or command.",
-        )
-    };
-    let setup = t(
-        "À activer dans Paramètres › Ordinateur",
-        "Turn on in Settings › Computer",
-    );
-    let setup_sub = t(
-        "Sinon, l'IA ne peut pas agir sur ton PC.",
-        "Otherwise, the AI cannot act on your PC.",
-    );
     let permissions = if mac {
         format!(
-            "<section class=\"fs-ctrl-card fs-ctrl-setup\">\
-             <div class=\"fs-ctrl-setup-head\">\
-             <span class=\"fs-ctrl-icon fs-ctrl-icon-soft\" aria-hidden=\"true\">{icon}</span>\
-             <div><b>{title}</b><p>{sub}</p></div></div>\
-             <ul class=\"fs-ctrl-checks\">{a}{b}</ul></section>",
-            icon = ICON_SHIELD,
+            "<section class=\"fs-ctrl-section\">\
+             <h3>{title}</h3>\
+             <p>{sub}</p>\
+             <ul><li>{a}</li><li>{b}</li></ul>\
+             </section>",
             title = t("Autorisations macOS", "macOS permissions"),
             sub = t(
                 "Dans Réglages Système › Confidentialité et sécurité :",
                 "In System Settings › Privacy & Security:",
             ),
-            a = format!(
-                "<li>{}<span>{}</span></li>",
-                ICON_CHECK,
-                t(
-                    "Accessibilité : souris, clavier et Échap ×2",
-                    "Accessibility: mouse, keyboard and Esc ×2"
-                )
+            a = t(
+                "Accessibilité : souris, clavier et Échap ×2.",
+                "Accessibility: mouse, keyboard and Esc ×2.",
             ),
-            b = format!(
-                "<li>{}<span>{}</span></li>",
-                ICON_CHECK,
-                t(
-                    "Enregistrement de l'écran : captures",
-                    "Screen Recording: screenshots"
-                )
+            b = t(
+                "Enregistrement de l'écran : captures.",
+                "Screen Recording: screenshots.",
             ),
         )
     } else {
         String::new()
     };
-    let item = |num: u8, head: &str, body: &str| {
-        format!("<li><span class=\"fs-ctrl-num\">{num}</span><div><b>{head}</b><p>{body}</p></div></li>")
+    let confirm_hint = if mac {
+        t(
+            "Demande ton accord dans une fenêtre avant chaque clic, frappe ou commande.",
+            "Asks for your consent in a dialog before every click, keystroke or command.",
+        )
+    } else {
+        t(
+            "Windows · 15 min maximum, sans reprise automatique. La confirmation des gestes est réactivée à chaque arrêt. Arrête la télécommande mobile avant de commencer.",
+            "Windows · Up to 15 minutes, no automatic restart. Action confirmations reset on stop. Disconnect mobile control first.",
+        )
     };
-    let check = |text: &str| format!("<li>{ICON_CHECK}<span>{text}</span></li>");
     format!(
         r#"<div id="fs-control-root" class="fs-ctrl" data-state="off">
-  <section class="fs-ctrl-card fs-ctrl-hero">
+  <section class="fs-ctrl-section">
     <div class="fs-ctrl-row">
-      <span class="fs-ctrl-icon" aria-hidden="true">{pointer}</span>
       <div class="fs-ctrl-copy">
-        <div class="fs-ctrl-heading"><span class="fs-ctrl-dot" aria-hidden="true"></span><span class="fs-ctrl-state" id="fs-control-status" role="status">{off}</span></div>
-        <p class="fs-ctrl-hint" id="fs-control-hint">{off_hint}</p>
+        <h3 id="fs-control-label">{allow}</h3>
+        <p id="fs-control-hint">{off_hint}</p>
       </div>
-      <button type="button" role="switch" class="lg-switch fs-ctrl-switch" id="fs-control-on" aria-label="{title}"></button>
+      <button type="button" role="switch" class="lg-switch fs-ctrl-switch" id="fs-control-on" aria-labelledby="fs-control-label" aria-describedby="fs-control-hint" aria-checked="false"></button>
+    </div>
+    <div class="fs-ctrl-status-row">
+      <span class="fs-ctrl-dot" aria-hidden="true"></span>
+      <span id="fs-control-status" role="status">{off}</span>
     </div>
     <div class="fs-ctrl-stop-row">
-      <button type="button" class="fs-ctrl-stop" data-fs-ctrl="stop">{stop_icon}<span>{stop}</span></button>
-      <span class="fs-ctrl-kbd">{esc}</span>
+      <button type="button" class="fs-ctrl-stop" data-fs-ctrl="stop">{stop}</button>
+      <span class="fs-ctrl-key">{esc}</span>
     </div>
   </section>
-  <section class="fs-ctrl-card">
+  <section class="fs-ctrl-section">
     <div class="fs-ctrl-row">
-      <span class="fs-ctrl-icon fs-ctrl-icon-soft" aria-hidden="true">{shield}</span>
-      <div class="fs-ctrl-copy"><span class="fs-ctrl-label">{confirm}</span><p class="fs-ctrl-hint">{confirm_hint}</p></div>
-      <button type="button" role="switch" class="lg-switch fs-ctrl-switch" id="fs-control-confirm" aria-label="{confirm}"></button>
+      <div class="fs-ctrl-copy">
+        <h3 id="fs-control-confirm-label">{confirm}</h3>
+        <p id="fs-control-confirm-hint">{confirm_hint}</p>
+      </div>
+      <button type="button" role="switch" class="lg-switch fs-ctrl-switch" id="fs-control-confirm" aria-labelledby="fs-control-confirm-label" aria-describedby="fs-control-confirm-hint" aria-checked="false"></button>
     </div>
   </section>
-  <section class="fs-ctrl-card">
-    <h3 class="fs-ctrl-h">{how}</h3>
-    <ol class="fs-ctrl-steps-list">{step1}{step2}{step3}</ol>
-  </section>
-  <section class="fs-ctrl-card fs-ctrl-setup">
-    <div class="fs-ctrl-setup-head">
-      <span class="fs-ctrl-icon fs-ctrl-icon-soft" aria-hidden="true">{sliders}</span>
-      <div><b>{setup}</b><p>{setup_sub}</p></div>
-    </div>
-    <ul class="fs-ctrl-checks">{setup_a}{setup_b}{setup_c}</ul>
+  <section class="fs-ctrl-section">
+    <h3>{prereq}</h3>
+    <p>{prereq_sub}</p>
+    <ul><li>{p1}</li><li>{p2}</li><li>{p3}</li></ul>
   </section>
   {permissions}
-  <section class="fs-ctrl-card">
-    <h3 class="fs-ctrl-h"><span class="fs-ctrl-h-icon" aria-hidden="true">{eye}</span>{know}</h3>
-    <ul class="fs-ctrl-bullets"><li>{k1}</li><li>{k2}</li><li>{k3}</li><li>{k4}</li></ul>
-  </section>
+  <details class="fs-ctrl-section">
+    <summary>{use_title}</summary>
+    <p>{use_body}</p>
+  </details>
+  <details class="fs-ctrl-section">
+    <summary>{limits_title}</summary>
+    <ul><li>{k1}</li><li>{k2}</li><li>{k3}</li><li>{k4}</li></ul>
+  </details>
 </div>"#,
-        pointer = ICON_POINTER,
-        shield = ICON_SHIELD,
-        sliders = ICON_SLIDERS,
-        eye = ICON_EYE,
-        stop_icon = ICON_STOP,
-        title = title,
+        allow = t("Autoriser le contrôle du PC", "Allow PC control"),
         off = t("Désactivé", "Off"),
         off_hint = t(
-            "Active le contrôle pour laisser l'IA voir l'écran et agir sur ton PC.",
-            "Turn on control to let the AI see the screen and act on your PC.",
+            "Autorise l'IA à voir l'écran et à agir sur ce PC.",
+            "Lets the AI see the screen and act on this PC.",
         ),
         stop = t("Arrêter le contrôle", "Stop control"),
         esc = t(
-            "<kbd>Échap</kbd> ×2 pour arrêter",
-            "<kbd>Esc</kbd> ×2 to stop",
+            "Appuie deux fois sur <kbd>Échap</kbd> pour arrêter.",
+            "Press <kbd>Esc</kbd> twice to stop.",
         ),
-        confirm = confirm,
+        confirm = t("Demander avant chaque action", "Ask before every action"),
         confirm_hint = confirm_hint,
-        how = t("Comment ça marche", "How it works"),
-        step1 = item(
-            1,
-            t("Active le contrôle", "Turn on control"),
-            t(
-                "Allume l'interrupteur et accepte la demande.",
-                "Flip the switch and accept the prompt.",
-            ),
+        prereq = t("Prérequis", "Requirements"),
+        prereq_sub = t(
+            "Vérifie ces réglages dans Paramètres › Ordinateur.",
+            "Check these settings in Settings › Computer.",
         ),
-        step2 = item(
-            2,
-            t("Demande à l'IA", "Ask the AI"),
-            t(
-                "Dans une nouvelle conversation Claude ou GPT : « Ouvre Paint et dessine une maison ».",
-                "In a new Claude or GPT chat: “Open Paint and draw a house”.",
-            ),
+        p1 = t(
+            "Activer les outils sur cet ordinateur.",
+            "Turn on tools on this computer.",
         ),
-        step3 = item(
-            3,
-            t("Garde la main", "Stay in control"),
-            t(
-                "Ta souris reste libre. Échap deux fois de suite arrête tout.",
-                "Your mouse stays free. Press Esc twice to stop everything.",
-            ),
+        p2 = t(
+            "Choisir un dossier de travail.",
+            "Choose a working folder.",
         ),
-        setup = setup,
-        setup_sub = setup_sub,
-        setup_a = check(t("Les outils sont activés", "Tools are turned on")),
-        setup_b = check(t(
-            "Un dossier de travail est choisi",
-            "A working folder is chosen",
-        )),
-        setup_c = check(t(
-            "Les commandes ne sont pas désactivées",
-            "Commands are not turned off",
-        )),
+        p3 = t("Autoriser les commandes.", "Allow commands."),
         permissions = permissions,
-        know = t("À savoir", "Good to know"),
+        use_title = t("Utiliser le contrôle du PC", "Using PC control"),
+        use_body = t(
+            "Active le contrôle, réponds à la demande d'autorisation, puis décris l'action dans une nouvelle conversation Claude ou GPT. Tu peux reprendre la main à tout moment.",
+            "Turn on control, accept the permission prompt, then describe the action in a new Claude or GPT chat. You can take back control at any time.",
+        ),
+        limits_title = t("Captures, quota et limites", "Screenshots, quota and limits"),
         k1 = t(
-            "Reste devant ton PC : l'IA voit tout l'écran. Ferme ce qui est privé.",
-            "Stay at your PC: the AI sees the whole screen. Close anything private.",
+            "L'IA peut voir tout l'écran. Ferme les fenêtres contenant des informations privées.",
+            "The AI sees the whole screen. Close windows with private information.",
         ),
         k2 = t(
-            "Chaque commande compte comme un message dans ta limite du jour. Une courte consigne est ajoutée à ton premier message.",
-            "Each command counts as a message in your daily limit. A short note is added to your first message.",
-        ),
-        k3 = t(
             "Les captures sont envoyées à France Student et au fournisseur du modèle, puis effacées après un jour.",
             "Screenshots are sent to France Student and the model provider, then erased after one day.",
         ),
+        k3 = t(
+            "Chaque commande compte comme un message dans ton quota quotidien. Une courte consigne est ajoutée au premier message.",
+            "Each command counts as a message in your daily quota. A short note is added to your first message.",
+        ),
         k4 = t(
-            "Terminaux, fenêtre Exécuter, registre et champs de mot de passe : refusés.",
-            "Terminals, Run dialog, Registry and password fields: refused.",
+            "Les terminaux, la fenêtre Exécuter, le registre et les champs de mot de passe sont bloqués.",
+            "Terminals, the Run dialog, the Registry and password fields are blocked.",
         ),
     )
 }
@@ -361,7 +312,7 @@ fn ensure_tabs(doc: &Document, label: &str) -> Result<(), JsValue> {
             if other.get_attribute("data-fs-tab").is_some() {
                 continue;
             }
-            if ACTIVE.get() {
+            if ACTIVE.get() || crate::addon::is_active() {
                 let current = other.class_name();
                 if is_active_class(&current) {
                     let _ = other.set_attribute("data-fs-tab-class", &current);
@@ -393,8 +344,10 @@ fn title(scroll: &Element, ours: bool, label: &str) -> Result<(), JsValue> {
     if !ours {
         if let Some(own) = own {
             own.remove();
-            if let Ok(html) = real.dyn_into::<HtmlElement>() {
-                let _ = html.style().remove_property("display");
+            if !crate::addon::is_active() {
+                if let Ok(html) = real.dyn_into::<HtmlElement>() {
+                    let _ = html.style().remove_property("display");
+                }
             }
         }
         return Ok(());
@@ -425,6 +378,16 @@ fn title(scroll: &Element, ours: bool, label: &str) -> Result<(), JsValue> {
     Ok(())
 }
 
+pub fn is_active() -> bool {
+    ACTIVE.get()
+}
+
+pub fn deactivate(doc: &Document) {
+    if ACTIVE.replace(false) {
+        let _ = mount(doc);
+    }
+}
+
 /// Ajoute l'onglet dans la navigation des réglages et, s'il est choisi, sa page à la place
 /// du contenu de la section affichée. Appelé à chaque balayage de la page.
 pub fn mount(doc: &Document) -> Result<(), JsValue> {
@@ -448,7 +411,7 @@ pub fn mount(doc: &Document) -> Result<(), JsValue> {
             page.set_attribute("data-fs-fr", lang)?;
             page.set_class_name("space-y-4 pb-4 sm:space-y-5 sm:pb-0");
             page.set_inner_html(&format!(
-                "<section id=\"{ID}\" class=\"border-border border-b pb-4 sm:pb-5\">{}</section>",
+                "<section id=\"{ID}\">{}</section>",
                 html(french)
             ));
             scroll.append_child(&page)?;
@@ -468,10 +431,12 @@ pub fn mount(doc: &Document) -> Result<(), JsValue> {
         if let Some(page) = scroll.query_selector(&format!("#{PAGE}"))? {
             page.remove();
         }
-        let marked = scroll.query_selector_all("[data-fs-hidden]")?;
-        for i in 0..marked.length() {
-            if let Some(el) = marked.item(i).and_then(|e| e.dyn_into::<Element>().ok()) {
-                let _ = el.remove_attribute("data-fs-hidden");
+        if !crate::addon::is_active() {
+            let marked = scroll.query_selector_all("[data-fs-hidden]")?;
+            for i in 0..marked.length() {
+                if let Some(el) = marked.item(i).and_then(|e| e.dyn_into::<Element>().ok()) {
+                    let _ = el.remove_attribute("data-fs-hidden");
+                }
             }
         }
         title(&scroll, false, label)?;
@@ -607,6 +572,7 @@ pub fn start(doc: &Document) -> Result<(), JsValue> {
             .flatten()
             .is_some()
         {
+            crate::addon::deactivate(&page);
             if !ACTIVE.get() {
                 ACTIVE.set(true);
                 if let Err(err) = mount(&page) {

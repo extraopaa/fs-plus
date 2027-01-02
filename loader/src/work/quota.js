@@ -343,16 +343,16 @@
       return;
     }
     const pct = C.clampPercent(status.percent);
-    const left = Math.max(0, Math.round(100 - pct));
-    preview.style.setProperty('--fsw-q-pct', `${Math.round(pct)}%`);
+    const used = Math.round(pct);
+    preview.style.setProperty('--fsw-q-pct', `${used}%`);
     const top = el('div', 'fsw-quota-preview-top');
     top.append(
-      el('span', 'fsw-quota-preview-title', t('Quota restant', 'Quota left')),
-      el('strong', 'fsw-quota-preview-val', `${left} %`),
+      el('span', 'fsw-quota-preview-title', t('Quota utilisé', 'Quota used')),
+      el('strong', 'fsw-quota-preview-val', `${used} %`),
     );
     const track = el('div', 'fsw-quota-preview-bar');
     const fill = el('span', 'fsw-quota-preview-fill');
-    fill.style.width = `${left}%`;
+    fill.style.width = `${used}%`;
     track.append(fill);
     const subParts = [];
     if (view?.chatReset) subParts.push(view.chatReset);

@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FS Plus · Vérification locale</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101218;color:#f5f6fa;font:16px/1.55 system-ui}
+main{max-width:700px;margin:6vh auto;padding:20px}header{color:#96e2cc;letter-spacing:.1em;font-size:13px;font-weight:700}
+h1{font-size:clamp(26px,5vw,36px);line-height:1.16;margin:12px 0 18px}p{color:#c2c9da}
+section{background:#1a1e28;padding:20px;border-radius:16px;margin:20px 0;border:1px solid #353c4b}
+input{border:1px solid #596277;border-radius:9px;padding:12px;width:100%;font:inherit;background:#101218;color:inherit;margin:7px 0 14px}
+button{font:600 15px system-ui;border-radius:10px;padding:12px 16px;cursor:pointer;border:none;background:#a6e9d5;color:#111618}
+output{display:block;white-space:pre-wrap;overflow-wrap:anywhere;color:#f5d294}
+small{color:#adb6cb}details{margin-top:18px}summary{cursor:pointer}b{color:#fff}
+</style>
+<main>
+<header>FS PLUS · WINDOWS · HORS LIGNE</header>
+<h1>Quand l’alerte est-elle apparue ?</h1>
+<section>
+<label for="when">Date et heure locales de l’alerte Defender</label>
+<input type="datetime-local" id="when">
+<small>Pour un rapport Diagnostic-FS, la première détection est sélectionnée à l’ouverture. Pour un journal seul, saisis l’heure de l’alerte.</small>
+<label for="log">Journal FS Plus du PC concerné</label>
+<p>Choisis <b>%LOCALAPPDATA%\FS Plus\fs-plus.log</b> ou le rapport <b>Diagnostic-FS</b> du même PC. Jusqu’à 40 événements du journal s’affichent dans les 24 heures avant et après l’alerte. Le rapport montre jusqu’à 100 détections, toutes dates confondues.</p>
+<input type="file" accept=".log,.txt,.json" id="log">
+<output id="timeline" role="status"></output>
+<small>« Contrôle du PC prêt » indique une autorisation, sans prouver une action. Un journal peut être incomplet. Les heures de la même minute ne permettent pas d’établir un ordre précis.</small>
+</section>
+<h2>Quel fichier a été signalé ?</h2>
+<p>Cette page compare une empreinte SHA-256 aux références locales de FS Plus. Aucun fichier n’est exécuté ou envoyé. <b>Une correspondance ne prouve pas que le fichier est sûr.</b></p>
+<p>Si Defender a déjà isolé le fichier, laisse-le en quarantaine. Utilise une empreinte déjà disponible ou celle de l’installateur d’origine.</p>
+<section>
+<form><label for="digest">Empreinte SHA-256</label>
+<input id="digest" autocomplete="off" spellcheck="false" placeholder="64 caractères hexadécimaux">
+<button>Comparer</button></form>
+<details><summary>Calculer l’empreinte d’un fichier encore disponible</summary>
+<p>Choisis une copie locale de l’installateur ou de la DLL, uniquement si elle est déjà accessible. N’ouvre pas le programme.</p>
+<input id="file" aria-label="Fichier à identifier" type="file" accept=".dll,.exe"></details>
+</section>
+<output id="result" role="status" aria-live="polite"></output>
+<p><small>Pour le support, partage uniquement la référence, l’empreinte, la date de détection et le résultat de la quarantaine. Masque les noms d’utilisateur et les chemins privés.</small></p>
+</main>
+<script>
+const known = new Map([
+  ['69523FAD1C91B2045CBAB240DBA034AB773793E720DA069EE382D9AA70B54675','DLL intégrée à l’installateur Remote local'],
+  ['313AAA91B757CFADE3981E122758DE5D48DF682E8B9876C767B0887459AC4684','Installateur Remote local'],
+  ['34F97E193C3572CFF4ECB3BD5BC3BEC626144DA7E8C020525A07013DD766131A','Installateur GitHub v1.1.13'],
+  ['1F6D2AF2FFCC0CF6F764E0650D46058D3DD09BE6B055CBD6E4D1C74739D25BC7','DLL GitHub v1.1.13'],
+  ['39A860C995E73D8A01030162B3E10ACB17936C0CFAFB4294C7B28A7BAF24E09A','Installateur GitHub v1.1.2'],
+  ['26F8A3D9F97964FAD00167B87F2961D18B13BCC11773FB29EB006E496666B544','DLL GitHub v1.1.2'],
+  ['A11C058387D8482A0FDA24ABF7F64BCEC43D18903C130D76D43F3BF73E56CFB8','Installateur GitHub v1.1.1'],
+  ['E0D15044596103090D4547CBA908390229CDACBB26515B67E6FD66C5CB78FA4A','DLL GitHub v1.1.1'],
+  ['6C63CF4163B62B565866E7A65085F7E0CC3CD57EB5C8255BE09F5099A5439C2C','Installateur GitHub v1.1.0'],
+  ['F65D190C95F779B89801D39BAD3A1A546461F7125CB67715F4E8984E8E59841B','DLL GitHub v1.1.0'],
+  ['C09AEC04F849D0FD5C6D8CF3E6CE7CC4ABBF1D3A2ECB52E261692B492C14BBE5','Installateur GitHub v1.0.13'],
+  ['BFA454B52A442D5044DE9C4DC4C3390FE449B9972F1CF7885EE2680D16196258','DLL GitHub v1.0.13'],
+  ['7A4DD0525F396E32F9E4BE8EE4450C172F10AEC2DADCD1D2475510C431AEF96C','Installateur GitHub v1.0.12'],
+  ['EE1D45C9EF84D18718213E17FF6D0978D277D5336F44DDEC5F17689F9EA2A449','DLL GitHub v1.0.12'],
+  ['9FECFD364761C6145DDE1179684004E4F318971B5A46CBD7673B7F189D2DA7B3','Installateur GitHub v1.0.11'],
+  ['BA99B3437543915A6514900D37440CCCFE829293481497678CB5F5549E07BED8','DLL GitHub v1.0.11'],
+  ['DA19C130FDABB3678D07DF46A5504A56D49416440134C5C4DAA9C5B7E1F117C7','Installateur GitHub v1.0.10'],
+  ['67D2CA963A9877230BD624F7D1B635D47572EEF3623F9B9544A54AAF71905319','DLL GitHub v1.0.10'],
+  ['C5834C01936CDA987F82F48D6A22F11AFA2B89885537E06E0DD8AD88E77A8A22','Installateur GitHub v1.0.9'],
+  ['C66223B6B7D41F81B6791C98D62F9C20DC0CEAB5F7067B7AA9346BB0F71F406B','DLL GitHub v1.0.9'],
+  ['AA136650797AE5B7CA06571E2E3C8F2C5271F09BB2A26CF75B21119D880F5867','Installateur GitHub v1.0.8'],
+  ['E06993E98CCD35DE99D3F445BA729225C4FF3BF21E4A810E542C3784EDD44F8D','Compilation locale du dossier 1.0.8 · différente de la publication GitHub'],
+  ['BE6F215A20CA561830C87A6EB47E6A245151B56514BCE5DAB93A6FFBD2019B0F','DLL GitHub v1.0.8'],
+  ['E8D0D2653D60864428176306844FF4DEC08C3188D4657F550C81A1CBDAC5ACD9','DLL de l’installateur local antérieur au nouveau Canvas'],
+  ['D5E79CF5F3114C1F2106925CA6F875E784F751B22CD44A2B74FD73F8885ED560','DLL de l’installateur local Canvas avant Remote'],
+  ['AAECE79A928D3872E875EB19301EA32BCCDC7DD2926DF7C4428AE86048C8CC89','Installateur local Canvas avant Remote'],
+  ['6E362333827CDCBC47501FA1B7BC188BF953A524EDF71D9FB93719FCF7B95003','Installateur local antérieur au Canvas']
+]);
+const input=document.querySelector('#digest'), file=document.querySelector('#file'), output=document.querySelector('#result');
+const log=document.querySelector('#log'), when=document.querySelector('#when'), timeline=document.querySelector('#timeline');
+function events(text,minute) {
+  const at=Date.parse(minute);
+  if(!Number.isFinite(at)) return 'Date à vérifier.';
+  const rows=[];
+  for(const line of text.split(/\r?\n/)) {
+    const match=/^(\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d) (mise à jour \d+\.\d+\.\d+(?:-(?:alpha|rc)\.\d+)? installée|FS Plus \d+\.\d+\.\d+(?:-(?:alpha|rc)\.\d+)? démarré|SHA-256 vérifié [a-fA-F0-9]{64}|page prête|branché sur la page|contrôle du PC prêt|contrôle du PC arrêté|mise à jour : .*)$/.exec(line);
+    if(!match)continue;
+    const delta=Date.parse(match[1]+'T'+match[2])-at;
+    if(!Number.isFinite(delta)||Math.abs(delta)>86400000)continue;
+    const label=match[3].startsWith('mise à jour :')?'erreur de mise à jour':match[3];
+    const relative=delta<0?'avant':delta<60000?'même minute':'après';
+    rows.push({delta,text:match[1]+' '+match[2]+' · '+relative+' · '+label});
+  }
+  return rows.sort((a,b)=>Math.abs(a.delta)-Math.abs(b.delta)).slice(0,40)
+    .sort((a,b)=>a.delta-b.delta).map(r=>r.text).join('\n')||'Aucun événement reconnu à proximité. Vérifie la date et le journal.';
+}
+function summarize(text,minute,selectFirst=false) {
+  if (!text.trimStart().startsWith('{')) return events(text,minute);
+  const report=JSON.parse(text.trimStart());
+  const rows=[];
+  const recognized=name=>['FS-Plus-Setup.exe','msimg32.dll'].includes(name);
+  const list=value=>Array.isArray(value)?value:[];
+  if(report.Erreur)rows.push('Diagnostic incomplet. Vérifie l’historique de protection sur le PC concerné.');
+  if(list(report.Menaces).some(m=>m?.IsActive===true))rows.push('Menace active au moment du rapport. Vérifie la quarantaine dans Sécurité Windows.');
+  let first='';
+  for(const d of list(report.Detections).slice(0,100)) {
+    if(!recognized(d?.Fichier)||typeof d.Date!=='string'||!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/.test(d.Date)||!Number.isFinite(Date.parse(d.Date)))continue;
+    if(!first||d.Date<first)first=d.Date;
+    const status=d.Succes!==true?'action à vérifier':d.Statut===4?'supprimé':d.Statut===3?'en quarantaine':'voir Defender';
+    const version=d.Fichier==='FS-Plus-Setup.exe'&&d.Provenance==='GitHub v1.0.8'?' · téléchargement GitHub v1.0.8':'';
+    const followup=Number.isInteger(d.Suite)&&d.Suite>0?' · action complémentaire demandée par Defender':'';
+    rows.push(d.Date.replace('T',' ')+' · '+d.Fichier+' · '+status+version+followup);
+  }
+  if(!first)rows.push('Aucune détection exploitable dans ce rapport.');
+  if(selectFirst)when.value=minute=first.slice(0,16);
+  rows.push('\nFichiers au moment du diagnostic');
+  let hashes=0;
+  for(const f of list(report.Fichiers).slice(0,10)) {
+    if(!recognized(f?.Fichier)||typeof f.Hash!=='string'||!/^[0-9a-f]{64}$/i.test(f.Hash))continue;
+    hashes++;
+    rows.push(f.Fichier+' · '+(known.get(f.Hash.toUpperCase())||'empreinte inconnue'));
+  }
+  if(!hashes)rows.push('Aucune empreinte disponible.');
+  const journal=list(report.Journal).map(line=>typeof line==='string'?line:line?.value)
+    .filter(line=>typeof line==='string'&&!/[\r\n]/.test(line)).join('\n');
+  rows.push('\nJournal autour de l’heure choisie',events(journal,minute));
+  return rows.join('\n');
+}
+let logRead=0;
+log.onchange=when.onchange=async(event)=>{
+  const id=++logRead, item=log.files[0];
+  timeline.textContent='';
+  if(!item)return;
+  if(item.size>24*1024*1024){timeline.textContent='Rapport trop volumineux (24 Mo maximum).';return;}
+  try {
+    const text=await item.text();
+    if(id===logRead)timeline.textContent=summarize(text,when.value,event?.target===log);
+  } catch { if(id===logRead)timeline.textContent='Impossible de lire ce journal.'; }
+};
+let revision=0;
+function compare() {
+  const hash=input.value.trim().toUpperCase();
+  if (!/^[0-9A-F]{64}$/.test(hash)) {
+    output.textContent='Empreinte invalide. Il faut 64 chiffres ou lettres de A à F.';
+    return;
+  }
+  const name=known.get(hash);
+  output.textContent=(name ? 'Correspondance exacte · '+name : 'Aucune correspondance locale. La provenance reste à vérifier.')+
+    '\nSHA-256 · '+hash+'\n\nNe lance pas ce fichier. Une DLL installée peut avoir été modifiée ou mise à jour après installation.';
+}
+input.oninput=()=>{revision++;output.textContent='';file.value='';};
+document.querySelector('form').onsubmit=e=>{e.preventDefault();revision++;compare();};
+file.onchange=async()=>{
+  const item=file.files[0], id=++revision;
+  input.value=''; output.textContent='';
+  if(!item)return;
+  if(!item.size || item.size>32*1024*1024){output.textContent='Fichier vide ou supérieur à 32 Mo.';return;}
+  try {
+    const bytes=await crypto.subtle.digest('SHA-256',await item.arrayBuffer());
+    if(id!==revision)return;
+    input.value=Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('').toUpperCase();
+    compare();
+  } catch {
+    if(id===revision)output.textContent='Lecture impossible. Laisse le fichier en quarantaine.';
+  }
+};
+</script>
+</html>

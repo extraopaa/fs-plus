@@ -234,34 +234,13 @@ Disponible sur Windows pour l'instant, pas sur macOS.
 <details>
 <summary><b>Windows ou mon antivirus affiche une alerte, est-ce normal ?</b></summary><br>
 
-C'est possible : l'installateur n'a pas de certificat payant, et la façon dont l'addon se branche sur
-l'application peut être signalée par un antivirus. Ne contourne pas l'alerte les yeux fermés. Compare
-d'abord l'empreinte de ton fichier à celle de la page de la version :
-
-```powershell
-Get-FileHash .\FS-Plus-Setup.exe
-```
-
-Tu peux aussi lire le code et [compiler l'addon toi-même](../CONTRIBUTING.md).
-
-Windows Defender signale parfois à tort `msimg32.dll` : `Trojan:Win32/Wacatac.B!ml`. C'est une
-alerte automatique sur un fichier sans certificat, qui reproduit les fonctions d'un composant de
-Windows pour se brancher sur l'application. Si l'empreinte de ton `msimg32.dll` est bien celle de
-la version publiée, tu peux signaler ce faux positif à Microsoft (rubrique *Software developer*,
-lien direct : https://www.microsoft.com/en-us/wdsi/filesubmission) pour qu'il soit corrigé pour
-tout le monde. En attendant, tu peux ajouter le dossier `%LOCALAPPDATA%\FranceStudent IA` aux
-exclusions de Windows Security, seulement après avoir vérifié l'empreinte :
-
-```powershell
-Get-FileHash "$env:LOCALAPPDATA\FranceStudent IA\msimg32.dll"
-```
+La distribution Windows est suspendue. Ne lance pas l’installateur, laisse la détection en quarantaine et consulte [l’avis de sécurité](alerte-windows.md). Une empreinte identique permet de reconnaître un fichier, sans garantir son innocuité.
 </details>
 
 <details>
 <summary><b>FS Plus n'apparaît pas, ou l'application demande une mise à jour à chaque ouverture</b></summary><br>
 
-Tu ouvres sans doute l'ancienne application, **FranceStudent GPT**. Ouvre **FranceStudent IA** depuis le
-menu Démarrer, ou relance `FS-Plus-Setup.exe` : il propose de corriger l'ancien raccourci.
+Sur Windows, ne réinstalle pas l’extension pendant l’enquête. Consulte [l’avis de sécurité](alerte-windows.md).
 </details>
 
 <details>
@@ -308,6 +287,6 @@ Ouvre **Paramètres > Apparence** : choisis un thème, active **Liquid Glass** o
 <details>
 <summary><b>L'application ne s'ouvre plus correctement, que faire ?</b></summary><br>
 
-Après trois démarrages ratés, FS Plus se désactive tout seul. Tu peux aussi le désinstaller avec
-`FS-Plus-Setup.exe`, puis [signaler le problème](../../../issues/new/choose).
+Ne relance pas l’installateur Windows. Consulte [l’avis de sécurité](alerte-windows.md)
+avant de [signaler le problème](../../../issues/new/choose).
 </details>

@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="fr"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#111216"><title>FranceStudent · Télécommande</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#111216;color:#f4f4f6;font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;height:100dvh;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+[hidden]{display:none!important}button,textarea{font:inherit;color:inherit}button{background:#24252c;border:1px solid #ffffff0f;border-radius:14px;min-height:42px;padding:8px 14px;cursor:pointer;touch-action:manipulation}
+button:active{background:#424451}header,nav,form,footer{display:flex;gap:8px;align-items:center;padding:12px 16px}header{border-bottom:1px solid #ffffff12}header strong{flex:1;font-size:16px;letter-spacing:-.4px}
+#logo{display:grid;place-items:center;width:34px;height:34px;border-radius:11px;background:#ededf3;color:#12131a;font-weight:800;letter-spacing:-1px}
+#state{font-size:12px;color:#b8bbc6}#state.live{color:#82d8b0}#quit{background:none;color:#fca8ac;padding:7px 10px}
+main{flex:1;overflow:auto;min-height:0}section{max-width:620px;margin:auto;padding:16px}
+#pair{padding:10vh 26px 26px;text-align:center}#pair svg{color:#b9bfce}h1{font-size:24px;line-height:1.2;letter-spacing:-.8px}p{color:#a7aab6}
+#code{display:block;letter-spacing:4px;font:600 28px monospace;margin:20px auto;color:#fff}
+nav{overflow-x:auto;padding-block:10px;flex-shrink:0}nav button{white-space:nowrap;min-height:36px;font-size:14px;padding:6px 13px;border-radius:20px}
+article{white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 20px;line-height:1.6}article.mine{width:fit-content;max-width:89%;margin-left:auto;background:#292b34;padding:10px 15px;border-radius:18px 18px 4px 18px}
+article:not(.mine):before{content:"FranceStudent";display:block;font-weight:600;font-size:12px;color:#a6aaba;margin-bottom:6px}
+#display{padding:8px;max-width:none}img{display:block;width:100%;border-radius:8px;touch-action:pinch-zoom}
+form{margin:8px 12px;border:1px solid #ffffff22;border-radius:24px;background:#202127;padding:7px 8px 7px 15px}
+textarea{flex:1;min-width:0;resize:none;background:none;outline:0;border:0;font-size:16px;max-height:120px;padding:7px 0}
+#send{background:#f3f4f7;color:#15161e;border-radius:24px;font-weight:600}footer{justify-content:center;padding:4px 12px 12px}
+footer button{flex:1;background:none;color:#a1a5b2;border:0;font-size:14px}button[aria-pressed=true]{background:#2b2d36;color:#fff}
+#notice{font-size:13px;text-align:center;padding:0 12px;color:#f2ce99}
+@media(orientation:landscape) and (max-height:500px){body.screen header,body.screen nav,body.screen form,body.screen #hint{display:none}body.screen footer{position:fixed;bottom:0;right:0;background:#111216ce;border-radius:15px;padding:2px}body.screen img{max-height:96dvh;width:auto;max-width:100%;margin:auto}}
+</style></head>
+<body>
+<header><span id="logo">FS</span><strong>FranceStudent</strong><span id="state">Connexion…</span><button hidden id="quit">Quitter</button></header>
+<nav hidden><button data-name="chat">Chat</button><button data-name="work">Work</button><button data-name="colocs">Colocs</button><button data-name="plan">Planifier</button></nav>
+<main>
+<section id="pair"><svg width="66" height="56" viewBox="0 0 66 56" stroke="currentColor" fill="none" stroke-width="2.5"><rect x="3" y="6" width="48" height="33" rx="5"/><path d="M26 39v9m-12 0h24"/><rect x="42" y="19" width="20" height="33" rx="5" fill="#111216"/><path d="M50 46h4"/></svg>
+<h1>Associer ce téléphone</h1><p id="guide">Garde FranceStudent ouvert sur ton PC et reste sur le même Wi-Fi.</p><output id="code"></output></section>
+<section hidden id="chat"></section>
+<section hidden id="display"><img alt="Fenêtre FranceStudent" id="frame"><p id="hint">Touche pour cliquer, glisse pour défiler. Pince pour zoomer ou tourne le téléphone pour agrandir l’écran.</p></section>
+</main>
+<div id="notice" role="status"></div>
+<form hidden><textarea rows="1" maxlength="4000" placeholder="Écrire à FranceStudent…" aria-label="Message"></textarea><button id="send">Envoyer</button></form>
+<footer hidden><button id="read" aria-pressed="true">Conversation</button><button id="screen" aria-pressed="false">Écran</button></footer>
+<script>
+const q = s => document.querySelector(s);
+const field = q('textarea'), frame = q('#frame'), state = q('#state');
+let pc, channel, screenMode = false, chunks = '', point, timeout, ended = false, readOnly = false;
+function send(data) {
+  if (channel?.readyState === 'open') channel.send(JSON.stringify(data));
+}
+function end(reason) {
+  if (ended) return;
+  ended = true;
+  clearTimeout(timeout);
+  pc?.close();
+  state.textContent = 'Hors ligne';
+  state.className = '';
+  for (const selector of ['nav','form','footer','#display','#chat','#quit']) q(selector).hidden = true;
+  q('#pair').hidden = false;
+  q('h1').textContent = 'Session terminée';
+  q('#guide').textContent = reason + ' Crée un nouveau QR code sur le PC.';
+  q('#code').textContent = q('#notice').textContent = field.value = chunks = '';
+  q('#chat').replaceChildren();
+  frame.removeAttribute('src');
+  document.body.className = '';
+}
+function view(screen) {
+  screenMode = screen;
+  document.body.classList.toggle('screen',screen);
+  q('#display').hidden = !screen;
+  q('#chat').hidden = screen;
+  q('#screen').setAttribute('aria-pressed',String(screen));
+  q('#read').setAttribute('aria-pressed',String(!screen));
+  q('#send').textContent = screen ? 'Insérer' : 'Envoyer';
+  field.placeholder = screen ? 'Texte dans le champ sélectionné…' : 'Écrire à FranceStudent…';
+  q('#notice').textContent = '';
+  send({type:'view',screen});
+}
+function receive({data}) {
+  if (ended) return;
+  const m = JSON.parse(data);
+  if (m.ready) {
+    clearTimeout(timeout);
+    state.textContent = '● Connecté'; state.className = 'live';
+    for (const s of ['nav','form','footer','#quit']) q(s).hidden = false;
+    readOnly = m.readOnly === true;
+    if (readOnly) {
+      state.textContent = 'Lecture seule';
+      q('nav').hidden = q('form').hidden = true;
+      q('#hint').textContent = 'Lecture seule. Pince pour zoomer. Quitte la session pour modifier les droits depuis le PC.';
+    }
+    q('#pair').hidden = true;
+    q('#code').textContent = '';
+    view(false);
+  }
+  if (m.messages) {
+    const main = q('main');
+    const follow = main.scrollHeight-main.clientHeight-main.scrollTop < 70;
+    q('#chat').replaceChildren();
+    for (const item of m.messages) {
+      const row = document.createElement('article');
+      row.className = item.mine ? 'mine' : '';
+      row.textContent = item.text;
+      q('#chat').append(row);
+    }
+    if (!m.messages.length) q('#chat').textContent = 'Aucun message visible. Passe en mode Écran pour parcourir l’application.';
+    if (follow && !screenMode) main.scrollTop = main.scrollHeight;
+  }
+  if (m.part) {
+    chunks += m.part;
+    if (m.end) { if (screenMode) frame.src = 'data:image/jpeg;base64,'+chunks; chunks = ''; }
+  }
+  if (m.notice) q('#notice').textContent = m.notice;
+  if (m.inserted) { field.value = ''; field.style.height='auto'; q('#notice').textContent = ''; }
+}
+q('#read').onclick = () => view(false);
+q('#screen').onclick = () => view(true);
+q('#quit').onclick = () => { send({type:'stop'}); end('Téléphone déconnecté.'); };
+for (const tab of document.querySelectorAll('nav button')) tab.onclick = () => {
+  send({type:'mode',name:tab.dataset.name});
+  view(tab.dataset.name !== 'chat');
+};
+field.oninput = () => { field.style.height='auto'; field.style.height=field.scrollHeight+'px'; };
+q('form').onsubmit = e => {
+  e.preventDefault();
+  if (field.value.trim()) send({type:'text',value:field.value,submit:!screenMode});
+};
+frame.onpointerdown = e => {
+  if (readOnly) return;
+  if (!e.isPrimary) { point=null; return; }
+  const r = frame.getBoundingClientRect();
+  point = {x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height,top:e.clientY,h:r.height};
+  frame.setPointerCapture(e.pointerId);
+};
+frame.onpointercancel = () => point = null;
+frame.onpointerup = e => {
+  if (!point) return;
+  const delta = point.top-e.clientY;
+  send({type:Math.abs(delta)<7?'tap':'scroll',x:point.x,y:point.y,delta:delta/point.h});
+  point = null;
+};
+async function connect() {
+  const key = location.hash.slice(1);
+  if (!/^[a-f0-9]{48}$/.test(key)) return end('Lien incomplet.');
+  history.replaceState(null,'','/');
+  timeout = setTimeout(()=>end('Connexion expirée.'),120000);
+  const headers = {'X-FS-Pair':key};
+  const offer = await fetch('/offer',{headers});
+  if (!offer.ok) throw Error();
+  pc = new RTCPeerConnection({iceServers:[]});
+  pc.onconnectionstatechange = () => { if (['failed','disconnected','closed'].includes(pc.connectionState)) end('Connexion interrompue.'); };
+  pc.ondatachannel = e => {
+    channel = e.channel;
+    channel.onmessage = receive;
+    channel.onclose = () => end('Connexion fermée.');
+  };
+  await pc.setRemoteDescription({type:'offer',sdp:await offer.text()});
+  await pc.setLocalDescription(await pc.createAnswer());
+  if (pc.iceGatheringState !== 'complete') await new Promise(resolve => {
+    pc.onicegatheringstatechange = ()=>{ if(pc.iceGatheringState === 'complete') resolve(); };
+    setTimeout(resolve,3000);
+  });
+  const sdp = pc.localDescription.sdp;
+  q('#code').textContent = sdp.match(/a=fingerprint:sha-256 ([0-9A-F:]+)/i)[1].replaceAll(':','').slice(-8).toUpperCase();
+  q('#guide').textContent = 'Vérifie que ce code correspond à celui du PC, puis confirme dans FranceStudent.';
+  if (!(await fetch('/answer',{method:'POST',headers,body:sdp})).ok) throw Error();
+}
+addEventListener('pagehide',()=>end('Page quittée.'));
+connect().catch(()=>end('Vérifie le Wi-Fi et la compatibilité WebRTC du navigateur.'));
+</script></body></html>

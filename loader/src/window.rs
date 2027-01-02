@@ -263,7 +263,14 @@ unsafe fn maximized_push(window: HWND) {
 
 unsafe fn receive(window: HWND, name: &str, value: &str) {
     match name {
+        "remote" => {
+            let current = VIEW.with(|v| v.borrow().clone());
+            if let Some(view) = current {
+                crate::remote::receive(value, &view, window);
+            }
+        }
         "ready" => {
+            crate::remote::stop();
             crate::guard::ready();
             crate::control::begin();
             MAXIMIZED.store(0, Relaxed);
@@ -287,6 +294,7 @@ unsafe fn receive(window: HWND, name: &str, value: &str) {
         },
         "update" => match value {
             "check" => crate::update::check(std::time::Duration::ZERO, true),
+            "force" => crate::update::force_check(),
             "install" => crate::update::install(),
             "skip" => crate::update::skip(),
             "page" => crate::update::open_page(),
